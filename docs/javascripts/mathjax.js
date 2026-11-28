@@ -7,4 +7,11 @@ window.MathJax = {
   },
   options: { ignoreHtmlClass: ".*|", processHtmlClass: "arithmatex" }
 };
-document$.subscribe(() => { MathJax.typesetPromise(); });
+
+// Typeset again after each instant navigation.
+document$.subscribe(() => {
+  MathJax.startup.output.clearCache();
+  MathJax.typesetClear();
+  MathJax.texReset();
+  MathJax.typesetPromise();
+});

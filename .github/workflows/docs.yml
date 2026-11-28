@@ -1,5 +1,5 @@
-# Builds the documentation on every pull request and publishes it to GitHub
-# Pages on every push to main.
+# Builds the documentation with Zensical on every pull request that touches
+# it, and publishes it to GitHub Pages on every push to main.
 #
 # One-time setup: repository Settings > Pages > Source: "GitHub Actions".
 name: docs
@@ -8,7 +8,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    paths: ["docs/**", "mkdocs.yml", "docs-requirements.txt", ".github/workflows/docs.yml"]
+    paths: ["docs/**", "zensical.toml", "docs-requirements.txt", ".github/workflows/docs.yml"]
   workflow_dispatch:
 
 permissions:
@@ -27,7 +27,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r docs-requirements.txt
-      - run: mkdocs build --strict
+      - run: zensical build --clean --strict
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
