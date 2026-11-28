@@ -32,7 +32,7 @@ Cargo workspace.
   - `src/montecarlo.rs` seeded Monte Carlo over soil parameters (own xorshift generator)
   - `src/error.rs`    `Error::{InvalidInput, NoConvergence}` and the validation helpers
   - `src/examples.rs` example section shared by the tests
-  - `tests/`          regression numbers and one test per validation rule
+  - `tests/`          regression numbers, one test per validation rule, MSettle manual benchmarks
 - `crates/fit` (`isotache-fit`): calibration on settlement plates, no third-party dependencies
   - `src/lm.rs`       Levenberg-Marquardt with bounds, finite-difference Jacobian
   - `src/lib.rs`      fit parameters per soil, residuals, `fit()`
@@ -45,6 +45,7 @@ Cargo workspace.
   - `python/tests/`   pytest smoke tests
   - excluded from `default-members`, so `cargo test` works without Python
 - `.github/workflows/python.yml`: tests on PRs; a tag `v*` builds wheels and publishes to PyPI
+- `benchmarks/README.md`: the MSettle/D-Settlement manual benchmarks, results and differences
 - `examples/embankment.ipynb`: notebook tour of the Python package
 - `examples/embankment.toml`: the example case; must stay equal to
   `examples::example_section()` (a CLI test checks this)
@@ -85,7 +86,9 @@ upwards. Compression and settlement are positive.
    resistance.
 7. **Jacobian** is tridiagonal with positive diagonal and non-positive
    off-diagonals. Geometry and permeability are frozen within a Newton
-   iteration and refreshed between iterations.
+   iteration and refreshed between iterations. With submergence on, a
+   low-rank term is added for the partly submerged items (see 9); without
+   it the plain Thomas solve is used and results are bit-for-bit as before.
 8. **Creep starts at t = 0** from the initial OCR/POP state, so an unloaded
    column settles slightly. This is intended.
 
@@ -93,11 +96,12 @@ upwards. Compression and settlement are positive.
    stress by `gamma_unsat - gamma_sat + GAMMA_W` per metre of fill or soil
    that started above the water table and now lies below it. Fill height is
    `q(x)/gamma_unsat`; loads without `fill` never submerge. The relief acts
-   on all cells below the submerged material, without spreading. It is
-   recomputed from the settlement of every Newton iterate, frozen in the
-   Jacobian, and a step only converges when both `du` and the change in
-   relief are below tolerance.
-
+   on all cells below the submerged material, without spreading. The relief
+   is an unknown next to `u`: `newton_with_relief` solves both together
+   (Woodbury on the tridiagonal matrix), and a step converges when `du` and
+   the gap between the relief in use and the relief of the iterate are both
+   below tolerance. Do not go back to a relief that is frozen in the
+   Jacobian: MSettle benchmark 3-4 does not converge that way.
 10. **Monte Carlo** draws all random numbers up front, four per soil and
     realisation in a fixed order (permeability, b, c, POP), so a seed gives
     the same result on any number of threads and switching one variation
@@ -109,7 +113,7 @@ upwards. Compression and settlement are positive.
 - Every new feature needs a test against a closed-form solution or an
   independent numerical check, not only a regression number.
 - The verification tests (`terzaghi`, `terzaghi_profile`, `olson_ramp`, `submerged_fill`,
-  `submerged_crust`, `hansbo`, `creep`, `nen_bjerrum_creep`, the `load` tests, `wide_load_matches_1d`) keep their tolerances. If one fails, the change is
+  `submerged_crust`, `hansbo`, `creep`, `nen_bjerrum_creep`, the `bm*` tests in `msettle_benchmarks.rs`, the `load` tests, `wide_load_matches_1d`) keep their tolerances. If one fails, the change is
   wrong; do not loosen the tolerance.
 - The solver core (`column.rs`, `load.rs`) stays free of third-party
   dependencies. Dependencies are allowed in I/O, CLI and binding crates.

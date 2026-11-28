@@ -6,7 +6,7 @@ Stop and ask the owner at the points marked **ASK**.
 
 ## Current state
 
-Working and tested (97 Rust tests, 7 Python tests):
+Working and tested (104 Rust tests, 7 Python tests):
 
 - Multilayer 1D consolidation with abc-isotache creep, natural or linear strain
 - NEN-Bjerrum parameters (linear strain) through `trait Constitutive` (WP4)
@@ -20,9 +20,10 @@ Working and tested (97 Rust tests, 7 Python tests):
 - Calibration on settlement plates, `isotache fit` (WP5)
 - Python package `isotache-settlement` with `run`, `column`, `fit` (WP6)
 - Monte Carlo over soil parameters, `isotache mc` (WP7)
+- Benchmarks from the MSettle 8.2 manual (WP8, see `benchmarks/README.md`)
 
-Known gaps: no benchmark against D-Settlement yet (WP8, needs reference
-cases from the owner); Monte Carlo is not in the Python package. Not yet released on PyPI (needs a licence, the
+Known gaps: no comparison of full settlement curves with D-Settlement on a
+real case (needs files from the owner); Monte Carlo is not in the Python package. Not yet released on PyPI (needs a licence, the
 PyPI trusted publisher and a first tag `v*`).
 
 ## WP0 Baseline and guard rails (done)
@@ -96,6 +97,8 @@ Confirmed by the owner before starting. As built:
 - A water table inside the column therefore always gives some relief, also
   far from the load. Only a water table below the column gives none.
 - Newton also waits for the relief itself to stop changing (1e-7 kPa).
+  Since WP8 the relief is solved together with the pore pressure instead of
+  being frozen in the Jacobian.
 - Removing fill (negative load with `fill`) takes it from the top of the stack.
 - The example keeps `submergence: false` and loads without `fill`, so the WP0
   regression numbers stand. Switched on with fill 18/20 kN/m3 it gives 2.618 m
@@ -248,7 +251,15 @@ Tests:
 - Fixed seed gives identical output across runs.
 - The P50 of a mildly varied case lies within 5% of the deterministic result.
 
-## WP8 Benchmark against D-Settlement
+## WP8 Benchmark against D-Settlement (manual benchmarks done)
+
+Done from the published manual instead of from the owner's files: the owner
+pointed to the verification chapters of the MSettle 8.2 manual. Ten
+benchmarks are reproduced in `crates/core/tests/msettle_benchmarks.rs`;
+`benchmarks/README.md` has the results, the differences and the list of
+benchmarks that could not be reproduced. Benchmark 3-4 led to solving the
+submergence relief together with the pore pressure in Newton. Full curves of
+a real D-Settlement case are still open, as originally planned below.
 
 The agent cannot run D-Settlement. **ASK** the owner for input and output of
 two or three D-Settlement cases (Isotache, Darcy, natural strain, with and

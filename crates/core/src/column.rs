@@ -292,6 +292,150 @@ impl Profile {
     }
 }
 
+/// Thomas factorisation of a tridiagonal matrix, kept for several
+/// right-hand sides.
+struct Tridiag {
+    /// elimination multipliers
+    m: Vec<f64>,
+    /// diagonal after elimination
+    di: Vec<f64>,
+    up: Vec<f64>,
+}
+
+impl Tridiag {
+    fn new(lo: &[f64], di: &[f64], up: &[f64]) -> Self {
+        let n = di.len();
+        let (mut m, mut d) = (vec![0.0; n], di.to_vec());
+        for i in 1..n {
+            m[i] = lo[i] / d[i - 1];
+            d[i] -= m[i] * up[i - 1];
+        }
+        Tridiag { m, di: d, up: up.to_vec() }
+    }
+
+    fn solve(&self, rhs: &mut [f64]) {
+        let n = rhs.len();
+        for i in 1..n {
+            rhs[i] -= self.m[i] * rhs[i - 1];
+        }
+        rhs[n - 1] /= self.di[n - 1];
+        for i in (0..n - 1).rev() {
+            rhs[i] = (rhs[i] - self.up[i] * rhs[i + 1]) / self.di[i];
+        }
+    }
+}
+
+/// Solve a small dense system by Gaussian elimination with partial
+/// pivoting. `None` when it is singular.
+#[allow(clippy::needless_range_loop)] // matrix code reads best with explicit indices
+fn solve_dense(mut a: Vec<Vec<f64>>, mut b: Vec<f64>) -> Option<Vec<f64>> {
+    let n = b.len();
+    for col in 0..n {
+        let pivot = (col..n).max_by(|&i, &j| a[i][col].abs().total_cmp(&a[j][col].abs()))?;
+        if a[pivot][col] == 0.0 || !a[pivot][col].is_finite() {
+            return None;
+        }
+        a.swap(col, pivot);
+        b.swap(col, pivot);
+        for row in col + 1..n {
+            let f = a[row][col] / a[col][col];
+            for k in col..n {
+                a[row][k] -= f * a[col][k];
+            }
+            b[row] -= f * b[col];
+        }
+    }
+    let mut x = vec![0.0; n];
+    for row in (0..n).rev() {
+        let tail: f64 = (row + 1..n).map(|k| a[row][k] * x[k]).sum();
+        x[row] = (b[row] - tail) / a[row][row];
+    }
+    Some(x)
+}
+
+/// One Newton step for excess pore pressure u and submergence relief r
+/// together.
+///
+/// The two sets of equations are the storage equation `F(u, r) = 0` and
+/// `r = R(settlement(u + r))`. Linearised:
+///   A0 du + (D/dt) dr = F            A0: the tridiagonal matrix, D = diag(dvol)
+///   dr + G N^T (du + dr) = gap       gap = R - r at the current iterate
+/// Each partly submerged item k adds a column: `G[i][k] = w_k` and
+/// `N[i][k] = dvol_i` for the cells i below the item, 0 above. Eliminating
+/// dr leaves the tridiagonal matrix plus a term of rank p (the number of
+/// such items, rarely more than two), solved with the Woodbury identity
+/// and p + 1 tridiagonal solves. Returns (du, dr).
+fn newton_with_relief(
+    tri: &Tridiag,
+    f: &[f64],
+    dvol: &[f64],
+    dt: f64,
+    gap: &[f64],
+    partly: &[(f64, usize)],
+) -> Option<(Vec<f64>, Vec<f64>)> {
+    let (n, p) = (f.len(), partly.len());
+    // N^T v and G c
+    let nt = |v: &[f64]| -> Vec<f64> { partly.iter().map(|&(_, from)| (from..n).map(|j| dvol[j] * v[j]).sum()).collect() };
+    let g_times = |c: &[f64]| -> Vec<f64> {
+        let mut out = vec![0.0; n];
+        for (&(w, from), ck) in partly.iter().zip(c) {
+            for o in &mut out[from..] {
+                *o += w * ck;
+            }
+        }
+        out
+    };
+    // K = (I + N^T G)^-1, applied by a dense solve
+    let mut suffix = vec![0.0; n + 1];
+    for j in (0..n).rev() {
+        suffix[j] = suffix[j + 1] + dvol[j];
+    }
+    let ntg: Vec<Vec<f64>> = (0..p)
+        .map(|a| {
+            (0..p).map(|b| f64::from(u8::from(a == b)) + partly[b].0 * suffix[partly[a].1.max(partly[b].1)]).collect()
+        })
+        .collect();
+    let k_times = |v: Vec<f64>| solve_dense(ntg.clone(), v);
+    // (I + G N^T)^-1 v = v - G K N^T v
+    let shrink = |v: &[f64]| -> Option<Vec<f64>> {
+        let corr = g_times(&k_times(nt(v))?);
+        Some(v.iter().zip(&corr).map(|(a, b)| a - b).collect())
+    };
+
+    // [A0 - (D/dt) G K N^T] du = F - (D/dt) (I + G N^T)^-1 gap
+    let gap_in = shrink(gap)?;
+    let mut du: Vec<f64> = (0..n).map(|i| f[i] - dvol[i] / dt * gap_in[i]).collect();
+    tri.solve(&mut du);
+    if p > 0 {
+        let mut z = Vec::with_capacity(p);
+        for b in 0..p {
+            let mut unit = vec![0.0; p];
+            unit[b] = 1.0;
+            let col = g_times(&k_times(unit)?);
+            let mut zb: Vec<f64> = (0..n).map(|i| dvol[i] / dt * col[i]).collect();
+            tri.solve(&mut zb);
+            z.push(zb);
+        }
+        let small: Vec<Vec<f64>> = (0..p)
+            .map(|a| {
+                let from = partly[a].1;
+                (0..p).map(|b| f64::from(u8::from(a == b)) - (from..n).map(|j| dvol[j] * z[b][j]).sum::<f64>()).collect()
+            })
+            .collect();
+        let c = solve_dense(small, nt(&du))?;
+        for (zb, cb) in z.iter().zip(&c) {
+            for (d, zi) in du.iter_mut().zip(zb) {
+                *d += cb * zi;
+            }
+        }
+    }
+    // dr = (I + G N^T)^-1 (gap - G N^T du)
+    let coupled = g_times(&nt(&du));
+    let rhs: Vec<f64> = gap.iter().zip(&coupled).map(|(a, b)| a - b).collect();
+    let dr = shrink(&rhs)?;
+    (du.iter().chain(&dr).all(|v| v.is_finite())).then_some((du, dr))
+}
+
 /// Upper bound on the number of cells in one vertical.
 const MAX_CELLS: f64 = 1e6;
 
@@ -488,7 +632,11 @@ impl Model {
     /// below the water table keeps its buoyant weight when it compresses,
     /// so it does not appear here. The relief acts on everything below the
     /// submerged material, without spreading.
-    fn submergence_relief(&self, t: f64, thick: &[f64]) -> Vec<f64> {
+    ///
+    /// Also returns the items that are partly submerged, as (weight change
+    /// per metre, first cell below the item). Only for those does the
+    /// relief change with settlement; Newton needs them for the Jacobian.
+    fn submergence_relief(&self, t: f64, thick: &[f64]) -> (Vec<f64>, Vec<(f64, usize)>) {
         let n = self.cells.len();
         // settlement of the bottom of each cell
         let mut s_bot = vec![0.0; n];
@@ -500,9 +648,14 @@ impl Model {
         // fill: the base of the first lift starts `phreatic` above the water
         let mut acc = 0.0;
         let mut base = self.phreatic;
+        let mut partly = Vec::new();
         for (height, f) in self.fill_stack(t) {
             let sub = (s_surf - base).clamp(0.0, height);
-            acc += sub * (f.gamma_unsat - f.gamma_sat + GAMMA_W);
+            let w = f.gamma_unsat - f.gamma_sat + GAMMA_W;
+            acc += sub * w;
+            if sub > 0.0 && sub < height {
+                partly.push((w, 0));
+            }
             base += height;
         }
 
@@ -514,10 +667,14 @@ impl Model {
                 let dist = (self.phreatic - (c.z0 + 0.5 * c.h0)).max(0.0);
                 let dry = c.dry0 * thick[i] / c.h0;
                 let sub = (s_bot[i] - dist).clamp(0.0, dry.max(0.0));
-                acc += sub * (c.gamma_unsat - c.gamma_sat + GAMMA_W);
+                let w = c.gamma_unsat - c.gamma_sat + GAMMA_W;
+                acc += sub * w;
+                if sub > 0.0 && sub < dry {
+                    partly.push((w, i + 1));
+                }
             }
         }
-        relief
+        (relief, partly)
     }
 
     /// Stress increase per cell at time `t`: every stage weighted by the
@@ -580,9 +737,9 @@ impl Model {
         let n = self.cells.len();
         let load = self.load_at(t_new);
         let natural = self.strain == StrainType::Natural;
-        // Net stress change: load minus submergence relief. The relief
-        // follows the settlement of the current iterate and is frozen in
-        // the Jacobian, like geometry and permeability.
+        // Net stress change: load minus submergence relief. The relief is a
+        // second unknown next to u: Newton solves both together, see
+        // `newton_with_relief`.
         let mut dsig = load.clone();
         let mut thick = vec![0.0; n];
         let mut relief = vec![0.0; n];
@@ -590,7 +747,7 @@ impl Model {
             for (th, c) in thick.iter_mut().zip(&self.cells) {
                 *th = self.thickness(c.h0, c.eps);
             }
-            relief = self.submergence_relief(t_new, &thick);
+            relief = self.submergence_relief(t_new, &thick).0;
         }
         let mut u: Vec<f64> = self.cells.iter().map(|c| c.u).collect();
 
@@ -640,15 +797,16 @@ impl Model {
                 }
             }
 
-            // --- submergence at this iterate, used in the next iteration
+            // --- submergence at this iterate: how far the relief in use is
+            // from the relief that belongs to the settlement it produces
             let mut drelief: f64 = 0.0;
-            let relief_next = if self.submergence {
-                let r = self.submergence_relief(t_new, &thick);
-                drelief = r.iter().zip(&relief).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
-                r
-            } else {
-                Vec::new()
-            };
+            let (mut gap, mut partly) = (Vec::new(), Vec::new());
+            if self.submergence {
+                let (r, items) = self.submergence_relief(t_new, &thick);
+                gap = r.iter().zip(&relief).map(|(a, b)| a - b).collect();
+                drelief = gap.iter().fold(0.0, |m: f64, g| m.max(g.abs()));
+                partly = items;
+            }
 
             // --- residual F and matrix A = -dF/du (tridiagonal, M-matrix)
             // F_i = vol_i/dt - sum_j T_ij (u_i - u_j) - sink_i (u_i - ud_i)
@@ -687,15 +845,32 @@ impl Model {
                 rhs[i] = f;
             }
 
+            // --- with submergence: u and the relief together
+            let mut relief_step = Vec::new();
+            if self.submergence {
+                let tri = Tridiag::new(&lo, &di, &up);
+                match newton_with_relief(&tri, &rhs, &dvol, dt, &gap, &partly) {
+                    Some((du, dr)) => {
+                        rhs.copy_from_slice(&du);
+                        relief_step = dr;
+                    }
+                    None => return Err("singular submergence coupling".into()),
+                }
+            }
             // --- Thomas solve A * du = F
             for i in 1..n {
+                if self.submergence {
+                    break;
+                }
                 let m = lo[i] / di[i - 1];
                 di[i] -= m * up[i - 1];
                 rhs[i] -= m * rhs[i - 1];
             }
-            rhs[n - 1] /= di[n - 1];
-            for i in (0..n - 1).rev() {
-                rhs[i] = (rhs[i] - up[i] * rhs[i + 1]) / di[i];
+            if !self.submergence {
+                rhs[n - 1] /= di[n - 1];
+                for i in (0..n - 1).rev() {
+                    rhs[i] = (rhs[i] - up[i] * rhs[i + 1]) / di[i];
+                }
             }
 
             let mut dmax: f64 = 0.0;
@@ -722,8 +897,8 @@ impl Model {
                 }
                 return Ok(it);
             }
-            if self.submergence {
-                relief = relief_next;
+            for (r, dr) in relief.iter_mut().zip(&relief_step) {
+                *r += dr;
             }
         }
         Err("Newton did not converge".into())
