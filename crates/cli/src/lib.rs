@@ -1,12 +1,14 @@
 //! Command line front end of the isotache1d settlement model.
 //!
 //! - `input`:  the TOML case file and its conversion to core types
-//! - `output`: CSV files and the settlement table
+//! - `output`: CSV files, the settlement table and the fit report
+//! - `plates`: settlement plate readings for `isotache fit`
 //!
 //! serde, toml and clap live here; the solver core has no dependencies.
 
 pub mod input;
 pub mod output;
+pub mod plates;
 
 pub use input::Case;
 

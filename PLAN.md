@@ -6,7 +6,7 @@ Stop and ask the owner at the points marked **ASK**.
 
 ## Current state
 
-Working and tested (69 tests):
+Working and tested (84 tests):
 
 - Multilayer 1D consolidation with abc-isotache creep, natural or linear strain
 - NEN-Bjerrum parameters (linear strain) through `trait Constitutive` (WP4)
@@ -17,8 +17,9 @@ Working and tested (69 tests):
 - Strip loads (piecewise linear) spread as an elastic half-space, closed form
 - Cross-section from polylines, verticals solved in parallel threads
 - TOML case files, CLI `isotache run|check`, CSV output, typed errors (WP3)
+- Calibration on settlement plates, `isotache fit` (WP5)
 
-Known gaps: no calibration, no Python bindings.
+Known gaps: no Python bindings, no Monte Carlo.
 
 ## WP0 Baseline and guard rails (done)
 
@@ -160,7 +161,7 @@ Tests:
 Out of scope here: non-linear isotaches and viscoplastic swelling. Note them
 in `PLAN.md` as a later package if the owner wants them.
 
-## WP5 Calibration on settlement plates
+## WP5 Calibration on settlement plates (done)
 
 Design:
 - New crate `crates/fit`. Own Levenberg-Marquardt (few parameters, no need
@@ -172,6 +173,17 @@ Design:
   weighted. Report fitted values, residual RMS and the parameter correlation
   matrix from `J^T J`.
 - CLI: `isotache fit case.toml plates.csv`.
+
+As built:
+- Multipliers are fitted in log space; the POP shift is additive and fitted
+  as it is. Default bounds: multipliers 0.01 to 100 (b no lower than keeps
+  b > a), POP shift from minus the current POP to +100 kPa.
+- Plates file: CSV with `x_m, t_day, settlement_m` and an optional `weight`.
+- `isotache fit case.toml plates.csv [--soil NAME]... [--params k,b,c,pop]
+  [--out DIR]`. Default: `k,pop` for every soil in the case.
+- A model run that fails at a trial point only rejects that trial.
+- Not included: standard errors of the fitted values, and writing the fitted
+  case back to TOML.
 
 Tests:
 - Synthetic recovery: generate plate data with known multipliers (kv x 2,

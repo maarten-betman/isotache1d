@@ -137,9 +137,17 @@ name = "isotache-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "isotache-fit",
  "isotache1d",
  "serde",
  "toml",
+]
+
+[[package]]
+name = "isotache-fit"
+version = "0.1.0"
+dependencies = [
+ "isotache1d",
 ]
 
 [[package]]

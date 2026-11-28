@@ -1,7 +1,8 @@
 //! `isotache`: run a settlement case from a TOML file.
 
-use clap::{Parser, Subcommand};
-use isotache_cli::{output, Case, CliError};
+use clap::{Parser, Subcommand, ValueEnum};
+use isotache_cli::{output, plates, Case, CliError};
+use isotache_fit::{FitParam, LmOptions, ParamKind, TimeGrid};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -30,6 +31,45 @@ enum Command {
         /// Case file (TOML)
         case: PathBuf,
     },
+    /// Calibrate soil parameters on settlement plate readings
+    Fit {
+        /// Case file (TOML)
+        case: PathBuf,
+        /// Plate readings (CSV): x_m, t_day, settlement_m[, weight]
+        plates: PathBuf,
+        /// Soil to fit; repeat for more. Default: every soil in the case
+        #[arg(short, long = "soil")]
+        soils: Vec<String>,
+        /// What to fit per soil
+        #[arg(short, long, value_enum, value_delimiter = ',', default_value = "k,pop")]
+        params: Vec<FitKind>,
+        /// Write fit_residuals.csv into this directory
+        #[arg(short, long)]
+        out: Option<PathBuf>,
+    },
+}
+
+#[derive(Clone, Copy, PartialEq, ValueEnum)]
+enum FitKind {
+    /// multiplier on kv and kh together
+    K,
+    /// multiplier on b (or CR)
+    B,
+    /// multiplier on c (or C_alpha)
+    C,
+    /// shift of POP in kPa
+    Pop,
+}
+
+impl FitKind {
+    fn kind(self) -> ParamKind {
+        match self {
+            FitKind::K => ParamKind::Permeability,
+            FitKind::B => ParamKind::B,
+            FitKind::C => ParamKind::C,
+            FitKind::Pop => ParamKind::Pop,
+        }
+    }
 }
 
 fn execute(cli: Cli) -> Result<(), CliError> {
@@ -40,6 +80,30 @@ fn execute(cli: Cli) -> Result<(), CliError> {
             if !no_files {
                 let written = output::write_all(&out, &res)?;
                 println!("{} files written to {}", written.len(), out.display());
+            }
+        }
+        Command::Fit { case, plates, mut soils, params, out } => {
+            let c = Case::load(&case)?;
+            let obs = plates::load(&plates)?;
+            if soils.is_empty() {
+                for l in &c.section.layers {
+                    if !soils.contains(&l.soil.name) {
+                        soils.push(l.soil.name.clone());
+                    }
+                }
+            }
+            let mut fit_params = Vec::new();
+            for soil in &soils {
+                for kind in &params {
+                    fit_params.push(FitParam::new(&c.section, soil, kind.kind())?);
+                }
+            }
+            let grid = TimeGrid { dt0: c.dt0, growth: c.growth, dt_max: c.dt_max };
+            let res = isotache_fit::fit(&c.section, &obs, &fit_params, &grid, &LmOptions::default())?;
+            print!("{}", output::fit_report(&res, obs.len()));
+            if let Some(dir) = out {
+                let path = output::write_fit_residuals(&dir, &obs, &res)?;
+                println!("\nresiduals written to {}", path.display());
             }
         }
         Command::Check { case } => {

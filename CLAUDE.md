@@ -12,6 +12,7 @@ The roadmap is in `PLAN.md`. Work through it one work package at a time.
 cargo test --release                              # must pass before and after every change
 cargo run --release -- run examples/embankment.toml   # example case: settlement table + CSV files in out/
 cargo run --release -- check <case.toml>          # validate a case file without solving
+cargo run --release -- fit <case.toml> <plates.csv>   # calibrate on settlement plates
 cargo clippy --all-targets -- -D warnings
 ```
 
@@ -27,9 +28,13 @@ Cargo workspace.
   - `src/error.rs`    `Error::{InvalidInput, NoConvergence}` and the validation helpers
   - `src/examples.rs` example section shared by the tests
   - `tests/`          regression numbers and one test per validation rule
+- `crates/fit` (`isotache-fit`): calibration on settlement plates, no third-party dependencies
+  - `src/lm.rs`       Levenberg-Marquardt with bounds, finite-difference Jacobian
+  - `src/lib.rs`      fit parameters per soil, residuals, `fit()`
 - `crates/cli` (`isotache-cli`, binary `isotache`): serde/toml/clap live here
   - `src/input.rs`    TOML schema, converted to core types
-  - `src/output.rs`   CSV files and the settlement table
+  - `src/output.rs`   CSV files, the settlement table and the fit report
+  - `src/plates.rs`   plate readings (CSV: `x_m, t_day, settlement_m[, weight]`)
 - `examples/embankment.toml`: the example case; must stay equal to
   `examples::example_section()` (a CLI test checks this)
 
