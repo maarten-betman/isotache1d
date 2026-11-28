@@ -1,0 +1,91 @@
+# Measured average strain of the long-term stage (489 -> 1078 kPa), Osaka Bay clay Ma11,
+# inter-connected consolidation tests of Watabe et al. (2008), as replotted by
+# Wu, Chen, Yin, Watabe, Song and Li (2025), Geotechnique 75(8), Fig. 3(a)
+# ("increment average strain"), accepted manuscript in the PolyU repository:
+# https://ira.lib.polyu.edu.hk/bitstream/10397/116555/1/Wu_Re-examination_Analysis_Test.pdf
+# Read from the figure image by pixel position of the line centre (image 643 x 743 px,
+# 87.7 px per decade of time, 24.7 px per % strain). Precision: +/- 0.1 % strain, +/- 3 % in time.
+# The published curves are lines without markers; the times below are our sampling of them.
+# The last row of each specimen is the end of the line. H5 is a dashed line and was read at fewer points;
+# Wu et al. exclude H5 from their analysis and it is not modelled here.
+# specimen: H2 = 20 mm, H5 = 50 mm, H10 = 100 mm, H20 = 200 mm, drained at the top only.
+specimen,height_mm,time_min,strain_percent
+H2,20,0.178,0.24
+H2,20,0.316,0.40
+H2,20,0.562,0.57
+H2,20,1.00,0.77
+H2,20,1.78,1.05
+H2,20,3.16,1.46
+H2,20,5.62,1.90
+H2,20,10.0,2.55
+H2,20,17.8,3.32
+H2,20,31.6,4.13
+H2,20,56.2,4.92
+H2,20,100,5.59
+H2,20,178,6.15
+H2,20,316,6.60
+H2,20,562,7.00
+H2,20,1000,7.33
+H2,20,1778,7.65
+H2,20,3162,7.91
+H2,20,5623,8.18
+H2,20,10000,8.42
+H2,20,17783,8.62
+H2,20,20146,8.66
+H5,50,5.62,1.05
+H5,50,10.0,1.50
+H5,50,31.6,2.81
+H5,50,56.2,3.82
+H5,50,100,5.08
+H5,50,178,6.48
+H5,50,316,7.79
+H5,50,562,8.82
+H5,50,1778,10.00
+H5,50,3162,10.34
+H5,50,5623,10.64
+H10,100,0.178,0.12
+H10,100,0.316,0.14
+H10,100,0.562,0.18
+H10,100,1.00,0.24
+H10,100,1.78,0.32
+H10,100,3.16,0.45
+H10,100,5.62,0.57
+H10,100,10.0,0.79
+H10,100,17.8,1.05
+H10,100,31.6,1.42
+H10,100,56.2,1.90
+H10,100,100,2.55
+H10,100,178,3.38
+H10,100,316,4.39
+H10,100,562,5.61
+H10,100,1000,6.86
+H10,100,1778,7.87
+H10,100,3162,8.54
+H10,100,5623,8.98
+H10,100,10000,9.31
+H10,100,17783,9.59
+H10,100,31623,9.79
+H10,100,44298,9.92
+H20,200,0.316,0.08
+H20,200,0.562,0.08
+H20,200,1.00,0.10
+H20,200,1.78,0.12
+H20,200,3.16,0.20
+H20,200,5.62,0.24
+H20,200,10.0,0.34
+H20,200,17.8,0.47
+H20,200,31.6,0.65
+H20,200,56.2,0.89
+H20,200,100,1.21
+H20,200,178,1.64
+H20,200,316,2.25
+H20,200,562,3.06
+H20,200,1000,4.11
+H20,200,1778,5.34
+H20,200,3162,6.64
+H20,200,5623,7.83
+H20,200,10000,8.62
+H20,200,17783,9.11
+H20,200,31623,9.43
+H20,200,56234,9.63
+H20,200,76901,9.75

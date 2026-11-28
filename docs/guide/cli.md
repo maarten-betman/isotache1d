@@ -1,0 +1,310 @@
+# Command line
+
+The program is `isotache`. It has four subcommands. Each takes a case file
+in TOML, described in the [case file reference](case-file.md).
+
+```
+$ isotache --help
+Quasi-2D abc-isotache settlement model
+
+Usage: isotache <COMMAND>
+
+Commands:
+  run    Solve a case, print the settlement table and write the CSV files
+  check  Read and validate a case file without solving it
+  mc     Monte Carlo over the soils that have a `variation` table
+  fit    Calibrate soil parameters on settlement plate readings
+  help   Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help     Print help
+  -V, --version  Print version
+```
+
+| Command | Purpose | Writes |
+|---|---|---|
+| `isotache run <CASE>` | solve the case | table on stdout, CSV files in `out/` |
+| `isotache check <CASE>` | validate the case | one line on stdout |
+| `isotache mc <CASE>` | Monte Carlo | tables on stdout, `montecarlo.csv` on request |
+| `isotache fit <CASE> <PLATES>` | calibrate on plates | report on stdout, `fit_residuals.csv` on request |
+
+When working from the source tree, `cargo run --release --` replaces
+`isotache`:
+
+```
+cargo run --release -- run examples/embankment.toml
+```
+
+## run
+
+```
+Usage: isotache run [OPTIONS] <CASE>
+
+Arguments:
+  <CASE>  Case file (TOML), see examples/embankment.toml
+
+Options:
+  -o, --out <OUT>  Directory for the CSV files [default: out]
+      --no-files   Print the table only, write no files
+  -h, --help       Print help
+```
+
+`run` solves every vertical in `output.xs` up to the end time and prints
+the settlement table: one row per vertical, one column per output time,
+settlement in m with three decimals. Then it writes the result files and
+prints how many.
+
+```
+$ isotache run examples/embankment.toml
+   x [m]       90 d      365 d     1000 d    10000 d
+   -30.0      0.004      0.013      0.028      0.113
+   ...
+    30.0      0.003      0.011      0.023      0.092
+66 files written to out
+```
+
+The output directory is relative to the current directory, not to the case
+file. It is created if needed. Existing files with the same names are
+overwritten; other files in the directory are left alone.
+
+The verticals are solved in parallel on all available cores. The result
+does not depend on the number of cores.
+
+### Files written by run
+
+| File | Content |
+|---|---|
+| `settlement.csv` | settlement per vertical and output time |
+| `timeseries_x<x>.csv` | every time step of the vertical at `<x>` |
+| `profile_x<x>_t<t>.csv` | all cells of the vertical at `<x>` at output time `<t>` |
+
+`<x>` and `<t>` are the numbers of the case file in their shortest form:
+`timeseries_x0.csv`, `timeseries_x-10.csv`, `profile_x2.5_t365.csv`.
+
+**settlement.csv**
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `x_m` | m | x of the vertical |
+| `s_<t>d_m` | m | settlement at output time `<t>` days, one column per time |
+
+**timeseries_x&lt;x&gt;.csv**
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `t_day` | day | time at the end of the step; the first row is t = 0 |
+| `settlement_m` | m | settlement of the surface |
+| `u_avg_kPa` | kPa | excess pore pressure averaged over the original cell thickness |
+| `u_max_kPa` | kPa | largest excess pore pressure in the vertical |
+
+The rows are the time steps of the calculation, up to `settings.t_end`.
+
+**profile_x&lt;x&gt;_t&lt;t&gt;.csv**
+
+One row per cell, top to bottom.
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `z0_m` | m | depth of the cell centre below the original surface at t = 0 |
+| `depth_m` | m | current depth of the cell centre below the original surface |
+| `u_kPa` | kPa | excess pore pressure |
+| `sig_eff_kPa` | kPa | vertical effective stress |
+| `eps` | - | total strain in the strain measure of the case |
+| `eps_vp` | - | creep part of the strain |
+
+With `strain = "linear"` the geometry in the flow terms stays fixed, but
+`depth_m` still follows the settlement.
+
+Values at output times are interpolated linearly between the two time steps
+around them. This holds for the table, `settlement.csv` and the profiles.
+
+## check
+
+```
+Usage: isotache check <CASE>
+
+Arguments:
+  <CASE>  Case file (TOML)
+```
+
+`check` reads the file, converts it and applies the validation rules of the
+section and the Monte Carlo settings. It does not solve anything.
+
+```
+$ isotache check examples/embankment.toml
+examples/embankment.toml: ok (2 layers, 2 loads, 13 verticals, 4 output times)
+```
+
+Some rules are applied only when a case is solved, for example that the
+output lists are not empty and that the time grid is valid. They are listed
+in the [case file reference](case-file.md#what-check-does-and-does-not-find).
+
+## mc
+
+```
+Usage: isotache mc [OPTIONS] <CASE>
+
+Arguments:
+  <CASE>  Case file (TOML)
+
+Options:
+  -n, --realisations <REALISATIONS>  Number of realisations (overrides the case file)
+      --seed <SEED>                  Seed of the random generator (overrides the case file)
+  -o, --out <OUT>                    Write montecarlo.csv into this directory
+  -h, --help                         Print help
+```
+
+`mc` runs the case many times with soil parameters drawn at random and
+prints the 5 %, 50 % and 95 % quantiles of settlement per vertical and
+output time. At least one soil needs a `variation` table. Without the
+options, the number of realisations and the seed come from the
+`[monte_carlo]` table of the case, or are 200 and 0.
+
+For each output time one block is printed:
+
+```
+settlement [m] at 10000 days
+   x [m]        P5       P50       P95
+   -30.0     0.050     0.109     0.243
+   ...
+```
+
+With `residual = [t1, t2]` in the case a block
+`residual settlement [m] between t1 and t2 days` follows. The last line
+gives the number of realisations. A further line appears when b or POP had
+to be held at its limit in some realisations.
+
+`mc` writes no file unless `--out` is given.
+
+**montecarlo.csv**
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `x_m` | m | x of the vertical |
+| `t_day` | day | output time, or the word `residual` |
+| `p5_m`, `p50_m`, `p95_m` | m | quantiles of settlement, or of the residual settlement |
+
+```
+x_m,t_day,p5_m,p50_m,p95_m
+0,90,1.35199,1.63656,1.88610
+0,365,2.27131,2.53214,2.80039
+0,1000,2.40171,2.67528,2.90396
+0,10000,2.56603,2.85165,3.07501
+0,residual,0.23426,0.29397,0.45733
+```
+
+A worked example is in [Monte Carlo](monte-carlo.md).
+
+## fit
+
+```
+Usage: isotache fit [OPTIONS] <CASE> <PLATES>
+
+Arguments:
+  <CASE>    Case file (TOML)
+  <PLATES>  Plate readings (CSV): x_m, t_day, settlement_m[, weight]
+
+Options:
+  -s, --soil <SOILS>     Soil to fit; repeat for more. Default: every soil in the case
+  -p, --params <PARAMS>  What to fit per soil [default: k,pop]
+  -o, --out <OUT>        Write fit_residuals.csv into this directory
+  -h, --help             Print help (see more with '--help')
+```
+
+Values for `--params`, separated by commas:
+
+| Value | Fits |
+|---|---|
+| `k` | a multiplier on `kv` and `kh` together |
+| `b` | a multiplier on `b` (or `cr`) |
+| `c` | a multiplier on `c` (or `c_alpha`) |
+| `pop` | a shift of POP in kPa |
+
+The same set of parameters is fitted for each soil given with `--soil`.
+Without `--soil` these are all soils used by a layer.
+
+```
+isotache fit case.toml plates.csv
+isotache fit case.toml plates.csv --soil peat --params k,b
+isotache fit case.toml plates.csv -s peat -s clay -p k,pop -o fit
+```
+
+`fit` prints the fitted values, the residual before and after, and the
+correlation between the parameters. It writes no file unless `--out` is
+given. The case file itself is never changed.
+
+**fit_residuals.csv**
+
+One row per reading, in the order of the plates file.
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `x_m` | m | x of the plate |
+| `t_day` | day | time of the reading |
+| `measured_m` | m | measured settlement |
+| `computed_m` | m | computed settlement with the fitted values |
+| `residual_m` | m | measured minus computed |
+| `weight` | - | weight of the reading |
+
+The plates file, the report and a worked example are in
+[Fitting to settlement plates](fitting.md).
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | success |
+| 1 | the case or plates file could not be read, the input is invalid, the calculation did not converge, or an output file could not be written |
+| 2 | wrong command line: unknown subcommand or option, missing argument, bad option value |
+
+Results go to standard output. Error messages go to standard error and
+start with `error:`.
+
+`fit` exits with 0 also when the fit did not converge. The report then says
+`NOT converged`.
+
+## Error messages
+
+| Message starts with | Cause |
+|---|---|
+| `error: <path>: ...` | a file could not be read or written; the rest is the message of the operating system |
+| `error: cannot read case file: TOML parse error ...` | the case file is not valid TOML, or a key is unknown, missing or of the wrong type |
+| `error: cannot read case file: plates file ...` | the plates file has a bad line or no readings |
+| `error: invalid input: ...` | a value breaks a validation rule; the message names the item and the rule |
+| `error: no convergence at t = <t> days` | Newton did not converge in the step that starts at `<t>`, also after halving the step 30 times |
+
+Examples, each from a run:
+
+```
+$ isotache check nofile.toml
+error: nofile.toml: No such file or directory (os error 2)
+
+$ isotache run case.toml
+error: invalid input: output times must not lie beyond the end time 500
+
+$ isotache run case.toml
+error: invalid input: time step growth must be >= 1, got 0.9
+
+$ isotache mc case.toml
+error: invalid input: monte carlo: no soil has a variation table
+
+$ isotache fit examples/embankment.toml plates.csv -s sand
+error: invalid input: fit: no layer uses soil 'sand'
+
+$ isotache fit examples/embankment.toml plates.csv
+error: cannot read case file: plates file, line 2: expected x_m, t_day, settlement_m[, weight], got '0,10,abc'
+```
+
+The last message starts with `cannot read case file` although the problem
+is in the plates file. The program uses one error type for both files.
+
+If `no convergence` appears, first look at the input for extreme values:
+a very large load step on very soft soil, or unit weights that make
+submergence remove more load than the settlement adds. Then try a smaller
+`dt0`. The time loop already halves a failed step; the model state is only
+committed when a step converges. See
+[Numerical method](../theory/numerics.md).
+
+## References
+
+This page cites no publications.

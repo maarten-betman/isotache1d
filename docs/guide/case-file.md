@@ -1,0 +1,476 @@
+# Case file reference
+
+A case is one TOML file. This page lists every table and key that the
+parser accepts, with type, unit, default and validation rule. The source of
+truth is `crates/cli/src/input.rs`; the rules are in `crates/core`.
+
+The Python functions accept the same layout as a dict, see
+[Python API](python-api.md).
+
+## Conventions
+
+- **Units**: m, day, kPa, kN/m3. Permeability in m/day
+  (1 m/s = 86 400 m/day). The unit weight of water is fixed at 9.81 kN/m3.
+- **Coordinates**: `x` is horizontal. Elevations are positive upwards.
+  Depths (`length` of the drains, `z0` in the output) are positive
+  downwards from the original surface.
+- **Signs**: compression and settlement are positive.
+- **Polylines** are arrays of `[x, value]` points. A polyline needs at
+  least one point, finite numbers, and x that does not decrease. Between
+  points the value is interpolated linearly. Left of the first point and
+  right of the last point the value stays constant (loads are the
+  exception: they are zero outside their points). Two points with the same
+  x make a step.
+- **Unknown keys are errors.** A misspelled key stops the run with a
+  message that names the key and the accepted keys.
+- **Numbers**: a key of type float also accepts a TOML integer (`dz = 1`).
+  `nan` and `inf` are rejected by the rules below.
+- "Positive" means finite and > 0. "Not negative" means finite and >= 0.
+
+## Overview
+
+| Table or key | Required | Purpose |
+|---|---|---|
+| `surface` | yes | elevation of the ground surface |
+| `phreatic_level` | yes | elevation of the water table |
+| `[settings]` | yes | strain measure, bottom boundary, cell size, time grid |
+| `[[soil]]` | yes, one or more | soil parameters |
+| `[[layer]]` | yes, one or more | which soil lies where |
+| `[drains]` | no | vertical drains |
+| `[[load]]` | no | load stages |
+| `[output]` | yes | where and when to report |
+| `[monte_carlo]` | no | settings of `isotache mc` |
+
+In TOML the top-level keys `surface` and `phreatic_level` must come before
+the first table header.
+
+A complete, commented example is `examples/embankment.toml`. A minimal case
+is at the [end of this page](#a-minimal-case).
+
+## Top-level keys
+
+| Key | Type | Unit | Rule |
+|---|---|---|---|
+| `surface` | polyline `[x, elevation]` | m | polyline rules |
+| `phreatic_level` | float | m (elevation) | finite |
+
+```toml
+surface = [[-40.0, 0.0], [40.0, 0.0]]
+phreatic_level = -0.5
+```
+
+The water table is level. Where `phreatic_level` lies above the surface,
+the water table is taken at the surface: the model has no free water on top
+of the soil.
+
+## [settings]
+
+| Key | Type | Unit | Default | Rule |
+|---|---|---|---|---|
+| `strain` | `"natural"` or `"linear"` | | required | |
+| `bottom` | `"drained"` or `"impervious"` | | required | |
+| `dz` | float | m | required | positive; at most 1 000 000 cells per vertical |
+| `t_end` | float | day | largest of `output.times` | positive; no output time beyond it |
+| `dt0` | float | day | 0.01 | positive |
+| `growth` | float | - | 1.15 | >= 1 |
+| `dt_max` | float | day | 250.0 | positive |
+| `submergence` | bool | | `false` | |
+
+- **`strain`**. With `"natural"` the strain is \( \ln(h_0/h) \) and the
+  flow terms use the deformed cell thickness. With `"linear"` the strain is
+  \( (h_0-h)/h_0 \) and the geometry stays fixed. The soil parameters a, b,
+  c belong to this choice and are not converted. See
+  [Compression and creep](../theory/constitutive.md).
+- **`bottom`**. The boundary under the lowest layer. The surface is always
+  drained.
+- **`dz`** is a target cell size. Each layer in a vertical is divided into
+  `ceil(thickness / dz)` equal cells.
+- **`t_end`**. The calculation runs to `t_end`. Set it beyond the last
+  output time to make the time series files run longer. `isotache mc` and
+  `isotache fit` do not use it, see [below](#which-command-uses-what).
+- **`dt0`, `growth`, `dt_max`** define the time grid. The first step is
+  `dt0`. Each next step is `growth` times longer, up to `dt_max`. The step
+  restarts at `dt0` at every load start, load end and at the drain
+  installation time. During a load ramp the step is at most 1/20 of the
+  ramp duration. Output times do not change the grid. See
+  [Numerical method](../theory/numerics.md).
+- **`submergence`**. When `true`, fill and soil that started above the
+  water table lose weight when they settle below it. Only loads with a
+  `fill` table can submerge. See
+  [Loads, stress distribution and submergence](../theory/loads.md).
+
+```toml
+[settings]
+strain = "natural"
+bottom = "drained"
+dz = 0.1
+```
+
+## [[soil]]
+
+One table per soil. A soil is used by naming it in a `[[layer]]`.
+
+| Key | Type | Unit | Default | Rule |
+|---|---|---|---|---|
+| `name` | string | | required | unique among the soils |
+| `gamma_unsat` | float | kN/m3 | required | positive |
+| `gamma_sat` | float | kN/m3 | required | positive |
+| `a`, `b`, `c` | float | - | see below | 0 < a < b; c not negative |
+| `rr`, `cr`, `c_alpha` | float | - | see below | 0 < rr < cr; c_alpha not negative; `strain = "linear"` only |
+| `kv` | float | m/day | required | positive |
+| `kh` | float | m/day | required | positive |
+| `ck` | float | - | none | positive |
+| `pop` | float | kPa | see below | not negative |
+| `ocr` | float | - | see below | >= 1 |
+| `variation` | table | | none | see below |
+
+**Unit weights.** `gamma_unsat` applies above the water table, `gamma_sat`
+below it. They set the initial stresses. With `submergence = true` they
+also set the weight that soil loses when it settles below the water table.
+
+**Compression parameters.** Give exactly one of the two sets, all three
+keys of it:
+
+- `a`, `b`, `c`: abc-isotache parameters in the strain measure of
+  `settings.strain`. `a` is the reloading and swelling index, `b` the
+  virgin compression index, `c` the secondary compression index. `c = 0`
+  switches creep off.
+- `rr`, `cr`, `c_alpha`: NEN-Bjerrum ratios on \( \log_{10} \). They are
+  used as a = rr / ln 10, b = cr / ln 10, c = c_alpha / ln 10 in linear
+  strain. They are rejected with `strain = "natural"`.
+
+**Permeability.** `kv` drives the vertical flow, `kh` the flow to the
+drains. `kh` is required even without drains. With `ck` the permeability
+falls with strain:
+
+\[
+k = k_0 \cdot 10^{-\varepsilon / c_k}
+\]
+
+for both `kv` and `kh`, with \( \varepsilon \) the strain in the strain
+measure of the case. Without `ck` the permeability is constant.
+
+**Preconsolidation.** Give exactly one of `pop` and `ocr`. The initial
+preconsolidation stress of a cell is the initial vertical effective stress
+plus `pop`, or times `ocr`. Use `pop = 0.0` or `ocr = 1.0` for a normally
+consolidated soil.
+
+```toml
+[[soil]]
+name = "peat"
+gamma_unsat = 10.5
+gamma_sat = 10.5
+a = 0.03
+b = 0.30
+c = 0.020
+kv = 8.64e-4            # 1e-8 m/s
+kh = 1.728e-3           # 2e-8 m/s
+pop = 10.0
+```
+
+```toml
+[[soil]]
+name = "clay"
+gamma_unsat = 14.0
+gamma_sat = 15.0
+rr = 0.03               # needs strain = "linear"
+cr = 0.30
+c_alpha = 0.015
+kv = 1e-4
+kh = 1e-4
+ck = 0.5
+ocr = 1.3
+```
+
+### variation
+
+Coefficients of variation for `isotache mc`. `isotache run` and
+`isotache fit` ignore it.
+
+| Key | Type | Default | Rule |
+|---|---|---|---|
+| `kv` | float | 0 | not negative |
+| `kh` | float | 0 | not negative |
+| `b` | float | 0 | not negative |
+| `c` | float | 0 | not negative |
+| `pop` | float | 0 | not negative; must be 0 for a soil defined with `ocr` |
+
+The values of the soil are the means. `b` and `c` stand for `cr` and
+`c_alpha` in a NEN-Bjerrum soil. A key left out does not vary. The
+distributions are described in [Monte Carlo](monte-carlo.md).
+
+```toml
+variation = { kv = 0.5, kh = 0.5, b = 0.1, c = 0.2, pop = 0.2 }
+```
+
+The soil must be used by a layer.
+
+## [[layer]]
+
+Layers from top to bottom, in the order of the file.
+
+| Key | Type | Unit | Rule |
+|---|---|---|---|
+| `soil` | string | | name of a `[[soil]]` |
+| `base` | polyline `[x, elevation]` | m | polyline rules |
+
+```toml
+[[layer]]
+soil = "peat"
+base = [[-40.0, -2.0], [40.0, -4.0]]
+
+[[layer]]
+soil = "clay"
+base = [[-40.0, -10.0], [40.0, -10.0]]
+```
+
+The top of a layer is the base of the layer above it, or the surface. A
+base that lies above the top of its layer is lowered to that top, so the
+layer pinches out there. A layer thinner than 1e-6 m at a vertical is left
+out of that vertical. A vertical without any soil is an error
+(`no soil at x = ...`), reported when the vertical is built.
+
+The model stops at the base of the lowest layer. What lies below is
+represented only by `settings.bottom`.
+
+## [drains]
+
+Optional. One zone of prefabricated vertical drains. Verticals with
+`x_min <= x <= x_max` get drains; the others do not.
+
+| Key | Type | Unit | Default | Rule |
+|---|---|---|---|---|
+| `x_min` | float | m | required | finite, `x_min <= x_max` |
+| `x_max` | float | m | required | finite |
+| `spacing` | float | m | required | positive |
+| `pattern` | `"triangular"` or `"square"` | | required | |
+| `dw` | float | m | required | 0 < dw <= ds |
+| `ds` | float | m | required | ds < De |
+| `kh_ks` | float | - | required | positive |
+| `qw` | float | m3/day | none | positive |
+| `length` | float | m | required | positive |
+| `t_install` | float | day | 0.0 | not negative |
+| `vacuum` | float | kPa | 0.0 | not negative |
+
+- **`spacing`, `pattern`**. The diameter of the unit cell is
+  De = 1.05 × spacing for a triangular pattern and 1.13 × spacing for a
+  square pattern.
+- **`dw`** is the equivalent drain diameter, **`ds`** the diameter of the
+  smear zone, **`kh_ks`** the ratio of `kh` to the permeability of the
+  smear zone. For no smear use `ds = dw` and `kh_ks = 1.0`.
+- **`qw`** is the discharge capacity of the drain. Without it there is no
+  well resistance.
+- **`length`** is the depth of the drain tip below the original surface.
+  Cells with their centre above the tip drain to the drain.
+- **`t_install`**. The drains act in steps that end after `t_install`.
+- **`vacuum`** is the underpressure in the drain. The drain pressure is
+  `-vacuum` over the whole drain length, from `t_install` on. It is never
+  switched off.
+
+The sink term and Hansbo's \( \mu \) are given in
+[Consolidation and vertical drains](../theory/consolidation.md).
+
+```toml
+[drains]
+x_min = -20.0
+x_max = 20.0
+spacing = 1.0
+pattern = "triangular"
+dw = 0.066
+ds = 0.132
+kh_ks = 2.0
+length = 10.0
+```
+
+## [[load]]
+
+Optional, any number. Each table is one load stage: a strip load that
+extends without limit perpendicular to the section.
+
+| Key | Type | Unit | Default | Rule |
+|---|---|---|---|---|
+| `time` | float | day | required | not negative |
+| `t_end` | float | day | none | finite, `t_end >= time` |
+| `points` | polyline `[x, q]` | m, kPa | required | at least two points, finite, x does not decrease |
+| `fill` | table | | none | see below |
+
+- **`points`** give the surface pressure `q`. It is interpolated linearly
+  between the points and is zero left of the first and right of the last
+  point. Start and end with `q = 0` for an embankment with slopes; start
+  and end with `q > 0` for a load with vertical sides.
+- **Stages add up.** `q` is the pressure added by this stage, not the
+  total. A negative `q` removes load.
+- **`time`, `t_end`**. Without `t_end` the stage is placed instantly at
+  `time`. With `t_end` it is placed linearly between `time` and `t_end`.
+  A load applied at `time` first acts in the step that starts at `time`,
+  so an output at exactly `time` does not contain it.
+- The stress increase with depth follows from Flamant's solution, see
+  [Loads, stress distribution and submergence](../theory/loads.md).
+
+### fill
+
+| Key | Type | Unit | Rule |
+|---|---|---|---|
+| `gamma_unsat` | float | kN/m3 | positive |
+| `gamma_sat` | float | kN/m3 | positive |
+
+`fill` marks the load as soil. Its height at x is `q(x) / gamma_unsat`.
+With `settings.submergence = true` the part of the fill that settles below
+the water table loses `gamma_unsat - gamma_sat + 9.81` kN/m3. A load
+without `fill` keeps its weight. Without `submergence` the `fill` table has
+no effect.
+
+```toml
+[[load]]
+time = 0.0
+t_end = 30.0
+points = [[-14.0, 0.0], [-5.0, 54.0], [5.0, 54.0], [14.0, 0.0]]
+fill = { gamma_unsat = 18.0, gamma_sat = 20.0 }
+```
+
+A case without any load is accepted. It shows the creep of the unloaded
+column.
+
+## [output]
+
+| Key | Type | Unit | Rule |
+|---|---|---|---|
+| `xs` | array of floats | m | at least one for `run` and `mc`; finite; soil must be present at each x |
+| `times` | array of floats | day | at least one; each not negative and not beyond the end time |
+
+```toml
+[output]
+xs = [-10.0, 0.0, 10.0]
+times = [90.0, 365.0, 1000.0, 10000.0]
+```
+
+Each x in `xs` is one vertical. Only these verticals are solved. Results at
+`times` are interpolated linearly between the time steps, so the choice of
+output times does not change the results.
+
+The end time is `settings.t_end` or else the largest output time. It must
+be positive, so `times = [0.0]` alone is rejected.
+
+## [monte_carlo]
+
+Optional. Used by `isotache mc` and by the Python function `monte_carlo`.
+
+| Key | Type | Default | Rule |
+|---|---|---|---|
+| `realisations` | integer | 200 | >= 1 |
+| `seed` | integer | 0 | not negative |
+| `residual` | `[t1, t2]` in days | none | 0 <= t1 < t2 |
+
+`residual` adds the settlement between `t1` and `t2` to the report. The two
+times need not be output times. See [Monte Carlo](monte-carlo.md).
+
+```toml
+[monte_carlo]
+realisations = 200
+seed = 1
+residual = [365.0, 10000.0]
+```
+
+## Which command uses what
+
+| | `run` | `mc` | `fit` |
+|---|---|---|---|
+| `output.xs` | yes | yes | no: the x of the plates |
+| `output.times` | yes | yes | no: the times of the plates |
+| `settings.t_end` | yes | no: runs to the largest output or residual time | no: runs to the last reading |
+| `dt0`, `growth`, `dt_max` | yes | yes | yes |
+| `soil.variation`, `[monte_carlo]` | checked only | yes | checked only |
+
+All commands read and validate the whole file.
+
+## What `check` does and does not find
+
+`isotache check` parses the file and applies the rules for the surface, the
+layers and their soils, the drains, the loads and the Monte Carlo settings.
+These rules are applied later, when a command solves the case:
+
+- `output.xs` and `output.times` are not empty;
+- output times lie between 0 and the end time, and the end time is
+  positive;
+- `dt0`, `dt_max` positive and `growth >= 1`;
+- soil is present at every output x;
+- `dz` does not give more than 1 000 000 cells in a vertical.
+
+A soil that no layer uses is not validated.
+
+## Error messages
+
+A key that is unknown, missing or of the wrong type gives a parse error
+with the line:
+
+```
+$ isotache check case.toml
+error: cannot read case file: TOML parse error at line 8, column 1
+  |
+8 | foo = 1
+  | ^^^
+unknown field `foo`, expected one of `strain`, `bottom`, `dz`, `t_end`, `dt0`, `growth`, `dt_max`, `submergence`
+```
+
+A number that breaks a rule gives `invalid input` with the item and the
+rule:
+
+```
+error: invalid input: soil 'clay': NEN-Bjerrum parameters are defined for linear strain only
+error: invalid input: soil 'clay': give either pop or ocr, not both or neither
+error: invalid input: soil 'clay': OCR must be >= 1, got 0.9
+error: invalid input: drains: need 0 < dw <= ds < De, got dw = 0.066, ds = 2, De = 1.13
+error: invalid input: load: ramp ends at 5, before it starts at 10
+error: invalid input: layer refers to unknown soil 'sand'
+```
+
+Each rule of the core has a test in `crates/core/tests/validation.rs`.
+
+## A minimal case
+
+One layer, one load, NEN-Bjerrum parameters in linear strain:
+
+```toml
+surface = [[0.0, 0.0]]
+phreatic_level = -1.0
+
+[settings]
+strain = "linear"
+bottom = "impervious"
+dz = 0.25
+
+[[soil]]
+name = "clay"
+gamma_unsat = 14.0
+gamma_sat = 15.0
+rr = 0.03
+cr = 0.30
+c_alpha = 0.015
+kv = 1e-4
+kh = 1e-4
+ocr = 1.3
+
+[[layer]]
+soil = "clay"
+base = [[0.0, -6.0]]
+
+[[load]]
+time = 0.0
+points = [[-10.0, 40.0], [10.0, 40.0]]
+
+[output]
+xs = [0.0]
+times = [100.0, 1000.0]
+```
+
+```
+$ isotache run minimal.toml --no-files
+   x [m]      100 d     1000 d
+     0.0      0.151      0.411
+```
+
+The parameters are illustrative.
+
+## References
+
+This page cites no publications.

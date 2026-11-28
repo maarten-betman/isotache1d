@@ -73,7 +73,9 @@ settlement of the original surface in metres, positive downwards.
   settlement there comes from two sources. The load spreads sideways with
   depth, so the deeper cells still receive a stress increase. And creep
   runs from t = 0 in every vertical, also without load. At x = ±30 m most
-  of the 0.09 to 0.11 m at 10 000 days is creep of the unloaded column.
+  of the settlement at 10 000 days is creep of the unloaded column: the
+  same case without any load gives 0.102 m at x = -30 m and 0.079 m at
+  x = 30 m, against 0.113 m and 0.092 m with the load.
 
 !!! note "An unloaded column settles"
     Creep starts at t = 0 from the initial OCR or POP state. This is
@@ -138,8 +140,9 @@ between these rows.
 
 After 0.01 day the average excess pore pressure at x = 0 is 49.7 kPa for a
 surface load of 54 kPa. It is below 54 kPa because the load spreads with
-depth and because the drains and the drained boundaries already act in the
-first step.
+depth: the same case without drains and with an impervious bottom gives
+49.7 kPa as well. The largest value, 53.985 kPa, is close to the surface
+load.
 
 ### profile_x&lt;x&gt;_t&lt;t&gt;.csv
 
@@ -166,9 +169,9 @@ z0_m,depth_m,u_kPa,sig_eff_kPa,eps,eps_vp
 | `eps` | total strain in the strain measure of the case |
 | `eps_vp` | creep part of the strain |
 
-The top cell started at 0.05 m depth and is at 2.58 m after 365 days. The
-difference is close to the settlement of the surface at that time
-(2.561 m). The strains of the top cells are large. They are natural
+The top cell started at 0.05 m depth and is at 2.58 m after 365 days. It
+has moved down by 2.53 m, a little less than the surface (2.561 m), because
+the upper half of the cell has compressed as well. The strains of the top cells are large. They are natural
 strains: `eps = 0.846` means the cell is at `exp(-0.846) = 43 %` of its
 original thickness. Peat at very low initial stress under 90 kPa gives such
 numbers with these illustrative parameters; whether they are realistic is a

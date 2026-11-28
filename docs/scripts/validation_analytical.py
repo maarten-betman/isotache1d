@@ -569,7 +569,8 @@ def loads():
         ax.plot(ds[i], z, color=MODEL, label="model" if i == 0 else None)
         ax.plot(exact, z, color=REFERENCE, linestyle="--", label="closed form" if i == 0 else None)
         k = int(np.abs(z - (0.45 + 0.9 * i)).argmin())
-        ax.annotate(f"x = {x:g} m", (exact[k], z[k]), textcoords="offset points", xytext=(5, -3), fontsize=9, color=DARK)
+        ax.annotate(f"x = {x:g} m", (exact[k], z[k]), textcoords="offset points",
+                    xytext=(5, -3) if i else (-50, 12), fontsize=9, color=DARK)
     print(f"uniform strip, x = {xs}, {len(z)} depths each: max |difference| = {worst:.1e} kPa")
     ax.invert_yaxis()
     style(ax, "vertical stress increase [kPa]", "depth z [m]")

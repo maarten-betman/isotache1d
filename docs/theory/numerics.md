@@ -238,8 +238,9 @@ as two half steps, and each half is halved again if needed, up to 30 levels
 halving does not change the grid of the following steps, and one record is
 stored per full step.
 
-With the defaults, a run to 10 000 days after one instant load takes about 70
-steps to reach `dt_max` and about 100 steps in total.
+With the defaults, a run to 10 000 days with one instant load at \(t = 0\)
+reaches `dt_max` after 73 steps, at about 1800 days, and takes 106 steps in
+total.
 
 ## Natural strain geometry
 
