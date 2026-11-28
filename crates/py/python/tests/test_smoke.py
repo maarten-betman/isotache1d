@@ -114,6 +114,59 @@ def test_fit_recovers_known_parameters(tmp_path):
     assert iso.fit(EXAMPLE, csv, soils=["peat"]).rms < 1e-4
 
 
+def small_case() -> dict:
+    case = example_dict()
+    case["settings"]["dz"] = 0.5
+    case["output"] = {"xs": [0.0, 10.0], "times": [365.0, 10_000.0]}
+    return case
+
+
+def test_monte_carlo():
+    case = small_case()
+    mc = iso.monte_carlo(case, realisations=40, seed=3)
+    assert mc.realisations == 40 and mc.clamped == 0
+    assert mc.p5.shape == mc.p50.shape == mc.p95.shape == (2, 2)
+    assert np.all(mc.p5 < mc.p50) and np.all(mc.p50 < mc.p95)
+    np.testing.assert_array_equal(mc.xs, [0.0, 10.0])
+    np.testing.assert_array_equal(mc.times, [365.0, 10_000.0])
+    # the band brackets the deterministic result
+    det = iso.run(case).settlement
+    assert np.all(mc.p5 < det) and np.all(det < mc.p95)
+    # the example file asks for the residual settlement between 365 and 10000 days
+    assert mc.residual_p50.shape == (2,)
+    assert np.all(mc.residual_p5 < mc.residual_p50) and np.all(mc.residual_p50 < mc.residual_p95)
+    assert "40 realisations" in repr(mc)
+
+    # the same seed reproduces, another seed does not
+    np.testing.assert_array_equal(iso.monte_carlo(case, realisations=40, seed=3).p50, mc.p50)
+    assert not np.array_equal(iso.monte_carlo(case, realisations=40, seed=4).p50, mc.p50)
+
+
+def test_monte_carlo_options_and_errors():
+    case = small_case()
+    del case["monte_carlo"]
+    plain = iso.monte_carlo(case, realisations=10)
+    assert plain.residual_p50 is None
+    with_residual = iso.monte_carlo(case, realisations=10, residual=(365.0, 5000.0))
+    assert with_residual.residual_p50.shape == (2,)
+
+    # without variation every realisation is the deterministic run
+    for soil in case["soil"]:
+        soil["variation"] = {}
+    fixed = iso.monte_carlo(case, realisations=5)
+    np.testing.assert_array_equal(fixed.p5, fixed.p95)
+    np.testing.assert_array_equal(fixed.p50, iso.run(case).settlement)
+
+    for soil in case["soil"]:
+        del soil["variation"]
+    with pytest.raises(ValueError, match="no soil has a variation"):
+        iso.monte_carlo(case)
+    with pytest.raises(ValueError, match="at least one realisation"):
+        iso.monte_carlo(small_case(), realisations=0)
+    with pytest.raises(ValueError, match="t1 < t2"):
+        iso.monte_carlo(small_case(), residual=(500.0, 100.0))
+
+
 def test_gil_is_released_during_the_solve():
     case = example_dict()
     case["settings"]["dz"] = 0.02  # make the run long enough to observe

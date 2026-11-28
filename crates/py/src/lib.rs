@@ -249,6 +249,105 @@ impl FitResult {
     }
 }
 
+/// Result of `monte_carlo`: quantiles over the realisations.
+#[pyclass(frozen, module = "isotache_settlement")]
+struct MonteCarloResult {
+    inner: isotache1d::McResult,
+}
+
+impl MonteCarloResult {
+    fn settlement<'py>(
+        &self,
+        py: Python<'py>,
+        pick: fn(&isotache1d::Percentiles) -> f64,
+    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        let rows: Vec<Vec<f64>> = self.inner.settlement.iter().map(|r| r.iter().map(pick).collect()).collect();
+        matrix(py, &rows)
+    }
+
+    fn residual<'py>(
+        &self,
+        py: Python<'py>,
+        pick: fn(&isotache1d::Percentiles) -> f64,
+    ) -> Option<Bound<'py, PyArray1<f64>>> {
+        self.inner.residual.as_ref().map(|r| vector(py, r.iter().map(pick)))
+    }
+}
+
+#[pymethods]
+impl MonteCarloResult {
+    /// x of the verticals [m]
+    #[getter]
+    fn xs<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
+        vector(py, self.inner.xs.iter().copied())
+    }
+
+    /// output times [day]
+    #[getter]
+    fn times<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
+        vector(py, self.inner.times.iter().copied())
+    }
+
+    /// 5% quantile of settlement[ix, it] in m
+    #[getter]
+    fn p5<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        self.settlement(py, |p| p.p5)
+    }
+
+    /// median of settlement[ix, it] in m
+    #[getter]
+    fn p50<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        self.settlement(py, |p| p.p50)
+    }
+
+    /// 95% quantile of settlement[ix, it] in m
+    #[getter]
+    fn p95<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        self.settlement(py, |p| p.p95)
+    }
+
+    /// 5% quantile of the residual settlement per vertical [m], or None
+    /// when no residual period was asked for
+    #[getter]
+    fn residual_p5<'py>(&self, py: Python<'py>) -> Option<Bound<'py, PyArray1<f64>>> {
+        self.residual(py, |p| p.p5)
+    }
+
+    /// median of the residual settlement per vertical [m], or None
+    #[getter]
+    fn residual_p50<'py>(&self, py: Python<'py>) -> Option<Bound<'py, PyArray1<f64>>> {
+        self.residual(py, |p| p.p50)
+    }
+
+    /// 95% quantile of the residual settlement per vertical [m], or None
+    #[getter]
+    fn residual_p95<'py>(&self, py: Python<'py>) -> Option<Bound<'py, PyArray1<f64>>> {
+        self.residual(py, |p| p.p95)
+    }
+
+    /// number of realisations
+    #[getter]
+    fn realisations(&self) -> usize {
+        self.inner.realisations
+    }
+
+    /// realisations in which b or POP had to be held at its limit; more
+    /// than a few means the variation is too wide for the distribution
+    #[getter]
+    fn clamped(&self) -> usize {
+        self.inner.clamped
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "MonteCarloResult({} realisations, {} verticals, {} output times)",
+            self.inner.realisations,
+            self.inner.xs.len(),
+            self.inner.times.len()
+        )
+    }
+}
+
 fn kind_name(kind: ParamKind) -> &'static str {
     match kind {
         ParamKind::Permeability => "k",
@@ -295,7 +394,7 @@ mod isotache_settlement {
     use super::*;
 
     #[pymodule_export]
-    use super::{ColumnResult, FitResult, SectionResult};
+    use super::{ColumnResult, FitResult, MonteCarloResult, SectionResult};
 
     /// Solve a cross-section.
     ///
@@ -321,6 +420,37 @@ mod isotache_settlement {
             .detach(|| case.section.column(x)?.run(t_end, case.dt0, case.growth, case.dt_max))
             .map_err(model_err)?;
         Ok(ColumnResult { x, recs })
+    }
+
+    /// Monte Carlo over the soils that have a `variation` table.
+    ///
+    /// Each soil's `variation` gives coefficients of variation for kv, kh,
+    /// b, c and pop around the values in the case. `realisations`, `seed`
+    /// and `residual` (a pair of times: also report the settlement between
+    /// them) override the `[monte_carlo]` table of the case. The same seed
+    /// gives the same result. Returns a MonteCarloResult with `p5`, `p50`
+    /// and `p95` as arrays [ix, it].
+    #[pyfunction]
+    #[pyo3(signature = (case, realisations=None, seed=None, residual=None))]
+    fn monte_carlo(
+        py: Python<'_>,
+        case: &Bound<'_, PyAny>,
+        realisations: Option<usize>,
+        seed: Option<u64>,
+        residual: Option<(f64, f64)>,
+    ) -> PyResult<MonteCarloResult> {
+        let mut case = load_case(case)?;
+        if let Some(n) = realisations {
+            case.monte_carlo.realisations = n;
+        }
+        if let Some(s) = seed {
+            case.monte_carlo.seed = s;
+        }
+        if residual.is_some() {
+            case.monte_carlo.residual = residual;
+        }
+        let inner = py.detach(|| case.run_monte_carlo()).map_err(py_err)?;
+        Ok(MonteCarloResult { inner })
     }
 
     /// Calibrate soil parameters on settlement plate readings.

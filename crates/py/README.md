@@ -10,6 +10,7 @@ spread of the strip loads.
 - prefabricated vertical drains (Hansbo) with smear, well resistance and vacuum
 - staged and ramped loads, optional submergence of fill
 - calibration on settlement plates
+- Monte Carlo over soil parameters
 
 The solver is written in Rust. Units: m, day, kPa, kN/m3; permeability in
 m/day.
@@ -42,10 +43,18 @@ col.t, col.settlement, col.u_avg, col.u_max
 
 fit = iso.fit("embankment.toml", plates, soils=["peat"], params=["k", "pop"])
 fit.parameters, fit.rms, fit.correlation
+
+mc = iso.monte_carlo("embankment.toml", realisations=200, seed=1)
+mc.p5, mc.p50, mc.p95     # quantiles of settlement, shape (nx, nt)
+mc.residual_p50           # settlement between two times, when asked for
 ```
 
 `plates` is a list or array of rows `x, t, settlement[, weight]`, or the
 path of a CSV file with those columns.
+
+Monte Carlo varies the soils that have a `variation` table in the case
+(coefficients of variation for `kv`, `kh`, `b`, `c` and `pop`). The same
+seed gives the same result.
 
 Bad input raises `ValueError`, a missing file `OSError`, and a calculation
 that does not converge `RuntimeError`. The calculation releases the GIL.
@@ -58,3 +67,7 @@ cd crates/py
 maturin develop --release
 pytest python/tests
 ```
+
+## Licence
+
+MIT, see `LICENSE`.

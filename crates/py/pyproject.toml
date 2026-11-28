@@ -7,6 +7,8 @@ name = "isotache-settlement"
 description = "Settlement of soft soil under embankments: abc-isotache creep, consolidation and vertical drains"
 readme = "README.md"
 requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
 dependencies = ["numpy>=1.23"]
 dynamic = ["version"]
 keywords = ["geotechnical", "settlement", "consolidation", "isotache", "creep", "vertical drains"]
@@ -17,6 +19,9 @@ classifiers = [
     "Programming Language :: Rust",
     "Topic :: Scientific/Engineering",
 ]
+
+[project.urls]
+Repository = "https://github.com/maarten-betman/isotache1d"
 
 [project.optional-dependencies]
 test = ["pytest"]
