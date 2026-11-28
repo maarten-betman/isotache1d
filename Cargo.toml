@@ -1,0 +1,10 @@
+[package]
+name = "isotache1d"
+version = "0.1.0"
+edition = "2021"
+description = "1D abc-isotache settlement model with PVDs, natural strain and backward Euler"
+
+[dependencies]
+
+[profile.release]
+opt-level = 3

@@ -1,0 +1,206 @@
+# Implementation plan
+
+Read `CLAUDE.md` first. Do the work packages in order; each ends with
+`cargo test --release` and `cargo clippy -- -D warnings` clean, and one commit.
+Stop and ask the owner at the points marked **ASK**.
+
+## Current state
+
+Working and tested (11 tests):
+
+- Multilayer 1D consolidation with abc-isotache creep, natural or linear strain
+- PVDs: Hansbo sink with smear, well resistance, vacuum, installation time
+- Backward Euler with Newton, adaptive step halving, geometric time grid
+- Strip loads (piecewise linear) spread as an elastic half-space, closed form
+- Cross-section from polylines, verticals solved in parallel threads
+
+Known gaps: instant load steps only, no submergence, input hard-coded in
+`main.rs`, panics on bad input, no per-cell output, no calibration.
+
+## WP0 Baseline and guard rails
+
+1. `git init`, add `.gitignore` (`target/`, `*.csv`), commit the current state.
+2. Add a regression test `tests/example_regression.rs` that builds the section
+   from `main.rs` and checks settlement at 10,000 days:
+   x = 0 m: 2.845 m, x = -10 m: 2.087 m, x = 10 m: 2.232 m (tolerance 1 mm).
+   Move the example section into `pub fn example_section() -> Section` in a new
+   `src/examples.rs` so `main.rs` and the test share it.
+3. Run `cargo clippy` and fix warnings without changing results.
+
+Done when: the regression test passes and the tree is clean.
+
+## WP1 Ramp loading
+
+Fill is placed over days or weeks, not instantly.
+
+Design:
+- `Stage` gets `t_start` and `t_end` (replace `time`). Factor at time t:
+  0 for `t <= t_start`, linear in between, 1 for `t >= t_end`. With
+  `t_end == t_start` it behaves as now (active when `t_start < t_new`).
+- `StripLoad` gets `t_end: Option<f64>`; `add_uniform_load` gets a ramp variant.
+- `load_at(t_new)` evaluates the factor at `t_new` (backward Euler).
+- `run()` adds both `t_start` and `t_end` as break points. During a ramp cap
+  the step at `(t_end - t_start)/20`.
+
+Tests:
+- Olson (1977) ramp solution for Terzaghi consolidation, single drainage,
+  using the same elastic setup as `terzaghi` (c = 0, uniform stress, load
+  1 kPa). With `M = (2m+1)*pi/2`, `Tc = cv*tc/H^2`, average excess pore
+  pressure over final load:
+  - `T <= Tc`: `(1/Tc) * sum 2/M^4 * (1 - exp(-M^2 T))`
+  - `T >  Tc`: `(1/Tc) * sum 2/M^4 * (exp(M^2 Tc) - 1) * exp(-M^2 T)`
+  Check at T = 0.5 Tc, Tc and 2 Tc with Tc = 0.2, tolerance 0.01.
+- A ramp of zero length gives results identical to the current step load.
+
+## WP2 Submergence
+
+Fill and soil that settle below the water table lose weight, which reduces
+the load. At settlements above a metre this is a first-order effect.
+
+Design:
+- `StripLoad` gets `fill: Option<Fill>` with `gamma_unsat`, `gamma_sat`. Fill
+  height at x is `q(x)/gamma_unsat`.
+- Per vertical, with surface settlement `s` and phreatic depth `dw` below the
+  original surface: the submerged thickness of everything that started above
+  the water table (stacked fills first, then soil cells above `dw`) is
+  `clamp(s - distance_to_water, 0, thickness)` per item. Each submerged metre
+  changes total stress by `-(gamma_unsat - gamma_sat + GAMMA_W)`.
+- Apply the reduction to all cells below the item, without spreading (the
+  correction is local to the vertical).
+- Coupling: `s` depends on the solution. Inside the Newton loop, recompute `s`
+  from the current iterate each iteration and treat the reduction as frozen in
+  the Jacobian (same pattern as geometry and permeability). Convergence is
+  still judged on `du`.
+- Switch: `Model.submergence: bool`, default false so existing tests stand.
+
+Tests:
+- Elastic, drained, single layer (c = 0, high k), uniform fill, water table
+  at the surface: final settlement satisfies a scalar fixed-point equation
+  `s = f(q - (gamma_unsat - gamma_sat + GAMMA_W) * min(s, h_fill))`; solve it
+  by bisection in the test and compare within 0.1%.
+- With submergence on, settlement is strictly smaller than with it off.
+- With the water table far below the settled surface, results are identical.
+
+**ASK** before starting: confirm this submergence model against how the owner
+expects D-Settlement to behave (it has an approximate and an iterative
+variant).
+
+## WP3 Input files, CLI, errors, output
+
+Design:
+- Convert to a workspace: `crates/core` (current code, no dependencies),
+  `crates/cli` (binary `isotache`).
+- `Soil.name` becomes `String`.
+- CLI crate: `serde` + `toml` for input, `clap` for arguments. Keep serde
+  types in the CLI crate and convert to core types, so core stays
+  dependency-free.
+- Input schema (TOML): `[settings]` (strain, bottom, dz, t_end, time grid),
+  `[[soil]]`, `[[layer]]` (soil name + base polyline), `surface`,
+  `phreatic_level`, `[drains]`, `[[load]]`, `[output]` (xs, times).
+  Ship `examples/embankment.toml` equal to the current example.
+- Errors: a `core::Error` enum (`InvalidInput(String)`, `NoConvergence { t }`).
+  `Model::new`, `Section::column`, `run` return `Result`. Validation:
+  `0 < a < b`, `c >= 0`, `k > 0`, unit weights > 0, polylines with
+  non-decreasing x, drains `0 < dw <= ds < De`, load times >= 0.
+- Output: `settlement.csv` (x by time), `timeseries_x<..>.csv` per vertical
+  (t, settlement, u_avg, u_max), and `profile_x<..>_t<..>.csv` per requested
+  time (z0, current depth, u, sig_eff, eps, eps_vp). This needs a state
+  snapshot hook in `run()`.
+
+Tests:
+- `examples/embankment.toml` reproduces the WP0 regression numbers.
+- One test per validation rule returns `InvalidInput`, no panic.
+
+## WP4 Constitutive models behind a trait
+
+Design:
+- `trait Constitutive { fn increment(&self, state: &CellState, se: f64, dt: f64, tau0: f64) -> Increment; }`
+  with `Increment { de, dde_dse, dvp }` as now. `Cell` holds
+  `Box<dyn Constitutive + Send + Sync>` or an enum; prefer the enum for speed.
+- `AbcIsotache` is the current code.
+- `NenBjerrum` takes RR, CR, C_alpha (linear strain, log10) and maps to
+  `a = RR/ln 10`, `b = CR/ln 10`, `c = C_alpha/ln 10`; only valid with
+  `StrainType::Linear`, otherwise `InvalidInput`.
+- Permeability-strain dependence (`ck`) stays on the cell.
+
+Tests:
+- NEN-Bjerrum with converted parameters gives the same result as abc with
+  linear strain to round-off.
+- Existing verification tests unchanged.
+
+Out of scope here: non-linear isotaches and viscoplastic swelling. Note them
+in `PLAN.md` as a later package if the owner wants them.
+
+## WP5 Calibration on settlement plates
+
+Design:
+- New crate `crates/fit`. Own Levenberg-Marquardt (few parameters, no need
+  for a dependency), finite-difference Jacobian, parameters fitted in log
+  space with bounds.
+- Fit parameters are multipliers per soil: `kv`+`kh` together, `b`, `c`, and
+  an additive POP shift. Default set: permeability and POP.
+- Residuals: measured minus computed settlement at the plate's x, optionally
+  weighted. Report fitted values, residual RMS and the parameter correlation
+  matrix from `J^T J`.
+- CLI: `isotache fit case.toml plates.csv`.
+
+Tests:
+- Synthetic recovery: generate plate data with known multipliers (kv x 2,
+  POP + 5 kPa), start from 1 and 0, recover within 2%.
+- The same with 1 cm Gaussian noise converges and lands within 15%.
+
+## WP6 Python bindings
+
+Design:
+- New crate `crates/py` with PyO3 and maturin, module name `isotache`.
+- API: `isotache.run(case: dict | path) -> Result` with NumPy arrays
+  (`xs`, `times`, `settlement[x, t]`, `u_avg[x, t]`), plus
+  `isotache.column(...)` for a single vertical with full time series, and
+  `isotache.fit(...)`.
+- Release the GIL around the solve.
+- `python/tests/test_smoke.py` with pytest; a notebook in `examples/`.
+
+**ASK**: package name and whether it should be published or stay local.
+
+## WP7 Monte Carlo
+
+Design:
+- Lognormal distributions on kv, kh, b, c and normal on POP, per soil, given
+  as mean and coefficient of variation in the input file.
+- Seeded generator (small xorshift in core, or `rand` in the CLI crate).
+- Parallel over realisations with the existing thread pattern.
+- Output: P5, P50, P95 of settlement at the requested x and times, and of
+  residual settlement between two given times.
+
+Tests:
+- Zero variation reproduces the deterministic result.
+- Fixed seed gives identical output across runs.
+- The P50 of a mildly varied case lies within 5% of the deterministic result.
+
+## WP8 Benchmark against D-Settlement
+
+The agent cannot run D-Settlement. **ASK** the owner for input and output of
+two or three D-Settlement cases (Isotache, Darcy, natural strain, with and
+without drains). Then:
+
+- Add them under `benchmarks/<name>/` with the equivalent TOML and the
+  reference curves as CSV.
+- Add a `cargo test --release -- --ignored` suite comparing settlement curves.
+  Record the differences in `benchmarks/README.md`; do not tune the code to
+  match without understanding the cause. Expected sources of difference: load
+  spreading details, submergence variant, drain formulation (D-Settlement
+  solves the drain as a leakage term with its own geometry factor), time
+  discretisation.
+
+## Order and dependencies
+
+WP0 -> WP1 -> WP2 -> WP3 -> WP4 -> WP5 -> WP6 -> WP7. WP8 can start any time
+after WP3 once reference data is available. WP1 and WP2 change results of
+real cases the most; WP3 is the largest refactor.
+
+## Later, not planned in detail
+
+- Non-linear isotaches and viscoplastic swelling for unloading
+- Axisymmetric unit cell around one drain to check the equal-strain assumption
+- Large-strain (Gibson) formulation with self-weight for dredged fills
+- True 2D plane-strain coupled consolidation

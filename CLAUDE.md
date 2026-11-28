@@ -1,0 +1,69 @@
+# isotache1d
+
+Quasi-2D settlement model in Rust: abc-isotache creep, prefabricated vertical
+drains (PVD), natural or linear strain, backward Euler. Comparable in scope to
+Deltares D-Settlement (Isotache + Darcy + vertical drains).
+
+The roadmap is in `PLAN.md`. Work through it one work package at a time.
+
+## Commands
+
+```
+cargo test --release      # must pass before and after every change
+cargo run --release       # example cross-section, prints a settlement table
+cargo clippy -- -D warnings
+cargo fmt
+```
+
+## Layout
+
+- `src/column.rs`  one vertical: soil cells, constitutive update, Newton solver, time loop
+- `src/load.rs`    strip loads and stress distribution with depth
+- `src/section.rs` cross-section geometry, builds and runs the verticals
+- `src/main.rs`    example case only; no model logic here
+
+## Units
+
+m, day, kPa, kN/m3. Permeability in m/day. `GAMMA_W = 9.81`. Depth `z` is
+positive downwards from the original surface; elevation `y` is positive
+upwards. Compression and settlement are positive.
+
+## Numerical conventions that must not change silently
+
+1. **Unknown** is excess pore pressure `u` per cell. Effective stress is
+   `sig_tot0 + dsig(t) - u_hydro - u`, clamped at `SE_MIN`.
+2. **Backward Euler everywhere.** The creep increment inside a cell is
+   implicit too: `x = dt*(c/tau0)*(se/sigp0)^beta*exp(-(eps_vp+x)/c)`, solved
+   as `y + ln y = l` in log space (`lambert_w_exp`). Do not replace this with
+   an explicit rate or with `exp()` of large arguments; it overflows on big
+   load steps.
+3. **State is committed only when Newton converges.** `step()` works on local
+   copies; a failed step leaves the model untouched so `advance()` can halve
+   the step.
+4. **Load timing.** A stage with time `T` is active in a step when
+   `T < t_new`. The time loop puts a break point on every stage time, so a
+   load applied at `T` first acts in the step that starts at `T`.
+5. **Natural strain** uses the exact volume change of the step
+   (`h_old - h_old*exp(-de)`) and deformed thickness in the flow terms.
+   **Linear strain** keeps the geometry fixed. a, b, c belong to the chosen
+   strain measure and are never converted implicitly.
+6. **Drain sink** per cell is `8*kh/(gamma_w*mu*De^2) * h * (u - u_drain)`
+   (Hansbo, equal strain), with `mu` including smear and optional well
+   resistance.
+7. **Jacobian** is tridiagonal with positive diagonal and non-positive
+   off-diagonals. Geometry and permeability are frozen within a Newton
+   iteration and refreshed between iterations.
+8. **Creep starts at t = 0** from the initial OCR/POP state, so an unloaded
+   column settles slightly. This is intended.
+
+## Rules for changes
+
+- Every new feature needs a test against a closed-form solution or an
+  independent numerical check, not only a regression number.
+- The verification tests (`terzaghi`, `hansbo`, `creep`, the `load` tests,
+  `wide_load_matches_1d`) keep their tolerances. If one fails, the change is
+  wrong; do not loosen the tolerance.
+- The solver core (`column.rs`, `load.rs`) stays free of third-party
+  dependencies. Dependencies are allowed in I/O, CLI and binding crates.
+- No `unwrap()`/`panic!` on user input once WP3 is done.
+- Soil parameters in `main.rs` and in tests are illustrative, not site data.
