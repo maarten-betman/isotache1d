@@ -29,6 +29,7 @@ SE = 100.0  # uniform initial effective stress in the clay [kPa]
 Q = 0.01  # load [kPa]; small, so that cv stays constant
 CV = KV * SE / (GAMMA_W * A)  # m2/day
 TVS = [0.05, 0.2, 0.8]
+FINE_DT0, FINE_GROWTH = 1e-3, 1.00002  # time grid of the cell-size study
 
 MODEL = "#0b7285"
 REFERENCE = "#e8590c"
@@ -75,26 +76,33 @@ def model_u(tv, dz, dt0, growth, dt_max=1e9):
     return float(u[z > CAP].mean()) / Q, steps
 
 
-def errors(dz, dt0, growth):
+def errors(dz, dt0, growth, dt_max=1e9):
+    """Model minus exact average u/q at each Tv, and the number of steps of
+    the last run."""
     out, steps = [], 0
     for tv in TVS:
-        u, steps = model_u(tv, dz, dt0, growth)
-        out.append(abs(u - exact_u(tv)))
+        u, steps = model_u(tv, dz, dt0, growth, dt_max)
+        out.append(u - exact_u(tv))
     return out, steps
+
+
+def row(first, e):
+    return f"| {first} | " + " | ".join(f"{v:+.2e}" for v in e) + " |"
 
 
 def main():
     t1 = H * H / CV
     print(f"cv = {CV:.5f} m2/day, Tv = 1 at t = {t1:.1f} day")
 
-    # 1. cell size, fine time grid
+    # 1. cell size, with a time grid fine enough to leave only the error
+    # of the cells
     dzs = [1.0, 0.5, 0.25, 0.1, 0.05, 0.025]
     e_dz = []
     print("\ndz [m] | cells | error at Tv = 0.05, 0.2, 0.8")
     for dz in dzs:
-        e, _ = errors(dz, 1e-4, 1.01)
+        e, _ = errors(dz, FINE_DT0, FINE_GROWTH)
         e_dz.append(e)
-        print(f"| {dz} | {round(H / dz)} | " + " | ".join(f"{v:.2e}" for v in e) + " |")
+        print(row(f"{dz} | {round(H / dz)}", e))
 
     # 2. growth factor, fine cells, default dt0
     growths = [2.0, 1.5, 1.3, 1.15, 1.05, 1.02, 1.01]
@@ -104,21 +112,27 @@ def main():
         e, steps = errors(0.025, 0.01, g)
         e_g.append(e)
         n_g.append(steps)
-        print(f"| {g} | {steps} | " + " | ".join(f"{v:.2e}" for v in e) + " |")
+        print(row(f"{g} | {steps}", e))
 
     # 3. first step, fine cells, default growth
     dt0s = [10.0, 1.0, 0.1, 0.01, 1e-3, 1e-4]
     print("\ndt0 [day] | steps to Tv = 0.8 | error at Tv = 0.05, 0.2, 0.8")
     for dt0 in dt0s:
         e, steps = errors(0.025, dt0, 1.15)
-        print(f"| {dt0} | {steps} | " + " | ".join(f"{v:.2e}" for v in e) + " |")
+        print(row(f"{dt0} | {steps}", e))
 
-    # 4. the defaults of the case file with the cell size of the example
+    # 4. largest step, fine cells, default dt0 and growth
+    print("\ndt_max [day] | steps to Tv = 0.8 | error at Tv = 0.05, 0.2, 0.8")
+    for dt_max in [250.0, 20.0, 5.0, 2.0, 1.0, 0.5]:
+        e, steps = errors(0.025, 0.01, 1.15, dt_max)
+        print(row(f"{dt_max} | {steps}", e))
+
+    # 5. the defaults of the case file with the cell size of the example
     e, steps = errors(0.1, 0.01, 1.15)
     print(f"\ndz = 0.1, dt0 = 0.01, growth = 1.15: {steps} steps, errors "
-          + ", ".join(f"{v:.2e}" for v in e))
+          + ", ".join(f"{v:+.2e}" for v in e))
 
-    e_dz, e_g = np.array(e_dz), np.array(e_g)
+    e_dz, e_g = np.abs(np.array(e_dz)), np.abs(np.array(e_g))
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(7, 4.2))
     styles = ["-o", "-s", "-^"]
     for k, tv in enumerate(TVS):
@@ -127,12 +141,12 @@ def main():
         ax2.loglog(np.array(growths) - 1, e_g[:, k], styles[k], color=MODEL, ms=4,
                    alpha=1 - 0.3 * k, label=f"model, $T_v$ = {tv}")
     ref = np.array([dzs[0], dzs[-1]])
-    ax1.loglog(ref, e_dz[-1, 0] * (ref / dzs[-1]) ** 2, "--", color=REFERENCE, label="slope 2")
+    ax1.loglog(ref, 0.3 * e_dz[0, 2] * (ref / dzs[0]) ** 2, "--", color=REFERENCE, label="slope 2")
     ref = np.array([growths[0] - 1, growths[-1] - 1])
-    ax2.loglog(ref, e_g[-1, 1] * ref / (growths[-1] - 1), "--", color=REFERENCE, label="slope 1")
+    ax2.loglog(ref, 0.5 * e_g[-1, 0] * ref / (growths[-1] - 1), "--", color=REFERENCE, label="slope 1")
     ax1.set_xlabel("cell size dz [m]")
     ax1.set_ylabel("error in average $u/q$ [-]")
-    ax1.set_title("dt0 = 1e-4 day, growth = 1.01", fontsize=9)
+    ax1.set_title(f"dt0 = {FINE_DT0} day, growth = {FINE_GROWTH}", fontsize=9)
     ax2.set_xlabel("growth - 1 [-]")
     ax2.set_title("dz = 0.025 m, dt0 = 0.01 day", fontsize=9)
     for ax in (ax1, ax2):
