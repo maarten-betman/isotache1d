@@ -27,6 +27,8 @@ use crate::load::StripLoad;
 
 pub const GAMMA_W: f64 = 9.81;
 const SE_MIN: f64 = 1e-3; // lower bound on effective stress [kPa]
+/// Minimum number of time steps over the duration of a load ramp.
+const RAMP_STEPS: f64 = 20.0;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum StrainType {
@@ -119,11 +121,35 @@ pub enum Bottom {
     Impervious,
 }
 
-/// One load stage: the change in total vertical stress per cell [kPa].
+/// One load stage: the change in total vertical stress per cell [kPa],
+/// applied linearly between `t_start` and `t_end`. With `t_end == t_start`
+/// the stage is an instant load step.
 #[derive(Clone, Debug)]
 pub struct Stage {
-    pub time: f64,
+    pub t_start: f64,
+    pub t_end: f64,
+    /// stress increase per cell once the stage is complete
     pub dsig: Vec<f64>,
+}
+
+impl Stage {
+    /// Fraction of the stage that is in place at time `t`: 0 up to and
+    /// including `t_start`, linear during the ramp, 1 from `t_end`. An
+    /// instant stage is 1 for every `t > t_start`.
+    pub fn factor(&self, t: f64) -> f64 {
+        if t <= self.t_start {
+            0.0
+        } else if t >= self.t_end {
+            1.0
+        } else {
+            (t - self.t_start) / (self.t_end - self.t_start)
+        }
+    }
+
+    /// Largest time step allowed while this stage is being placed.
+    fn ramp_dt(&self) -> f64 {
+        (self.t_end - self.t_start) / RAMP_STEPS
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -273,25 +299,42 @@ impl Model {
         Model { cells, strain, bottom, pvd: None, x: 0.0, stages: Vec::new(), tau0: 1.0 }
     }
 
-    /// Uniform load of infinite extent: no spreading with depth.
+    /// Uniform load of infinite extent, applied instantly at `time`: no
+    /// spreading with depth.
     pub fn add_uniform_load(&mut self, time: f64, dsigma: f64) {
+        self.add_uniform_ramp(time, time, dsigma);
+    }
+
+    /// Uniform load of infinite extent, placed linearly between `t_start`
+    /// and `t_end`.
+    pub fn add_uniform_ramp(&mut self, t_start: f64, t_end: f64, dsigma: f64) {
         let dsig = vec![dsigma; self.cells.len()];
-        self.stages.push(Stage { time, dsig });
+        self.push_stage(t_start, t_end, dsig);
+    }
+
+    fn push_stage(&mut self, t_start: f64, t_end: f64, dsig: Vec<f64>) {
+        assert!(t_end >= t_start, "load stage ends at {t_end}, before it starts at {t_start}");
+        self.stages.push(Stage { t_start, t_end, dsig });
     }
 
     /// Strip load, spread through the subsoil as an elastic half-space.
     /// Uses the position `x` of this vertical and the initial cell depths.
     pub fn add_strip_load(&mut self, load: &StripLoad) {
         let dsig = self.cells.iter().map(|c| load.sigma_z(self.x, c.z0)).collect();
-        self.stages.push(Stage { time: load.time, dsig });
+        self.push_stage(load.time, load.t_end.unwrap_or(load.time), dsig);
     }
 
-    /// Stress increase per cell from all stages applied before `t`.
+    /// Stress increase per cell at time `t`: every stage weighted by the
+    /// fraction that is in place at `t`. `step()` evaluates this at the end
+    /// of the step (backward Euler).
     fn load_at(&self, t: f64) -> Vec<f64> {
         let mut d = vec![0.0; self.cells.len()];
-        for s in self.stages.iter().filter(|s| s.time < t) {
-            for (di, si) in d.iter_mut().zip(&s.dsig) {
-                *di += si;
+        for s in &self.stages {
+            let f = s.factor(t);
+            if f > 0.0 {
+                for (di, si) in d.iter_mut().zip(&s.dsig) {
+                    *di += f * si;
+                }
             }
         }
         d
@@ -451,10 +494,11 @@ impl Model {
         }
     }
 
-    /// Run to `t_end` on a geometric time grid that restarts at every load
-    /// step and at drain installation.
+    /// Run to `t_end` on a geometric time grid that restarts at the start
+    /// and end of every load stage and at drain installation. While a stage
+    /// is being placed the step is capped at 1/20 of its duration.
     pub fn run(&mut self, t_end: f64, dt0: f64, growth: f64, dt_max: f64) -> Vec<Record> {
-        let mut breaks: Vec<f64> = self.stages.iter().map(|l| l.time).collect();
+        let mut breaks: Vec<f64> = self.stages.iter().flat_map(|l| [l.t_start, l.t_end]).collect();
         if let Some(p) = &self.pvd {
             breaks.push(p.t_install);
         }
@@ -466,14 +510,22 @@ impl Model {
         let mut out = vec![self.record(0.0)];
         let mut t = 0.0;
         for tb in breaks {
-            let mut dt = dt0;
+            // Every ramp starts and ends on a break point, so a ramp is
+            // either active during this whole interval or not at all.
+            let cap = self
+                .stages
+                .iter()
+                .filter(|l| l.t_start <= t && t < l.t_end)
+                .map(Stage::ramp_dt)
+                .fold(dt_max, f64::min);
+            let mut dt = dt0.min(cap);
             while t < tb {
                 let last = t + dt >= tb * (1.0 - 1e-12);
                 let step = if last { tb - t } else { dt };
                 self.advance(t, step, 0);
                 t = if last { tb } else { t + step };
                 out.push(self.record(t));
-                dt = (dt * growth).min(dt_max);
+                dt = (dt * growth).min(cap);
             }
         }
         out
@@ -549,6 +601,73 @@ mod tests {
             let got = recs.last().unwrap().u_avg;
             assert!((got - exact).abs() < 0.01, "Tv={tv}: {got} vs {exact}");
         }
+    }
+
+    /// Olson (1977): Terzaghi consolidation under a load that increases
+    /// linearly up to time tc, single drainage. Average excess pore
+    /// pressure over the final load.
+    #[test]
+    fn olson_ramp() {
+        let (a, kv, se, hd) = (0.01, 1e-4, 100.0, 5.0);
+        let layers = [Layer { thickness: hd, soil: soil(a, 0.1, 0.0, kv, kv, 1.0) }];
+        let cv = kv * se / (GAMMA_W * a);
+        let tc_dimless = 0.2;
+        let days = |tv: f64| tv * hd * hd / cv;
+        for tv in [0.5 * tc_dimless, tc_dimless, 2.0 * tc_dimless] {
+            let mut m = Model::new(&layers, 0.0, 0.05, StrainType::Linear, Bottom::Impervious);
+            uniform(&mut m, se);
+            m.add_uniform_ramp(0.0, days(tc_dimless), 1.0);
+            let recs = m.run(days(tv), 1e-4, 1.03, 1e9);
+            let exact: f64 = (0..200)
+                .map(|k| {
+                    let mk = (2 * k + 1) as f64 * std::f64::consts::FRAC_PI_2;
+                    let m2 = mk * mk;
+                    let decay = if tv <= tc_dimless {
+                        1.0 - (-m2 * tv).exp()
+                    } else {
+                        // (exp(M^2 Tc) - 1) * exp(-M^2 T), written without the large exponent
+                        (-m2 * (tv - tc_dimless)).exp() - (-m2 * tv).exp()
+                    };
+                    2.0 / (m2 * m2) * decay
+                })
+                .sum::<f64>()
+                / tc_dimless;
+            let got = recs.last().unwrap().u_avg;
+            assert!((got - exact).abs() < 0.01, "Tv={tv}: {got} vs {exact}");
+        }
+    }
+
+    #[test]
+    fn stage_factor() {
+        let ramp = Stage { t_start: 10.0, t_end: 30.0, dsig: vec![] };
+        for (t, want) in [(0.0, 0.0), (10.0, 0.0), (15.0, 0.25), (30.0, 1.0), (99.0, 1.0)] {
+            assert_eq!(ramp.factor(t), want, "t = {t}");
+        }
+        // instant stage: active in the step that starts at its time
+        let step = Stage { t_start: 10.0, t_end: 10.0, dsig: vec![] };
+        assert_eq!(step.factor(10.0), 0.0);
+        assert_eq!(step.factor(10.0 + 1e-9), 1.0);
+    }
+
+    /// A ramp never builds up the full load as excess pore pressure, lags
+    /// behind the instant step in settlement, and ends at the same final
+    /// settlement in an elastic soil.
+    #[test]
+    fn ramp_lowers_pore_pressure() {
+        let layers = [Layer { thickness: 5.0, soil: soil(0.01, 0.1, 0.0, 1e-4, 1e-4, 1.0) }];
+        let run = |t_ramp: f64| {
+            let mut m = Model::new(&layers, 0.0, 0.1, StrainType::Linear, Bottom::Impervious);
+            uniform(&mut m, 100.0);
+            m.add_uniform_ramp(0.0, t_ramp, 10.0);
+            m.run(5000.0, 1e-3, 1.1, 100.0)
+        };
+        let (step, ramp) = (run(0.0), run(50.0));
+        let peak = |r: &[Record]| r.iter().map(|x| x.u_avg).fold(0.0, f64::max);
+        assert!(peak(&step) > 9.0, "step peak {}", peak(&step));
+        assert!(peak(&ramp) < 0.8 * peak(&step), "ramp peak {}", peak(&ramp));
+        assert!(record_at(&ramp, 50.0).settlement < record_at(&step, 50.0).settlement);
+        let (s_step, s_ramp) = (step.last().unwrap().settlement, ramp.last().unwrap().settlement);
+        assert!((s_step - s_ramp).abs() < 1e-6 * s_step, "{s_step} vs {s_ramp}");
     }
 
     #[test]

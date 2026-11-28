@@ -40,9 +40,13 @@ upwards. Compression and settlement are positive.
 3. **State is committed only when Newton converges.** `step()` works on local
    copies; a failed step leaves the model untouched so `advance()` can halve
    the step.
-4. **Load timing.** A stage with time `T` is active in a step when
-   `T < t_new`. The time loop puts a break point on every stage time, so a
-   load applied at `T` first acts in the step that starts at `T`.
+4. **Load timing.** A stage runs from `t_start` to `t_end` and its factor
+   is 0 for `t <= t_start`, linear in between and 1 for `t >= t_end`,
+   evaluated at `t_new`. An instant stage (`t_end == t_start`) is active in
+   a step when `t_start < t_new`. The time loop puts a break point on every
+   stage start and end, so a load applied at `T` first acts in the step
+   that starts at `T`. During a ramp the step is capped at 1/20 of its
+   duration.
 5. **Natural strain** uses the exact volume change of the step
    (`h_old - h_old*exp(-de)`) and deformed thickness in the flow terms.
    **Linear strain** keeps the geometry fixed. a, b, c belong to the chosen
@@ -60,7 +64,7 @@ upwards. Compression and settlement are positive.
 
 - Every new feature needs a test against a closed-form solution or an
   independent numerical check, not only a regression number.
-- The verification tests (`terzaghi`, `hansbo`, `creep`, the `load` tests,
+- The verification tests (`terzaghi`, `olson_ramp`, `hansbo`, `creep`, the `load` tests,
   `wide_load_matches_1d`) keep their tolerances. If one fails, the change is
   wrong; do not loosen the tolerance.
 - The solver core (`column.rs`, `load.rs`) stays free of third-party

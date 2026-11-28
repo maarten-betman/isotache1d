@@ -190,6 +190,35 @@ mod tests {
         }
     }
 
+    /// A ramp of zero length is the same thing as an instant load step.
+    #[test]
+    fn zero_length_ramp_is_step() {
+        let load = StripLoad::trapezoid(30.0, -14.0, -5.0, 5.0, 14.0, 54.0);
+        let (xs, times) = ([-10.0, 0.0], [30.0, 31.0, 100.0, 1000.0]);
+        let step = section(load.clone()).run(&xs, &times, 0.01, 1.15, 250.0);
+        let ramp = section(load.ramp_until(30.0)).run(&xs, &times, 0.01, 1.15, 250.0);
+        assert_eq!(step.settlement, ramp.settlement);
+        assert_eq!(step.u_avg, ramp.u_avg);
+    }
+
+    /// A strip load placed over 60 days: nothing but creep before it starts,
+    /// less settlement than the instant load during and shortly after
+    /// placement, and nearly the same in the long run.
+    #[test]
+    fn ramped_strip_load() {
+        let load = StripLoad::trapezoid(30.0, -14.0, -5.0, 5.0, 14.0, 54.0);
+        let times = [30.0, 60.0, 90.0, 5000.0];
+        // zero load with the same timing, so the time grid is identical
+        let unloaded = StripLoad::uniform(30.0, -5.0, 5.0, 0.0).ramp_until(90.0);
+        let none = section(unloaded).run(&[0.0], &times, 0.01, 1.15, 250.0);
+        let step = section(load.clone()).run(&[0.0], &times, 0.01, 1.15, 250.0);
+        let ramp = section(load.ramp_until(90.0)).run(&[0.0], &times, 0.01, 1.15, 250.0);
+        let (n, s, r) = (&none.settlement[0], &step.settlement[0], &ramp.settlement[0]);
+        assert!((r[0] - n[0]).abs() < 1e-12, "before placement: {} vs {}", r[0], n[0]);
+        assert!(r[1] > n[1] && r[1] < s[1] && r[2] < s[2]);
+        assert!((r[3] - s[3]).abs() < 0.01 * s[3], "long term: {} vs {}", r[3], s[3]);
+    }
+
     /// Symmetric section and load give a symmetric trough that is deepest
     /// at the centre and fades beyond the toes.
     #[test]

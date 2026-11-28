@@ -12,7 +12,10 @@ use std::f64::consts::PI;
 /// zero outside the first and last point. Use negative q for unloading.
 #[derive(Clone, Debug)]
 pub struct StripLoad {
+    /// start of placement [day]
     pub time: f64,
+    /// end of placement [day]; `None` applies the load instantly at `time`
+    pub t_end: Option<f64>,
     /// (x, q) points with non-decreasing x
     pub points: Vec<(f64, f64)>,
 }
@@ -22,18 +25,27 @@ impl StripLoad {
     pub fn trapezoid(time: f64, toe_l: f64, crest_l: f64, crest_r: f64, toe_r: f64, q: f64) -> Self {
         StripLoad {
             time,
+            t_end: None,
             points: vec![(toe_l, 0.0), (crest_l, q), (crest_r, q), (toe_r, 0.0)],
         }
     }
 
     /// Uniform strip between x1 and x2.
     pub fn uniform(time: f64, x1: f64, x2: f64, q: f64) -> Self {
-        StripLoad { time, points: vec![(x1, q), (x2, q)] }
+        StripLoad { time, t_end: None, points: vec![(x1, q), (x2, q)] }
     }
 
     /// Fill of a given height profile (x, height [m]) and unit weight.
     pub fn from_fill(time: f64, profile: &[(f64, f64)], gamma: f64) -> Self {
-        StripLoad { time, points: profile.iter().map(|&(x, h)| (x, h * gamma)).collect() }
+        StripLoad { time, t_end: None, points: profile.iter().map(|&(x, h)| (x, h * gamma)).collect() }
+    }
+
+    /// Place the load linearly between `time` and `t_end` instead of
+    /// instantly.
+    pub fn ramp_until(mut self, t_end: f64) -> Self {
+        assert!(t_end >= self.time, "ramp ends at {t_end}, before it starts at {}", self.time);
+        self.t_end = Some(t_end);
+        self
     }
 
     /// Surface pressure at x.

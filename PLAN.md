@@ -6,18 +6,19 @@ Stop and ask the owner at the points marked **ASK**.
 
 ## Current state
 
-Working and tested (12 tests):
+Working and tested (17 tests):
 
 - Multilayer 1D consolidation with abc-isotache creep, natural or linear strain
 - PVDs: Hansbo sink with smear, well resistance, vacuum, installation time
 - Backward Euler with Newton, adaptive step halving, geometric time grid
+- Load stages as instant steps or linear ramps (WP1)
 - Strip loads (piecewise linear) spread as an elastic half-space, closed form
 - Cross-section from polylines, verticals solved in parallel threads
 
-Known gaps: instant load steps only, no submergence, input hard-coded in
+Known gaps: no submergence, input hard-coded in
 `main.rs`, panics on bad input, no per-cell output, no calibration.
 
-## WP0 Baseline and guard rails
+## WP0 Baseline and guard rails (done)
 
 1. `git init`, add `.gitignore` (`target/`, `*.csv`), commit the current state.
 2. Add a regression test `tests/example_regression.rs` that builds the section
@@ -29,7 +30,7 @@ Known gaps: instant load steps only, no submergence, input hard-coded in
 
 Done when: the regression test passes and the tree is clean.
 
-## WP1 Ramp loading
+## WP1 Ramp loading (done)
 
 Fill is placed over days or weeks, not instantly.
 
