@@ -52,6 +52,8 @@ pub struct Section {
     pub bottom: Bottom,
     pub drains: Option<DrainZone>,
     pub loads: Vec<StripLoad>,
+    /// account for fill and soil that settle below the water table
+    pub submergence: bool,
     /// target cell size [m]
     pub dz: f64,
 }
@@ -88,6 +90,7 @@ impl Section {
         let phreatic = (interp(&self.surface, x) - self.phreatic_level).max(0.0);
         let mut m = Model::new(&layers, phreatic, self.dz, self.strain, self.bottom);
         m.x = x;
+        m.submergence = self.submergence;
         if let Some(d) = &self.drains {
             if x >= d.x_min && x <= d.x_max {
                 m.pvd = Some(d.pvd.clone());
@@ -163,6 +166,7 @@ mod tests {
             bottom: Bottom::Drained,
             drains: None,
             loads: vec![load],
+            submergence: false,
             dz: 0.25,
         }
     }
@@ -217,6 +221,23 @@ mod tests {
         assert!((r[0] - n[0]).abs() < 1e-12, "before placement: {} vs {}", r[0], n[0]);
         assert!(r[1] > n[1] && r[1] < s[1] && r[2] < s[2]);
         assert!((r[3] - s[3]).abs() < 0.01 * s[3], "long term: {} vs {}", r[3], s[3]);
+    }
+
+    /// Submergence takes load away, so settlement is strictly smaller with
+    /// it than without: under the fill, and also beyond the toe, where the
+    /// soil just above the water table sinks into it.
+    #[test]
+    fn submergence_reduces_settlement() {
+        let load = StripLoad::trapezoid(0.0, -14.0, -5.0, 5.0, 14.0, 90.0).with_fill(18.0, 20.0);
+        let xs = [0.0, 10.0, 30.0];
+        let mut s = section(load);
+        let off = s.run(&xs, &[3000.0], 0.01, 1.15, 250.0);
+        s.submergence = true;
+        let on = s.run(&xs, &[3000.0], 0.01, 1.15, 250.0);
+        let loss: Vec<f64> = (0..3).map(|i| off.settlement[i][0] - on.settlement[i][0]).collect();
+        assert!(off.settlement[0][0] > 0.5, "the fill must reach the water table");
+        assert!(loss[0] > 0.01 && loss[1] > 0.01 && loss[2] > 0.0, "{loss:?}");
+        assert!(loss[2] < 0.1 * loss[0], "{loss:?}");
     }
 
     /// Symmetric section and load give a symmetric trough that is deepest

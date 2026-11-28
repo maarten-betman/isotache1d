@@ -8,6 +8,14 @@
 
 use std::f64::consts::PI;
 
+/// Unit weights of a fill [kN/m3], needed to work out how much load is lost
+/// when the fill settles below the water table.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Fill {
+    pub gamma_unsat: f64,
+    pub gamma_sat: f64,
+}
+
 /// Load in the cross-section: surface pressure q [kPa] as a polyline over x,
 /// zero outside the first and last point. Use negative q for unloading.
 #[derive(Clone, Debug)]
@@ -18,6 +26,10 @@ pub struct StripLoad {
     pub t_end: Option<f64>,
     /// (x, q) points with non-decreasing x
     pub points: Vec<(f64, f64)>,
+    /// Fill material. With `Some`, the fill height at x is
+    /// `q(x) / gamma_unsat` and the load can submerge; `None` is a load
+    /// that keeps its weight (a surcharge that is not soil).
+    pub fill: Option<Fill>,
 }
 
 impl StripLoad {
@@ -27,17 +39,23 @@ impl StripLoad {
             time,
             t_end: None,
             points: vec![(toe_l, 0.0), (crest_l, q), (crest_r, q), (toe_r, 0.0)],
+            fill: None,
         }
     }
 
     /// Uniform strip between x1 and x2.
     pub fn uniform(time: f64, x1: f64, x2: f64, q: f64) -> Self {
-        StripLoad { time, t_end: None, points: vec![(x1, q), (x2, q)] }
+        StripLoad { time, t_end: None, points: vec![(x1, q), (x2, q)], fill: None }
     }
 
     /// Fill of a given height profile (x, height [m]) and unit weight.
     pub fn from_fill(time: f64, profile: &[(f64, f64)], gamma: f64) -> Self {
-        StripLoad { time, t_end: None, points: profile.iter().map(|&(x, h)| (x, h * gamma)).collect() }
+        StripLoad {
+            time,
+            t_end: None,
+            points: profile.iter().map(|&(x, h)| (x, h * gamma)).collect(),
+            fill: None,
+        }
     }
 
     /// Place the load linearly between `time` and `t_end` instead of
@@ -45,6 +63,15 @@ impl StripLoad {
     pub fn ramp_until(mut self, t_end: f64) -> Self {
         assert!(t_end >= self.time, "ramp ends at {t_end}, before it starts at {}", self.time);
         self.t_end = Some(t_end);
+        self
+    }
+
+    /// Mark the load as fill with these unit weights, so that it loses
+    /// weight when it settles below the water table (see
+    /// `Model::submergence`).
+    pub fn with_fill(mut self, gamma_unsat: f64, gamma_sat: f64) -> Self {
+        assert!(gamma_unsat > 0.0, "fill needs a positive unit weight");
+        self.fill = Some(Fill { gamma_unsat, gamma_sat });
         self
     }
 

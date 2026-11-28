@@ -13,5 +13,5 @@ pub mod load;
 pub mod section;
 
 pub use column::*;
-pub use load::StripLoad;
+pub use load::{Fill, StripLoad};
 pub use section::{DrainZone, Section, SectionLayer, SectionResult};

@@ -60,12 +60,21 @@ upwards. Compression and settlement are positive.
 8. **Creep starts at t = 0** from the initial OCR/POP state, so an unloaded
    column settles slightly. This is intended.
 
+9. **Submergence** (`Model.submergence`, off by default) reduces total
+   stress by `gamma_unsat - gamma_sat + GAMMA_W` per metre of fill or soil
+   that started above the water table and now lies below it. Fill height is
+   `q(x)/gamma_unsat`; loads without `fill` never submerge. The relief acts
+   on all cells below the submerged material, without spreading. It is
+   recomputed from the settlement of every Newton iterate, frozen in the
+   Jacobian, and a step only converges when both `du` and the change in
+   relief are below tolerance.
+
 ## Rules for changes
 
 - Every new feature needs a test against a closed-form solution or an
   independent numerical check, not only a regression number.
-- The verification tests (`terzaghi`, `olson_ramp`, `hansbo`, `creep`, the `load` tests,
-  `wide_load_matches_1d`) keep their tolerances. If one fails, the change is
+- The verification tests (`terzaghi`, `olson_ramp`, `submerged_fill`, `submerged_crust`, `hansbo`,
+  `creep`, the `load` tests, `wide_load_matches_1d`) keep their tolerances. If one fails, the change is
   wrong; do not loosen the tolerance.
 - The solver core (`column.rs`, `load.rs`) stays free of third-party
   dependencies. Dependencies are allowed in I/O, CLI and binding crates.

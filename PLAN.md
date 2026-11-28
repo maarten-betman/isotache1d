@@ -6,16 +6,17 @@ Stop and ask the owner at the points marked **ASK**.
 
 ## Current state
 
-Working and tested (17 tests):
+Working and tested (22 tests):
 
 - Multilayer 1D consolidation with abc-isotache creep, natural or linear strain
 - PVDs: Hansbo sink with smear, well resistance, vacuum, installation time
 - Backward Euler with Newton, adaptive step halving, geometric time grid
 - Load stages as instant steps or linear ramps (WP1)
+- Submergence of fill and of soil above the water table (WP2, optional)
 - Strip loads (piecewise linear) spread as an elastic half-space, closed form
 - Cross-section from polylines, verticals solved in parallel threads
 
-Known gaps: no submergence, input hard-coded in
+Known gaps: input hard-coded in
 `main.rs`, panics on bad input, no per-cell output, no calibration.
 
 ## WP0 Baseline and guard rails (done)
@@ -53,7 +54,7 @@ Tests:
   Check at T = 0.5 Tc, Tc and 2 Tc with Tc = 0.2, tolerance 0.01.
 - A ramp of zero length gives results identical to the current step load.
 
-## WP2 Submergence
+## WP2 Submergence (done)
 
 Fill and soil that settle below the water table lose weight, which reduces
 the load. At settlements above a metre this is a first-order effect.
@@ -82,9 +83,17 @@ Tests:
 - With submergence on, settlement is strictly smaller than with it off.
 - With the water table far below the settled surface, results are identical.
 
-**ASK** before starting: confirm this submergence model against how the owner
-expects D-Settlement to behave (it has an approximate and an iterative
-variant).
+Confirmed by the owner before starting. As built:
+- Soil cells above the water table use the settlement of their own base, not
+  the surface settlement, so they submerge by what the soil below them
+  compresses.
+- A water table inside the column therefore always gives some relief, also
+  far from the load. Only a water table below the column gives none.
+- Newton also waits for the relief itself to stop changing (1e-7 kPa).
+- Removing fill (negative load with `fill`) takes it from the top of the stack.
+- The example keeps `submergence: false` and loads without `fill`, so the WP0
+  regression numbers stand. Switched on with fill 18/20 kN/m3 it gives 2.618 m
+  instead of 2.845 m at x = 0 after 10,000 days.
 
 ## WP3 Input files, CLI, errors, output
 

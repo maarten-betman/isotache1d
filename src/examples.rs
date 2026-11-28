@@ -72,6 +72,7 @@ pub fn example_section() -> Section {
             // stage 2: 2 m more on the same footprint
             StripLoad::trapezoid(90.0, -14.0, -5.0, 5.0, 14.0, 36.0),
         ],
+        submergence: false,
         dz: 0.1,
     }
 }

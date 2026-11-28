@@ -21,14 +21,21 @@
 //! system for u at t(n+1) with Newton; the creep increment inside each cell is
 //! itself implicit and solved in closed form through a Lambert-W iteration.
 //!
-//! Not included: submergence of fill, drain shortening, lateral strain.
+//! Submergence (optional, `Model::submergence`): fill and soil that started
+//! above the water table and settle below it go from their unsaturated to
+//! their buoyant weight. The stress relief is local to the vertical and is
+//! updated every Newton iteration.
+//!
+//! Not included: drain shortening, lateral strain.
 
-use crate::load::StripLoad;
+use crate::load::{Fill, StripLoad};
 
 pub const GAMMA_W: f64 = 9.81;
 const SE_MIN: f64 = 1e-3; // lower bound on effective stress [kPa]
 /// Minimum number of time steps over the duration of a load ramp.
 const RAMP_STEPS: f64 = 20.0;
+/// Newton also waits for the submergence relief to settle to this [kPa].
+const RELIEF_TOL: f64 = 1e-7;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum StrainType {
@@ -130,6 +137,9 @@ pub struct Stage {
     pub t_end: f64,
     /// stress increase per cell once the stage is complete
     pub dsig: Vec<f64>,
+    /// fill height at this vertical once the stage is complete [m] and its
+    /// unit weights; `None` for a load that cannot submerge
+    pub fill: Option<(f64, Fill)>,
 }
 
 impl Stage {
@@ -166,6 +176,10 @@ pub struct Cell {
     pub kv: f64,
     pub kh: f64,
     pub ck: Option<f64>,
+    pub gamma_unsat: f64,
+    pub gamma_sat: f64,
+    /// part of `h0` that starts above the water table
+    pub dry0: f64,
     // state
     pub sig_eff: f64,
     pub eps: f64,
@@ -241,6 +255,11 @@ pub struct Model {
     pub x: f64,
     pub stages: Vec<Stage>,
     pub tau0: f64,
+    /// depth of the water table below the original surface [m]
+    pub phreatic: f64,
+    /// Account for fill and soil that settle below the water table.
+    /// Off by default.
+    pub submergence: bool,
 }
 
 impl Model {
@@ -287,6 +306,9 @@ impl Model {
                     kv: s.kv,
                     kh: s.kh,
                     ck: s.ck,
+                    gamma_unsat: s.gamma_unsat,
+                    gamma_sat: s.gamma_sat,
+                    dry0: (phreatic - (z - 0.5 * h)).clamp(0.0, h),
                     sig_eff: se,
                     eps: 0.0,
                     eps_vp: 0.0,
@@ -296,7 +318,17 @@ impl Model {
             sig_top = sig_at(z_top + layer.thickness);
             z_top += layer.thickness;
         }
-        Model { cells, strain, bottom, pvd: None, x: 0.0, stages: Vec::new(), tau0: 1.0 }
+        Model {
+            cells,
+            strain,
+            bottom,
+            pvd: None,
+            x: 0.0,
+            stages: Vec::new(),
+            tau0: 1.0,
+            phreatic,
+            submergence: false,
+        }
     }
 
     /// Uniform load of infinite extent, applied instantly at `time`: no
@@ -309,19 +341,94 @@ impl Model {
     /// and `t_end`.
     pub fn add_uniform_ramp(&mut self, t_start: f64, t_end: f64, dsigma: f64) {
         let dsig = vec![dsigma; self.cells.len()];
-        self.push_stage(t_start, t_end, dsig);
+        self.push_stage(t_start, t_end, dsig, None);
     }
 
-    fn push_stage(&mut self, t_start: f64, t_end: f64, dsig: Vec<f64>) {
+    /// Uniform fill of infinite extent with surface pressure `dsigma`,
+    /// placed linearly between `t_start` and `t_end`. Its height is
+    /// `dsigma / fill.gamma_unsat`. Use a negative `dsigma` to remove fill.
+    pub fn add_uniform_fill(&mut self, t_start: f64, t_end: f64, dsigma: f64, fill: Fill) {
+        let dsig = vec![dsigma; self.cells.len()];
+        self.push_stage(t_start, t_end, dsig, Some((dsigma / fill.gamma_unsat, fill)));
+    }
+
+    fn push_stage(&mut self, t_start: f64, t_end: f64, dsig: Vec<f64>, fill: Option<(f64, Fill)>) {
         assert!(t_end >= t_start, "load stage ends at {t_end}, before it starts at {t_start}");
-        self.stages.push(Stage { t_start, t_end, dsig });
+        self.stages.push(Stage { t_start, t_end, dsig, fill });
     }
 
     /// Strip load, spread through the subsoil as an elastic half-space.
     /// Uses the position `x` of this vertical and the initial cell depths.
     pub fn add_strip_load(&mut self, load: &StripLoad) {
         let dsig = self.cells.iter().map(|c| load.sigma_z(self.x, c.z0)).collect();
-        self.push_stage(load.time, load.t_end.unwrap_or(load.time), dsig);
+        let fill = load.fill.map(|f| (load.q_at(self.x) / f.gamma_unsat, f));
+        self.push_stage(load.time, load.t_end.unwrap_or(load.time), dsig, fill);
+    }
+
+    /// Fill lifts in place at time `t`, bottom to top, as (height, unit
+    /// weights). A stage with negative height removes fill from the top.
+    fn fill_stack(&self, t: f64) -> Vec<(f64, Fill)> {
+        let mut stack: Vec<(f64, Fill)> = Vec::new();
+        for s in &self.stages {
+            let Some((height, fill)) = s.fill else { continue };
+            let h = s.factor(t) * height;
+            if h > 0.0 {
+                stack.push((h, fill));
+            } else {
+                let mut remove = -h;
+                while remove > 0.0 {
+                    let Some(top) = stack.last_mut() else { break };
+                    let cut = remove.min(top.0);
+                    top.0 -= cut;
+                    remove -= cut;
+                    if top.0 <= 0.0 {
+                        stack.pop();
+                    }
+                }
+            }
+        }
+        stack
+    }
+
+    /// Reduction of total stress per cell [kPa] because material that
+    /// started above the water table now lies below it, for the current
+    /// cell thicknesses `thick` and the fill in place at time `t`.
+    ///
+    /// Every submerged metre goes from its unsaturated to its buoyant
+    /// weight: `gamma_unsat - (gamma_sat - GAMMA_W)`. Soil that starts
+    /// below the water table keeps its buoyant weight when it compresses,
+    /// so it does not appear here. The relief acts on everything below the
+    /// submerged material, without spreading.
+    fn submergence_relief(&self, t: f64, thick: &[f64]) -> Vec<f64> {
+        let n = self.cells.len();
+        // settlement of the bottom of each cell
+        let mut s_bot = vec![0.0; n];
+        for i in (0..n - 1).rev() {
+            s_bot[i] = s_bot[i + 1] + self.cells[i + 1].h0 - thick[i + 1];
+        }
+        let s_surf = s_bot[0] + self.cells[0].h0 - thick[0];
+
+        // fill: the base of the first lift starts `phreatic` above the water
+        let mut acc = 0.0;
+        let mut base = self.phreatic;
+        for (height, f) in self.fill_stack(t) {
+            let sub = (s_surf - base).clamp(0.0, height);
+            acc += sub * (f.gamma_unsat - f.gamma_sat + GAMMA_W);
+            base += height;
+        }
+
+        // soil above the water table, from the surface down
+        let mut relief = vec![0.0; n];
+        for (i, c) in self.cells.iter().enumerate() {
+            relief[i] = acc;
+            if c.dry0 > 0.0 {
+                let dist = (self.phreatic - (c.z0 + 0.5 * c.h0)).max(0.0);
+                let dry = c.dry0 * thick[i] / c.h0;
+                let sub = (s_bot[i] - dist).clamp(0.0, dry.max(0.0));
+                acc += sub * (c.gamma_unsat - c.gamma_sat + GAMMA_W);
+            }
+        }
+        relief
     }
 
     /// Stress increase per cell at time `t`: every stage weighted by the
@@ -366,8 +473,20 @@ impl Model {
     /// when Newton converges. Returns the number of iterations.
     pub fn step(&mut self, t_new: f64, dt: f64) -> Result<usize, String> {
         let n = self.cells.len();
-        let dsig = self.load_at(t_new);
+        let load = self.load_at(t_new);
         let natural = self.strain == StrainType::Natural;
+        // Net stress change: load minus submergence relief. The relief
+        // follows the settlement of the current iterate and is frozen in
+        // the Jacobian, like geometry and permeability.
+        let mut dsig = load.clone();
+        let mut thick = vec![0.0; n];
+        let mut relief = vec![0.0; n];
+        if self.submergence {
+            for (th, c) in thick.iter_mut().zip(&self.cells) {
+                *th = self.thickness(c.h0, c.eps);
+            }
+            relief = self.submergence_relief(t_new, &thick);
+        }
         let mut u: Vec<f64> = self.cells.iter().map(|c| c.u).collect();
 
         let (mut vol, mut dvol) = (vec![0.0; n], vec![0.0; n]);
@@ -378,6 +497,11 @@ impl Model {
             (vec![0.0; n], vec![0.0; n], vec![0.0; n], vec![0.0; n]);
 
         for it in 1..=60 {
+            if self.submergence {
+                for i in 0..n {
+                    dsig[i] = load[i] - relief[i];
+                }
+            }
             // --- cell quantities at the current iterate
             for i in 0..n {
                 let c = &self.cells[i];
@@ -386,6 +510,7 @@ impl Model {
                 de[i] = inc.de;
                 dvp[i] = inc.dvp;
                 let eps_new = c.eps + inc.de;
+                thick[i] = self.thickness(c.h0, eps_new);
                 let kf = c.kfac(eps_new);
                 kv[i] = c.kv * kf;
                 if natural {
@@ -409,6 +534,16 @@ impl Model {
                     }
                 }
             }
+
+            // --- submergence at this iterate, used in the next iteration
+            let mut drelief: f64 = 0.0;
+            let relief_next = if self.submergence {
+                let r = self.submergence_relief(t_new, &thick);
+                drelief = r.iter().zip(&relief).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+                r
+            } else {
+                Vec::new()
+            };
 
             // --- residual F and matrix A = -dF/du (tridiagonal, M-matrix)
             // F_i = vol_i/dt - sum_j T_ij (u_i - u_j) - sink_i (u_i - ud_i)
@@ -469,7 +604,7 @@ impl Model {
             if !dmax.is_finite() {
                 return Err("Newton diverged".into());
             }
-            if dmax < 1e-9 {
+            if dmax < 1e-9 && drelief < RELIEF_TOL {
                 // commit, re-evaluating the increment at the converged u
                 for i in 0..n {
                     let c = &mut self.cells[i];
@@ -481,6 +616,9 @@ impl Model {
                     c.u = u[i];
                 }
                 return Ok(it);
+            }
+            if self.submergence {
+                relief = relief_next;
             }
         }
         Err("Newton did not converge".into())
@@ -639,12 +777,12 @@ mod tests {
 
     #[test]
     fn stage_factor() {
-        let ramp = Stage { t_start: 10.0, t_end: 30.0, dsig: vec![] };
+        let ramp = Stage { t_start: 10.0, t_end: 30.0, dsig: vec![], fill: None };
         for (t, want) in [(0.0, 0.0), (10.0, 0.0), (15.0, 0.25), (30.0, 1.0), (99.0, 1.0)] {
             assert_eq!(ramp.factor(t), want, "t = {t}");
         }
         // instant stage: active in the step that starts at its time
-        let step = Stage { t_start: 10.0, t_end: 10.0, dsig: vec![] };
+        let step = Stage { t_start: 10.0, t_end: 10.0, dsig: vec![], fill: None };
         assert_eq!(step.factor(10.0), 0.0);
         assert_eq!(step.factor(10.0 + 1e-9), 1.0);
     }
@@ -668,6 +806,113 @@ mod tests {
         assert!(record_at(&ramp, 50.0).settlement < record_at(&step, 50.0).settlement);
         let (s_step, s_ramp) = (step.last().unwrap().settlement, ramp.last().unwrap().settlement);
         assert!((s_step - s_ramp).abs() < 1e-6 * s_step, "{s_step} vs {s_ramp}");
+    }
+
+    /// Root of `s = f(s)` for a decreasing `f`, by bisection on [0, hi].
+    fn fixed_point(f: impl Fn(f64) -> f64, hi: f64) -> f64 {
+        let (mut lo, mut hi) = (0.0, hi);
+        for _ in 0..200 {
+            let mid = 0.5 * (lo + hi);
+            if mid < f(mid) {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        0.5 * (lo + hi)
+    }
+
+    const TEST_FILL: Fill = Fill { gamma_unsat: 18.0, gamma_sat: 20.0 };
+
+    /// Elastic, drained layer with the water table at the surface under a
+    /// uniform fill. The final settlement satisfies
+    ///   s = f(q - (gamma_unsat - gamma_sat + GAMMA_W) * min(s, h_fill))
+    /// with f the elastic compression of the layer. Checked for a fill that
+    /// submerges partly (5 m high) and completely (0.5 m high under an
+    /// extra surcharge), in both strain measures.
+    #[test]
+    fn submerged_fill() {
+        let (a, se, hl) = (0.1, 50.0, 10.0);
+        let layers = [Layer { thickness: hl, soil: soil(a, 0.2, 0.0, 10.0, 10.0, 1.0) }];
+        let dgam = TEST_FILL.gamma_unsat - TEST_FILL.gamma_sat + GAMMA_W;
+        for strain in [StrainType::Linear, StrainType::Natural] {
+            for (q_fill, q_extra) in [(90.0, 0.0), (9.0, 80.0)] {
+                let mut m = Model::new(&layers, 0.0, 0.1, strain, Bottom::Drained);
+                uniform(&mut m, se);
+                m.submergence = true;
+                m.add_uniform_fill(0.0, 0.0, q_fill, TEST_FILL);
+                m.add_uniform_load(0.0, q_extra);
+                let got = m.run(1000.0, 0.01, 1.2, 100.0).last().unwrap().settlement;
+
+                let h_fill = q_fill / TEST_FILL.gamma_unsat;
+                let compression = |q: f64| {
+                    let eps = a * ((se + q) / se).ln();
+                    match strain {
+                        StrainType::Linear => hl * eps,
+                        StrainType::Natural => hl * (1.0 - (-eps).exp()),
+                    }
+                };
+                let exact = fixed_point(|s| compression(q_fill + q_extra - dgam * s.min(h_fill)), hl);
+                let dry = compression(q_fill + q_extra);
+                assert!(exact < 0.99 * dry, "test must have a real submergence effect");
+assert!((got - exact).abs() < 1e-3 * exact, "{strain:?} q={q_fill}: {got} vs {exact}");
+            }
+        }
+    }
+
+    /// Soil above the water table submerges too. A stiff 1 m crust above
+    /// the water table on a soft elastic layer behaves like a 1 m fill
+    /// standing at the water table.
+    #[test]
+    fn submerged_crust() {
+        let (a, se, hl, q) = (0.1, 50.0, 10.0, 90.0);
+        let layers = [
+            Layer { thickness: 1.0, soil: soil(1e-9, 0.2, 0.0, 10.0, 10.0, 1.0) },
+            Layer { thickness: hl, soil: soil(a, 0.2, 0.0, 10.0, 10.0, 1.0) },
+        ];
+        let mut m = Model::new(&layers, 1.0, 0.1, StrainType::Linear, Bottom::Drained);
+        uniform(&mut m, se);
+        m.submergence = true;
+        m.add_uniform_load(0.0, q);
+        let got = m.run(1000.0, 0.01, 1.2, 100.0).last().unwrap().settlement;
+        // soil() uses gamma_unsat = gamma_sat, so a submerged metre loses GAMMA_W
+        let exact = fixed_point(|s| hl * a * ((se + q - GAMMA_W * s.min(1.0)) / se).ln(), hl);
+        assert!((got - exact).abs() < 1e-3 * exact, "{got} vs {exact}");
+    }
+
+    /// With the water table below the column nothing can submerge and the
+    /// switch has no effect at all. (A water table inside the column always
+    /// submerges some soil: the cells just above it sink into it.)
+    #[test]
+    fn deep_water_table_no_submergence() {
+        let layers = [Layer { thickness: 6.0, soil: soil(0.02, 0.2, 0.01, 1e-3, 1e-3, 1.3) }];
+        let run = |on: bool| {
+            let mut m = Model::new(&layers, 50.0, 0.1, StrainType::Natural, Bottom::Drained);
+            m.submergence = on;
+            m.add_uniform_fill(0.0, 20.0, 90.0, TEST_FILL);
+            m.run(3000.0, 0.01, 1.15, 250.0)
+        };
+        let (off, on) = (run(false), run(true));
+        assert!(off.last().unwrap().settlement > 0.5 && off.last().unwrap().settlement < 4.0);
+        for (a, b) in off.iter().zip(&on) {
+            assert_eq!((a.settlement, a.u_avg, a.u_max), (b.settlement, b.u_avg, b.u_max));
+        }
+    }
+
+    /// Removing fill takes it from the top of the stack.
+    #[test]
+    fn fill_stack_order() {
+        let layers = [Layer { thickness: 1.0, soil: soil(0.01, 0.1, 0.0, 1.0, 1.0, 1.0) }];
+        let mut m = Model::new(&layers, 0.0, 0.5, StrainType::Linear, Bottom::Drained);
+        let sand = Fill { gamma_unsat: 18.0, gamma_sat: 20.0 };
+        let clay = Fill { gamma_unsat: 15.0, gamma_sat: 16.0 };
+        m.add_uniform_fill(0.0, 0.0, 36.0, sand); // 2 m
+        m.add_uniform_fill(10.0, 20.0, 30.0, clay); // 2 m, ramped
+        m.add_uniform_fill(30.0, 30.0, -45.0, clay); // remove 3 m
+        assert_eq!(m.fill_stack(5.0), vec![(2.0, sand)]);
+        assert_eq!(m.fill_stack(15.0), vec![(2.0, sand), (1.0, clay)]);
+        assert_eq!(m.fill_stack(25.0), vec![(2.0, sand), (2.0, clay)]);
+        assert_eq!(m.fill_stack(40.0), vec![(1.0, sand)]);
     }
 
     #[test]
