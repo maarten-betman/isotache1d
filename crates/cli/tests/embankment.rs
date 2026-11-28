@@ -1,0 +1,203 @@
+//! The shipped example file, end to end.
+
+use isotache1d::examples::{example_section, EXAMPLE_DT0, EXAMPLE_DT_MAX, EXAMPLE_GROWTH};
+use isotache1d::Error;
+use isotache_cli::{output, Case, CliError};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+fn example_path() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/embankment.toml")
+}
+
+fn example_text() -> String {
+    std::fs::read_to_string(example_path()).unwrap()
+}
+
+/// A fresh, empty directory under the system temp directory.
+fn scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("isotache-test-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir
+}
+
+/// WP0 regression numbers, now through the TOML file.
+#[test]
+fn example_file_reproduces_regression_numbers() {
+    let case = Case::load(&example_path()).unwrap();
+    let res = case.run().unwrap();
+    let it = res.times.iter().position(|&t| t == 10_000.0).unwrap();
+    for (x, want) in [(0.0, 2.845), (-10.0, 2.087), (10.0, 2.232)] {
+        let ix = res.xs.iter().position(|&v| v == x).unwrap();
+        let got = res.settlement[ix][it];
+        assert!((got - want).abs() < 1e-3, "x = {x} m: settlement {got:.4} m, expected {want:.3} m");
+    }
+}
+
+/// The file describes the same section as `example_section()` in the core.
+#[test]
+fn example_file_equals_core_example() {
+    let case = Case::load(&example_path()).unwrap();
+    assert_eq!((case.dt0, case.growth, case.dt_max), (EXAMPLE_DT0, EXAMPLE_GROWTH, EXAMPLE_DT_MAX));
+    let from_file = case.run().unwrap();
+    let from_code = example_section().run(&case.xs, &case.times, EXAMPLE_DT0, EXAMPLE_GROWTH, EXAMPLE_DT_MAX).unwrap();
+    for (a, b) in from_file.settlement.iter().flatten().zip(from_code.settlement.iter().flatten()) {
+        assert!((a - b).abs() < 1e-9, "{a} vs {b}");
+    }
+}
+
+#[test]
+fn output_files() {
+    let mut case = Case::load(&example_path()).unwrap();
+    case.xs = vec![-10.0, 0.0, 2.5];
+    case.times = vec![365.0, 10_000.0];
+    let res = case.run().unwrap();
+    let dir = scratch("files");
+    let written = output::write_all(&dir, &res).unwrap();
+    // 1 settlement + per x: 1 time series + 2 profiles
+    assert_eq!(written.len(), 1 + 3 * (1 + 2));
+    let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap();
+
+    let settlement = read("settlement.csv");
+    let rows: Vec<&str> = settlement.lines().collect();
+    assert_eq!(rows[0], "x_m,s_365d_m,s_10000d_m");
+    assert_eq!(rows.len(), 4);
+    let centre: Vec<f64> = rows[2].split(',').map(|v| v.parse().unwrap()).collect();
+    assert_eq!(centre[0], 0.0);
+    assert!((centre[2] - 2.845).abs() < 1e-3);
+
+    let series = read("timeseries_x0.csv");
+    assert_eq!(series.lines().next().unwrap(), "t_day,settlement_m,u_avg_kPa,u_max_kPa");
+    assert_eq!(series.lines().count(), 1 + res.series[1].len());
+    assert!(series.lines().last().unwrap().starts_with("10000,2.84"));
+
+    let profile = read("profile_x2.5_t10000.csv");
+    assert_eq!(profile.lines().next().unwrap(), "z0_m,depth_m,u_kPa,sig_eff_kPa,eps,eps_vp");
+    // 10 m of soil in cells of at most 0.1 m, each layer rounded up
+    let n_cells = res.profiles[2][1].cells.len();
+    assert!((100..=102).contains(&n_cells));
+    assert_eq!(profile.lines().count(), 1 + n_cells);
+    assert!(dir.join("profile_x-10_t365.csv").exists());
+
+    // the cells of a profile add up to the settlement of the vertical
+    let cells = &res.profiles[1][1].cells;
+    let top = cells[0];
+    assert!((top.depth - top.z0 - res.settlement[1][1]).abs() < 0.05 * res.settlement[1][1]);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+fn expect_invalid(text: &str, needle: &str) {
+    match Case::from_toml(text) {
+        Err(CliError::Model(Error::InvalidInput(msg))) => {
+            assert!(msg.contains(needle), "'{msg}' does not mention '{needle}'")
+        }
+        other => panic!("expected InvalidInput about '{needle}', got {:?}", other.map(|c| c.xs)),
+    }
+}
+
+fn expect_parse_error(text: &str, needle: &str) {
+    match Case::from_toml(text) {
+        Err(CliError::Parse(msg)) => assert!(msg.contains(needle), "'{msg}' does not mention '{needle}'"),
+        other => panic!("expected a parse error about '{needle}', got {:?}", other.map(|c| c.xs)),
+    }
+}
+
+#[test]
+fn case_file_mistakes_are_reported() {
+    let text = example_text();
+    expect_invalid(&text.replace("soil = \"clay\"", "soil = \"klei\""), "unknown soil 'klei'");
+    expect_invalid(&text.replace("name = \"clay\"", "name = \"peat\""), "defined twice");
+    expect_invalid(&text.replace("pop = 10.0              #", "pop = 10.0\nocr = 1.2 #"), "either pop or ocr");
+    expect_invalid(&text.replace("a = 0.012", "a = 0.5"), "0 < a < b");
+    expect_invalid(&text.replace("time = 90.0", "time = -90.0"), "time must be >= 0");
+    expect_parse_error(&text.replace("dz = 0.1", "dzz = 0.1"), "dzz");
+    expect_parse_error(&text.replace("strain = \"natural\"", "strain = \"cubic\""), "cubic");
+    expect_parse_error(&text.replace("phreatic_level = -0.5", ""), "phreatic_level");
+    expect_parse_error("this is not toml", "");
+}
+
+/// A soil can be given with NEN-Bjerrum parameters instead of a, b, c.
+#[test]
+fn nen_bjerrum_soil() {
+    let linear = example_text().replace("strain = \"natural\"", "strain = \"linear\"");
+    // peat: a = 0.03, b = 0.30, c = 0.020 times ln 10
+    let ln10 = std::f64::consts::LN_10;
+    let nen = linear.replace(
+        "a = 0.03\nb = 0.30\nc = 0.020",
+        &format!("rr = {}\ncr = {}\nc_alpha = {}", 0.03 * ln10, 0.30 * ln10, 0.020 * ln10),
+    );
+    assert_ne!(nen, linear);
+    let run = |text: &str| {
+        let mut case = Case::from_toml(text).unwrap();
+        case.xs = vec![0.0];
+        case.times = vec![1000.0];
+        case.run().unwrap().settlement[0][0]
+    };
+    let (s_abc, s_nen) = (run(&linear), run(&nen));
+    assert!(s_abc > 1.0 && (s_abc - s_nen).abs() < 1e-9, "{s_abc} vs {s_nen}");
+
+    expect_invalid(&nen.replace("strain = \"linear\"", "strain = \"natural\""), "linear strain only");
+    expect_invalid(&linear.replace("a = 0.012", "rr = 0.03\na = 0.012"), "either a, b, c");
+    expect_invalid(&linear.replace("a = 0.012\n", ""), "either a, b, c");
+}
+
+#[test]
+fn whole_numbers_are_accepted() {
+    let text = example_text()
+        .replace("surface = [[-40.0, 0.0], [40.0, 0.0]]", "surface = [[-40, 0], [40, 0]]")
+        .replace("pop = 10.0", "pop = 10")
+        .replace("time = 90.0", "time = 90");
+    assert!(Case::from_toml(&text).is_ok());
+}
+
+#[test]
+fn optional_settings() {
+    let text = example_text().replace("dz = 0.1", "dz = 0.5\nt_end = 20000.0\ndt_max = 100.0");
+    let mut case = Case::from_toml(&text).unwrap();
+    assert_eq!((case.t_end, case.dt0, case.dt_max), (20_000.0, 0.01, 100.0));
+    case.xs = vec![0.0];
+    let res = case.run().unwrap();
+    assert_eq!(res.series[0].last().unwrap().t, 20_000.0);
+
+    // an end time before the last output time is refused
+    let early = example_text().replace("dz = 0.1", "dz = 0.5\nt_end = 500.0");
+    let err = Case::from_toml(&early).unwrap().run().unwrap_err();
+    assert!(matches!(err, CliError::Model(Error::InvalidInput(_))), "{err}");
+}
+
+fn isotache(args: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_isotache")).args(args).output().unwrap()
+}
+
+#[test]
+fn binary_runs_the_example() {
+    let dir = scratch("bin");
+    let out = isotache(&["run", example_path().to_str().unwrap(), "--out", dir.to_str().unwrap()]);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("10000 d") && stdout.contains("2.845"), "{stdout}");
+    assert!(dir.join("settlement.csv").exists());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn binary_reports_errors_without_panicking() {
+    let missing = isotache(&["run", "no-such-file.toml"]);
+    assert_eq!(missing.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&missing.stderr);
+    assert!(stderr.starts_with("error: no-such-file.toml:") && !stderr.contains("panicked"), "{stderr}");
+
+    let dir = scratch("bad");
+    std::fs::create_dir_all(&dir).unwrap();
+    let bad = dir.join("bad.toml");
+    std::fs::write(&bad, example_text().replace("b = 0.30", "b = 0.01")).unwrap();
+    for command in ["run", "check"] {
+        let out = isotache(&[command, bad.to_str().unwrap()]);
+        assert_eq!(out.status.code(), Some(1));
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(stderr.trim(), "error: invalid input: soil 'peat': need 0 < a < b, got a = 0.03, b = 0.01");
+    }
+    let ok = isotache(&["check", example_path().to_str().unwrap()]);
+    assert!(ok.status.success() && String::from_utf8_lossy(&ok.stdout).contains("ok (2 layers, 2 loads"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}

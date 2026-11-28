@@ -18,24 +18,20 @@ pub const EXAMPLE_DT_MAX: f64 = 250.0;
 pub fn example_section() -> Section {
     let ms_to_md = 86400.0;
     let peat = Soil {
-        name: "peat",
+        name: "peat".into(),
         gamma_unsat: 10.5,
         gamma_sat: 10.5,
-        a: 0.03,
-        b: 0.30,
-        c: 0.020,
+        model: Material::abc(0.03, 0.30, 0.020),
         kv: 1e-8 * ms_to_md,
         kh: 2e-8 * ms_to_md,
         ck: None,
         precon: Precon::Pop(10.0),
     };
     let clay = Soil {
-        name: "clay",
+        name: "clay".into(),
         gamma_unsat: 15.0,
         gamma_sat: 15.0,
-        a: 0.012,
-        b: 0.12,
-        c: 0.006,
+        model: Material::abc(0.012, 0.12, 0.006),
         kv: 5e-10 * ms_to_md,
         kh: 1e-9 * ms_to_md,
         ck: None,
@@ -72,6 +68,7 @@ pub fn example_section() -> Section {
             // stage 2: 2 m more on the same footprint
             StripLoad::trapezoid(90.0, -14.0, -5.0, 5.0, 14.0, 36.0),
         ],
+        submergence: false,
         dz: 0.1,
     }
 }

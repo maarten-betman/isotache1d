@@ -1,0 +1,352 @@
+//! 2D cross-section solved as a row of verticals.
+//!
+//! Geometry is given as polylines in (x, y) with y positive upwards: the
+//! surface and the base of every layer. Layers may change thickness with x
+//! and may pinch out. Each vertical is an independent 1D column; verticals
+//! interact only through the spread of the strip loads. There is no
+//! horizontal flow between verticals and no lateral deformation.
+
+use crate::column::{record_at, Bottom, Layer, Model, Profile, Pvd, Record, Soil, StrainType};
+use crate::error::{non_negative, positive, require, Error};
+use crate::load::StripLoad;
+
+pub type Polyline = Vec<(f64, f64)>;
+
+/// Linear interpolation on a polyline, constant beyond its ends. NaN for
+/// an empty polyline (`Section::validate` rejects those).
+pub fn interp(p: &[(f64, f64)], x: f64) -> f64 {
+    let Some(&(x0, y0)) = p.first() else { return f64::NAN };
+    if x <= x0 {
+        return y0;
+    }
+    for w in p.windows(2) {
+        if x <= w[1].0 {
+            let ((x1, y1), (x2, y2)) = (w[0], w[1]);
+            return if x2 > x1 { y1 + (y2 - y1) * (x - x1) / (x2 - x1) } else { y2 };
+        }
+    }
+    p[p.len() - 1].1
+}
+
+#[derive(Clone, Debug)]
+pub struct SectionLayer {
+    pub soil: Soil,
+    /// elevation of the layer base
+    pub base: Polyline,
+}
+
+/// Drains installed between x_min and x_max. `pvd.length` is the tip depth
+/// below the local surface.
+#[derive(Clone, Debug)]
+pub struct DrainZone {
+    pub pvd: Pvd,
+    pub x_min: f64,
+    pub x_max: f64,
+}
+
+#[derive(Clone, Debug)]
+pub struct Section {
+    pub surface: Polyline,
+    /// layers from top to bottom
+    pub layers: Vec<SectionLayer>,
+    /// elevation of the water table
+    pub phreatic_level: f64,
+    pub strain: StrainType,
+    pub bottom: Bottom,
+    pub drains: Option<DrainZone>,
+    pub loads: Vec<StripLoad>,
+    /// account for fill and soil that settle below the water table
+    pub submergence: bool,
+    /// target cell size [m]
+    pub dz: f64,
+}
+
+#[derive(Clone, Debug)]
+pub struct SectionResult {
+    pub xs: Vec<f64>,
+    pub times: Vec<f64>,
+    /// settlement[ix][it] in m
+    pub settlement: Vec<Vec<f64>>,
+    /// thickness-averaged excess pore pressure[ix][it] in kPa
+    pub u_avg: Vec<Vec<f64>>,
+    /// full time series per vertical: series[ix] holds every time step
+    pub series: Vec<Vec<Record>>,
+    /// state of all cells: profiles[ix][it]
+    pub profiles: Vec<Vec<Profile>>,
+}
+
+impl Section {
+    /// Layer thicknesses met by the vertical at x (pinched-out layers dropped).
+    pub fn profile(&self, x: f64) -> Vec<Layer> {
+        let mut top = interp(&self.surface, x);
+        let mut out = Vec::new();
+        for l in &self.layers {
+            let base = interp(&l.base, x).min(top);
+            if top - base > 1e-6 {
+                out.push(Layer { thickness: top - base, soil: l.soil.clone() });
+            }
+            top = base;
+        }
+        out
+    }
+
+    /// Check the whole section: geometry, soils, drains and loads.
+    pub fn validate(&self) -> Result<(), Error> {
+        check_polyline("surface", &self.surface)?;
+        require(!self.layers.is_empty(), || "section has no layers".into())?;
+        for l in &self.layers {
+            l.soil.validate(self.strain)?;
+            check_polyline(&format!("base of layer '{}'", l.soil.name), &l.base)?;
+        }
+        require(self.phreatic_level.is_finite(), || "phreatic level must be a finite number".into())?;
+        require(positive(self.dz), || format!("cell size dz must be positive, got {}", self.dz))?;
+        if let Some(d) = &self.drains {
+            d.pvd.validate()?;
+            require(d.x_min.is_finite() && d.x_max.is_finite() && d.x_min <= d.x_max, || {
+                format!("drains: need x_min <= x_max, got {} and {}", d.x_min, d.x_max)
+            })?;
+        }
+        self.loads.iter().try_for_each(StripLoad::validate)
+    }
+
+    /// Build the 1D model for the vertical at x, with all loads applied.
+    pub fn column(&self, x: f64) -> Result<Model, Error> {
+        self.validate()?;
+        self.column_unchecked(x)
+    }
+
+    /// `column` for a section that has been validated already.
+    fn column_unchecked(&self, x: f64) -> Result<Model, Error> {
+        require(x.is_finite(), || format!("x must be a finite number, got {x}"))?;
+        let layers = self.profile(x);
+        require(!layers.is_empty(), || format!("no soil at x = {x}"))?;
+        let phreatic = (interp(&self.surface, x) - self.phreatic_level).max(0.0);
+        let mut m = Model::new(&layers, phreatic, self.dz, self.strain, self.bottom)?;
+        m.x = x;
+        m.submergence = self.submergence;
+        if let Some(d) = &self.drains {
+            if x >= d.x_min && x <= d.x_max {
+                m.pvd = Some(d.pvd.clone());
+            }
+        }
+        for l in &self.loads {
+            m.add_strip_load(l);
+        }
+        Ok(m)
+    }
+
+    /// Solve all verticals (in parallel) up to the last of `times` and
+    /// sample them at `times`.
+    pub fn run(
+        &self,
+        xs: &[f64],
+        times: &[f64],
+        dt0: f64,
+        growth: f64,
+        dt_max: f64,
+    ) -> Result<SectionResult, Error> {
+        let t_end = times.iter().cloned().fold(0.0, f64::max);
+        self.run_until(xs, times, t_end, dt0, growth, dt_max)
+    }
+
+    /// As `run`, but continue to `t_end`, which may lie beyond the last
+    /// output time. The time series in the result then run to `t_end`.
+    pub fn run_until(
+        &self,
+        xs: &[f64],
+        times: &[f64],
+        t_end: f64,
+        dt0: f64,
+        growth: f64,
+        dt_max: f64,
+    ) -> Result<SectionResult, Error> {
+        let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
+        self.run_on(xs, times, t_end, dt0, growth, dt_max, threads)
+    }
+
+    /// `run_until` on at most `threads` threads. Monte Carlo runs its
+    /// realisations in parallel and each of them on one thread.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn run_on(
+        &self,
+        xs: &[f64],
+        times: &[f64],
+        t_end: f64,
+        dt0: f64,
+        growth: f64,
+        dt_max: f64,
+        threads: usize,
+    ) -> Result<SectionResult, Error> {
+        self.validate()?;
+        require(!times.is_empty(), || "no output times given".into())?;
+        require(times.iter().all(|&t| non_negative(t)), || "output times must be >= 0".into())?;
+        require(positive(t_end), || format!("end time must be positive, got {t_end}"))?;
+        require(times.iter().all(|&t| t <= t_end), || {
+            format!("output times must not lie beyond the end time {t_end}")
+        })?;
+
+        let chunk = xs.len().div_ceil(threads.max(1)).max(1);
+        let solve = |x: f64| -> Result<(Vec<Record>, Vec<Profile>), Error> {
+            self.column_unchecked(x)?.run_profiles(t_end, dt0, growth, dt_max, times)
+        };
+        let solve = &solve;
+
+        let columns: Vec<Result<_, Error>> = std::thread::scope(|s| {
+            let handles: Vec<_> =
+                xs.chunks(chunk).map(|part| s.spawn(move || part.iter().map(|&x| solve(x)).collect::<Vec<_>>())).collect();
+            handles
+                .into_iter()
+                .flat_map(|h| match h.join() {
+                    Ok(rows) => rows,
+                    // a panic in a worker is a bug in the solver, not bad input
+                    Err(cause) => std::panic::resume_unwind(cause),
+                })
+                .collect()
+        });
+
+        let mut res = SectionResult {
+            xs: xs.to_vec(),
+            times: times.to_vec(),
+            settlement: Vec::new(),
+            u_avg: Vec::new(),
+            series: Vec::new(),
+            profiles: Vec::new(),
+        };
+        for column in columns {
+            let (recs, profiles) = column?;
+            let at: Vec<Record> = times.iter().map(|&t| record_at(&recs, t)).collect();
+            res.settlement.push(at.iter().map(|r| r.settlement).collect());
+            res.u_avg.push(at.iter().map(|r| r.u_avg).collect());
+            res.series.push(recs);
+            res.profiles.push(profiles);
+        }
+        Ok(res)
+    }
+}
+
+/// A polyline needs at least one point, finite numbers and non-decreasing x.
+fn check_polyline(what: &str, p: &[(f64, f64)]) -> Result<(), Error> {
+    require(!p.is_empty(), || format!("{what}: polyline has no points"))?;
+    require(p.iter().all(|q| q.0.is_finite() && q.1.is_finite()), || {
+        format!("{what}: polyline points must be finite numbers")
+    })?;
+    require(p.windows(2).all(|w| w[1].0 >= w[0].0), || format!("{what}: x of the polyline must not decrease"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::column::Precon;
+    use crate::material::Material;
+
+    fn soil(b: f64, kv: f64) -> Soil {
+        Soil {
+            name: "t".into(),
+            gamma_unsat: 15.0,
+            gamma_sat: 15.0,
+            model: Material::abc(b / 10.0, b, b / 20.0),
+            kv,
+            kh: kv,
+            ck: None,
+            precon: Precon::Pop(10.0),
+        }
+    }
+
+    fn section(load: StripLoad) -> Section {
+        Section {
+            surface: vec![(-50.0, 0.0), (50.0, 0.0)],
+            layers: vec![
+                SectionLayer { soil: soil(0.3, 1e-3), base: vec![(-50.0, -1.0), (0.0, -3.0), (50.0, -1.0)] },
+                SectionLayer { soil: soil(0.1, 1e-4), base: vec![(-50.0, -8.0), (50.0, -8.0)] },
+            ],
+            phreatic_level: -0.5,
+            strain: StrainType::Natural,
+            bottom: Bottom::Drained,
+            drains: None,
+            loads: vec![load],
+            submergence: false,
+            dz: 0.25,
+        }
+    }
+
+    #[test]
+    fn profile_follows_boundaries() {
+        let s = section(StripLoad::uniform(0.0, -5.0, 5.0, 50.0));
+        let p = s.profile(-25.0);
+        assert!((p[0].thickness - 2.0).abs() < 1e-12 && (p[1].thickness - 6.0).abs() < 1e-12);
+        let p = s.profile(0.0);
+        assert!((p[0].thickness - 3.0).abs() < 1e-12 && (p[1].thickness - 5.0).abs() < 1e-12);
+    }
+
+    /// A very wide strip must reproduce the 1D uniform-load answer.
+    #[test]
+    fn wide_load_matches_1d() {
+        let s = section(StripLoad::uniform(0.0, -1e6, 1e6, 50.0));
+        let res = s.run(&[10.0], &[100.0, 3000.0], 0.01, 1.15, 250.0).unwrap();
+        let mut m = Model::new(&s.profile(10.0), 0.5, s.dz, s.strain, s.bottom).unwrap();
+        m.add_uniform_load(0.0, 50.0);
+        let recs = m.run(3000.0, 0.01, 1.15, 250.0).unwrap();
+        for (i, t) in [100.0, 3000.0].into_iter().enumerate() {
+            let want = record_at(&recs, t).settlement;
+            assert!((res.settlement[0][i] - want).abs() < 1e-4 * want);
+        }
+    }
+
+    /// A ramp of zero length is the same thing as an instant load step.
+    #[test]
+    fn zero_length_ramp_is_step() {
+        let load = StripLoad::trapezoid(30.0, -14.0, -5.0, 5.0, 14.0, 54.0);
+        let (xs, times) = ([-10.0, 0.0], [30.0, 31.0, 100.0, 1000.0]);
+        let step = section(load.clone()).run(&xs, &times, 0.01, 1.15, 250.0).unwrap();
+        let ramp = section(load.ramp_until(30.0)).run(&xs, &times, 0.01, 1.15, 250.0).unwrap();
+        assert_eq!(step.settlement, ramp.settlement);
+        assert_eq!(step.u_avg, ramp.u_avg);
+    }
+
+    /// A strip load placed over 60 days: nothing but creep before it starts,
+    /// less settlement than the instant load during and shortly after
+    /// placement, and nearly the same in the long run.
+    #[test]
+    fn ramped_strip_load() {
+        let load = StripLoad::trapezoid(30.0, -14.0, -5.0, 5.0, 14.0, 54.0);
+        let times = [30.0, 60.0, 90.0, 5000.0];
+        // zero load with the same timing, so the time grid is identical
+        let unloaded = StripLoad::uniform(30.0, -5.0, 5.0, 0.0).ramp_until(90.0);
+        let none = section(unloaded).run(&[0.0], &times, 0.01, 1.15, 250.0).unwrap();
+        let step = section(load.clone()).run(&[0.0], &times, 0.01, 1.15, 250.0).unwrap();
+        let ramp = section(load.ramp_until(90.0)).run(&[0.0], &times, 0.01, 1.15, 250.0).unwrap();
+        let (n, s, r) = (&none.settlement[0], &step.settlement[0], &ramp.settlement[0]);
+        assert!((r[0] - n[0]).abs() < 1e-12, "before placement: {} vs {}", r[0], n[0]);
+        assert!(r[1] > n[1] && r[1] < s[1] && r[2] < s[2]);
+        assert!((r[3] - s[3]).abs() < 0.01 * s[3], "long term: {} vs {}", r[3], s[3]);
+    }
+
+    /// Submergence takes load away, so settlement is strictly smaller with
+    /// it than without: under the fill, and also beyond the toe, where the
+    /// soil just above the water table sinks into it.
+    #[test]
+    fn submergence_reduces_settlement() {
+        let load = StripLoad::trapezoid(0.0, -14.0, -5.0, 5.0, 14.0, 90.0).with_fill(18.0, 20.0);
+        let xs = [0.0, 10.0, 30.0];
+        let mut s = section(load);
+        let off = s.run(&xs, &[3000.0], 0.01, 1.15, 250.0).unwrap();
+        s.submergence = true;
+        let on = s.run(&xs, &[3000.0], 0.01, 1.15, 250.0).unwrap();
+        let loss: Vec<f64> = (0..3).map(|i| off.settlement[i][0] - on.settlement[i][0]).collect();
+        assert!(off.settlement[0][0] > 0.5, "the fill must reach the water table");
+        assert!(loss[0] > 0.01 && loss[1] > 0.01 && loss[2] > 0.0, "{loss:?}");
+        assert!(loss[2] < 0.1 * loss[0], "{loss:?}");
+    }
+
+    /// Symmetric section and load give a symmetric trough that is deepest
+    /// at the centre and fades beyond the toes.
+    #[test]
+    fn symmetric_trough() {
+        let s = section(StripLoad::trapezoid(0.0, -14.0, -5.0, 5.0, 14.0, 54.0));
+        let xs = [-30.0, -10.0, 0.0, 10.0, 30.0];
+        let r = s.run(&xs, &[1000.0], 0.01, 1.15, 250.0).unwrap();
+        let z: Vec<f64> = r.settlement.iter().map(|v| v[0]).collect();
+        assert!((z[0] - z[4]).abs() < 1e-9 && (z[1] - z[3]).abs() < 1e-9);
+        assert!(z[2] > z[1] && z[1] > z[0] && z[0] > 0.0);
+    }
+}

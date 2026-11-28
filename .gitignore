@@ -1,2 +1,7 @@
 target/
 *.csv
+out/
+__pycache__/
+.pytest_cache/
+.ipynb_checkpoints/
+dist/

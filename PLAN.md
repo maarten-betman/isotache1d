@@ -6,18 +6,27 @@ Stop and ask the owner at the points marked **ASK**.
 
 ## Current state
 
-Working and tested (12 tests):
+Working and tested (104 Rust tests, 7 Python tests):
 
 - Multilayer 1D consolidation with abc-isotache creep, natural or linear strain
+- NEN-Bjerrum parameters (linear strain) through `trait Constitutive` (WP4)
 - PVDs: Hansbo sink with smear, well resistance, vacuum, installation time
 - Backward Euler with Newton, adaptive step halving, geometric time grid
+- Load stages as instant steps or linear ramps (WP1)
+- Submergence of fill and of soil above the water table (WP2, optional)
 - Strip loads (piecewise linear) spread as an elastic half-space, closed form
 - Cross-section from polylines, verticals solved in parallel threads
+- TOML case files, CLI `isotache run|check`, CSV output, typed errors (WP3)
+- Calibration on settlement plates, `isotache fit` (WP5)
+- Python package `isotache-settlement` with `run`, `column`, `fit` (WP6)
+- Monte Carlo over soil parameters, `isotache mc` (WP7)
+- Benchmarks from the MSettle 8.2 manual (WP8, see `benchmarks/README.md`)
 
-Known gaps: instant load steps only, no submergence, input hard-coded in
-`main.rs`, panics on bad input, no per-cell output, no calibration.
+Known gaps: no comparison of full settlement curves with D-Settlement on a
+real case (needs files from the owner); Monte Carlo is not in the Python package. Not yet released on PyPI (needs a licence, the
+PyPI trusted publisher and a first tag `v*`).
 
-## WP0 Baseline and guard rails
+## WP0 Baseline and guard rails (done)
 
 1. `git init`, add `.gitignore` (`target/`, `*.csv`), commit the current state.
 2. Add a regression test `tests/example_regression.rs` that builds the section
@@ -29,7 +38,7 @@ Known gaps: instant load steps only, no submergence, input hard-coded in
 
 Done when: the regression test passes and the tree is clean.
 
-## WP1 Ramp loading
+## WP1 Ramp loading (done)
 
 Fill is placed over days or weeks, not instantly.
 
@@ -52,7 +61,7 @@ Tests:
   Check at T = 0.5 Tc, Tc and 2 Tc with Tc = 0.2, tolerance 0.01.
 - A ramp of zero length gives results identical to the current step load.
 
-## WP2 Submergence
+## WP2 Submergence (done)
 
 Fill and soil that settle below the water table lose weight, which reduces
 the load. At settlements above a metre this is a first-order effect.
@@ -81,11 +90,21 @@ Tests:
 - With submergence on, settlement is strictly smaller than with it off.
 - With the water table far below the settled surface, results are identical.
 
-**ASK** before starting: confirm this submergence model against how the owner
-expects D-Settlement to behave (it has an approximate and an iterative
-variant).
+Confirmed by the owner before starting. As built:
+- Soil cells above the water table use the settlement of their own base, not
+  the surface settlement, so they submerge by what the soil below them
+  compresses.
+- A water table inside the column therefore always gives some relief, also
+  far from the load. Only a water table below the column gives none.
+- Newton also waits for the relief itself to stop changing (1e-7 kPa).
+  Since WP8 the relief is solved together with the pore pressure instead of
+  being frozen in the Jacobian.
+- Removing fill (negative load with `fill`) takes it from the top of the stack.
+- The example keeps `submergence: false` and loads without `fill`, so the WP0
+  regression numbers stand. Switched on with fill 18/20 kN/m3 it gives 2.618 m
+  instead of 2.845 m at x = 0 after 10,000 days.
 
-## WP3 Input files, CLI, errors, output
+## WP3 Input files, CLI, errors, output (done)
 
 Design:
 - Convert to a workspace: `crates/core` (current code, no dependencies),
@@ -107,11 +126,22 @@ Design:
   time (z0, current depth, u, sig_eff, eps, eps_vp). This needs a state
   snapshot hook in `run()`.
 
+As built:
+- Core package keeps the name `isotache1d`; the CLI package is `isotache-cli`.
+  The example binary in the core is gone; `examples::example_section()` stays
+  for the core regression test.
+- Profiles are interpolated between time steps instead of adding break
+  points, so output requests cannot change results.
+- `Section::run_until` runs beyond the last output time (`settings.t_end`).
+- `isotache check` validates a file without solving.
+- Also validated: `kh`, `ck`, OCR/POP, drain details, fill weights, `dz`,
+  the time grid and output times.
+
 Tests:
 - `examples/embankment.toml` reproduces the WP0 regression numbers.
 - One test per validation rule returns `InvalidInput`, no panic.
 
-## WP4 Constitutive models behind a trait
+## WP4 Constitutive models behind a trait (done)
 
 Design:
 - `trait Constitutive { fn increment(&self, state: &CellState, se: f64, dt: f64, tau0: f64) -> Increment; }`
@@ -123,6 +153,13 @@ Design:
   `StrainType::Linear`, otherwise `InvalidInput`.
 - Permeability-strain dependence (`ck`) stays on the cell.
 
+As built:
+- `material.rs` has the trait, `AbcIsotache`, `NenBjerrum` and the `Material`
+  enum that the cells hold. The state a model sees is `MaterialState`
+  (`sig_eff`, `sigp0`, `eps_vp`); `CellState` is the name of the output record.
+- `Soil.a/b/c` became `Soil.model: Material`.
+- In TOML a soil has either `a, b, c` or `rr, cr, c_alpha`.
+
 Tests:
 - NEN-Bjerrum with converted parameters gives the same result as abc with
   linear strain to round-off.
@@ -131,7 +168,7 @@ Tests:
 Out of scope here: non-linear isotaches and viscoplastic swelling. Note them
 in `PLAN.md` as a later package if the owner wants them.
 
-## WP5 Calibration on settlement plates
+## WP5 Calibration on settlement plates (done)
 
 Design:
 - New crate `crates/fit`. Own Levenberg-Marquardt (few parameters, no need
@@ -144,12 +181,23 @@ Design:
   matrix from `J^T J`.
 - CLI: `isotache fit case.toml plates.csv`.
 
+As built:
+- Multipliers are fitted in log space; the POP shift is additive and fitted
+  as it is. Default bounds: multipliers 0.01 to 100 (b no lower than keeps
+  b > a), POP shift from minus the current POP to +100 kPa.
+- Plates file: CSV with `x_m, t_day, settlement_m` and an optional `weight`.
+- `isotache fit case.toml plates.csv [--soil NAME]... [--params k,b,c,pop]
+  [--out DIR]`. Default: `k,pop` for every soil in the case.
+- A model run that fails at a trial point only rejects that trial.
+- Not included: standard errors of the fitted values, and writing the fitted
+  case back to TOML.
+
 Tests:
 - Synthetic recovery: generate plate data with known multipliers (kv x 2,
   POP + 5 kPa), start from 1 and 0, recover within 2%.
 - The same with 1 cm Gaussian noise converges and lands within 15%.
 
-## WP6 Python bindings
+## WP6 Python bindings (done)
 
 Design:
 - New crate `crates/py` with PyO3 and maturin, module name `isotache`.
@@ -160,9 +208,20 @@ Design:
 - Release the GIL around the solve.
 - `python/tests/test_smoke.py` with pytest; a notebook in `examples/`.
 
-**ASK**: package name and whether it should be published or stay local.
+Owner's answer: a name with "geotechnical" or "settlement" in it, published
+to PyPI. As built:
+- Distribution `isotache-settlement`, module `isotache_settlement` (the name
+  was free on PyPI when checked).
+- PyO3 0.30 with abi3 (Python >= 3.10): one wheel per platform.
+- A case is a path or a dict with the TOML layout; the dict goes through the
+  same serde types as the file (`Case::from_deserializer`).
+- `SectionResult.timeseries(ix)` and `.profile(ix, it)` give the WP3 output
+  as dicts of arrays.
+- `.github/workflows/python.yml` tests on pull requests and publishes on a
+  tag `v*` with PyPI trusted publishing. Nothing has been published yet.
+- Open before the first release: a licence, and the trusted publisher on PyPI.
 
-## WP7 Monte Carlo
+## WP7 Monte Carlo (done)
 
 Design:
 - Lognormal distributions on kv, kh, b, c and normal on POP, per soil, given
@@ -172,12 +231,35 @@ Design:
 - Output: P5, P50, P95 of settlement at the requested x and times, and of
   residual settlement between two given times.
 
+As built:
+- `montecarlo.rs` in the core with its own xorshift64* generator.
+- The value in the case is the mean. Lognormal parameters are the value times
+  `exp(s z - s^2/2)`, `s^2 = ln(1 + cov^2)`; POP is normal with sd `cov * POP`.
+- kv and kh share one random number per soil (fully correlated), each with
+  its own coefficient of variation. The plan listed them separately; drawing
+  them independently would give soils with an arbitrary kh/kv ratio.
+- A soil has one set of parameters per realisation over the whole section;
+  there is no spatial variability within a layer.
+- b is held just above a and POP at 0 when a draw would cross them; the number
+  of realisations where that happened is reported.
+- TOML: `variation = { kv, kh, b, c, pop }` per soil and a `[monte_carlo]`
+  table (`realisations`, `seed`, `residual = [t1, t2]`).
+- `isotache mc case.toml [-n N] [--seed S] [--out DIR]`.
+
 Tests:
 - Zero variation reproduces the deterministic result.
 - Fixed seed gives identical output across runs.
 - The P50 of a mildly varied case lies within 5% of the deterministic result.
 
-## WP8 Benchmark against D-Settlement
+## WP8 Benchmark against D-Settlement (manual benchmarks done)
+
+Done from the published manual instead of from the owner's files: the owner
+pointed to the verification chapters of the MSettle 8.2 manual. Ten
+benchmarks are reproduced in `crates/core/tests/msettle_benchmarks.rs`;
+`benchmarks/README.md` has the results, the differences and the list of
+benchmarks that could not be reproduced. Benchmark 3-4 led to solving the
+submergence relief together with the pore pressure in Newton. Full curves of
+a real D-Settlement case are still open, as originally planned below.
 
 The agent cannot run D-Settlement. **ASK** the owner for input and output of
 two or three D-Settlement cases (Isotache, Darcy, natural strain, with and

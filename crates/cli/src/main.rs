@@ -1,0 +1,161 @@
+//! `isotache`: run a settlement case from a TOML file.
+
+use clap::{Parser, Subcommand, ValueEnum};
+use isotache_cli::{output, plates, Case, CliError};
+use isotache_fit::{FitParam, LmOptions, ParamKind, TimeGrid};
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+#[derive(Parser)]
+#[command(name = "isotache", version, about = "Quasi-2D abc-isotache settlement model")]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Solve a case, print the settlement table and write the CSV files
+    Run {
+        /// Case file (TOML), see examples/embankment.toml
+        case: PathBuf,
+        /// Directory for the CSV files
+        #[arg(short, long, default_value = "out")]
+        out: PathBuf,
+        /// Print the table only, write no files
+        #[arg(long)]
+        no_files: bool,
+    },
+    /// Read and validate a case file without solving it
+    Check {
+        /// Case file (TOML)
+        case: PathBuf,
+    },
+    /// Monte Carlo over the soils that have a `variation` table
+    Mc {
+        /// Case file (TOML)
+        case: PathBuf,
+        /// Number of realisations (overrides the case file)
+        #[arg(short = 'n', long)]
+        realisations: Option<usize>,
+        /// Seed of the random generator (overrides the case file)
+        #[arg(long)]
+        seed: Option<u64>,
+        /// Write montecarlo.csv into this directory
+        #[arg(short, long)]
+        out: Option<PathBuf>,
+    },
+    /// Calibrate soil parameters on settlement plate readings
+    Fit {
+        /// Case file (TOML)
+        case: PathBuf,
+        /// Plate readings (CSV): x_m, t_day, settlement_m[, weight]
+        plates: PathBuf,
+        /// Soil to fit; repeat for more. Default: every soil in the case
+        #[arg(short, long = "soil")]
+        soils: Vec<String>,
+        /// What to fit per soil
+        #[arg(short, long, value_enum, value_delimiter = ',', default_value = "k,pop")]
+        params: Vec<FitKind>,
+        /// Write fit_residuals.csv into this directory
+        #[arg(short, long)]
+        out: Option<PathBuf>,
+    },
+}
+
+#[derive(Clone, Copy, PartialEq, ValueEnum)]
+enum FitKind {
+    /// multiplier on kv and kh together
+    K,
+    /// multiplier on b (or CR)
+    B,
+    /// multiplier on c (or C_alpha)
+    C,
+    /// shift of POP in kPa
+    Pop,
+}
+
+impl FitKind {
+    fn kind(self) -> ParamKind {
+        match self {
+            FitKind::K => ParamKind::Permeability,
+            FitKind::B => ParamKind::B,
+            FitKind::C => ParamKind::C,
+            FitKind::Pop => ParamKind::Pop,
+        }
+    }
+}
+
+fn execute(cli: Cli) -> Result<(), CliError> {
+    match cli.command {
+        Command::Run { case, out, no_files } => {
+            let res = Case::load(&case)?.run()?;
+            print!("{}", output::settlement_table(&res));
+            if !no_files {
+                let written = output::write_all(&out, &res)?;
+                println!("{} files written to {}", written.len(), out.display());
+            }
+        }
+        Command::Mc { case, realisations, seed, out } => {
+            let mut c = Case::load(&case)?;
+            if let Some(n) = realisations {
+                c.monte_carlo.realisations = n;
+            }
+            if let Some(s) = seed {
+                c.monte_carlo.seed = s;
+            }
+            let res = c.run_monte_carlo()?;
+            print!("{}", output::monte_carlo_report(&res, c.monte_carlo.residual));
+            if let Some(dir) = out {
+                let path = output::write_monte_carlo(&dir, &res)?;
+                println!("\nquantiles written to {}", path.display());
+            }
+        }
+        Command::Fit { case, plates, mut soils, params, out } => {
+            let c = Case::load(&case)?;
+            let obs = plates::load(&plates)?;
+            if soils.is_empty() {
+                for l in &c.section.layers {
+                    if !soils.contains(&l.soil.name) {
+                        soils.push(l.soil.name.clone());
+                    }
+                }
+            }
+            let mut fit_params = Vec::new();
+            for soil in &soils {
+                for kind in &params {
+                    fit_params.push(FitParam::new(&c.section, soil, kind.kind())?);
+                }
+            }
+            let grid = TimeGrid { dt0: c.dt0, growth: c.growth, dt_max: c.dt_max };
+            let res = isotache_fit::fit(&c.section, &obs, &fit_params, &grid, &LmOptions::default())?;
+            print!("{}", output::fit_report(&res, obs.len()));
+            if let Some(dir) = out {
+                let path = output::write_fit_residuals(&dir, &obs, &res)?;
+                println!("\nresiduals written to {}", path.display());
+            }
+        }
+        Command::Check { case } => {
+            let c = Case::load(&case)?;
+            println!(
+                "{}: ok ({} layers, {} loads, {} verticals, {} output times)",
+                case.display(),
+                c.section.layers.len(),
+                c.section.loads.len(),
+                c.xs.len(),
+                c.times.len()
+            );
+        }
+    }
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    match execute(Cli::parse()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("error: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
