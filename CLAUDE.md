@@ -13,6 +13,7 @@ cargo test --release                              # must pass before and after e
 cargo run --release -- run examples/embankment.toml   # example case: settlement table + CSV files in out/
 cargo run --release -- check <case.toml>          # validate a case file without solving
 cargo run --release -- fit <case.toml> <plates.csv>   # calibrate on settlement plates
+cargo run --release -- mc <case.toml>             # Monte Carlo: P5/P50/P95 of settlement
 cargo clippy --workspace --all-targets -- -D warnings
 
 # Python bindings (not part of plain `cargo test`; need Python and maturin)
@@ -28,6 +29,7 @@ Cargo workspace.
   - `src/material.rs` constitutive models behind `trait Constitutive`, held in the `Material` enum
   - `src/load.rs`     strip loads and stress distribution with depth
   - `src/section.rs`  cross-section geometry, builds and runs the verticals
+  - `src/montecarlo.rs` seeded Monte Carlo over soil parameters (own xorshift generator)
   - `src/error.rs`    `Error::{InvalidInput, NoConvergence}` and the validation helpers
   - `src/examples.rs` example section shared by the tests
   - `tests/`          regression numbers and one test per validation rule
@@ -95,6 +97,12 @@ upwards. Compression and settlement are positive.
    recomputed from the settlement of every Newton iterate, frozen in the
    Jacobian, and a step only converges when both `du` and the change in
    relief are below tolerance.
+
+10. **Monte Carlo** draws all random numbers up front, four per soil and
+    realisation in a fixed order (permeability, b, c, POP), so a seed gives
+    the same result on any number of threads and switching one variation
+    on does not change the draws of the others. A coefficient of variation
+    of 0 leaves a parameter bit-for-bit unchanged.
 
 ## Rules for changes
 

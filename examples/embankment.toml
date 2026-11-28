@@ -31,6 +31,10 @@ c = 0.020
 kv = 8.64e-4            # 1e-8 m/s
 kh = 1.728e-3           # 2e-8 m/s
 pop = 10.0              # give either pop [kPa] or ocr
+# Optional, for `isotache mc`: coefficients of variation. The values above
+# are the means. kv, kh, b, c are lognormal (kv and kh move together), pop
+# is normal. Parameters left out do not vary.
+variation = { kv = 0.5, kh = 0.5, b = 0.1, c = 0.2, pop = 0.2 }
 # Instead of a, b, c a soil may have NEN-Bjerrum parameters rr, cr, c_alpha
 # (log10, linear strain only): a = rr/ln 10, b = cr/ln 10, c = c_alpha/ln 10.
 # ck = 0.5              # optional: k = k0 * 10^(-eps/ck)
@@ -45,6 +49,7 @@ c = 0.006
 kv = 4.32e-5            # 5e-10 m/s
 kh = 8.64e-5            # 1e-9 m/s
 pop = 10.0
+variation = { kv = 0.5, kh = 0.5, b = 0.1, c = 0.2, pop = 0.2 }
 
 # Layers from top to bottom, each with the polyline of its base.
 [[layer]]
@@ -84,3 +89,9 @@ points = [[-14.0, 0.0], [-5.0, 36.0], [5.0, 36.0], [14.0, 0.0]]
 [output]
 xs = [-30.0, -25.0, -20.0, -15.0, -10.0, -5.0, 0.0, 5.0, 10.0, 15.0, 20.0, 25.0, 30.0]
 times = [90.0, 365.0, 1000.0, 10000.0]
+
+# Optional, for `isotache mc`. Ignored by `isotache run`.
+[monte_carlo]
+realisations = 200      # default 200
+seed = 1                # default 0; the same seed gives the same result
+residual = [365.0, 10000.0]   # optional: also report settlement between these times

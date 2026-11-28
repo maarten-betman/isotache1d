@@ -31,6 +31,20 @@ enum Command {
         /// Case file (TOML)
         case: PathBuf,
     },
+    /// Monte Carlo over the soils that have a `variation` table
+    Mc {
+        /// Case file (TOML)
+        case: PathBuf,
+        /// Number of realisations (overrides the case file)
+        #[arg(short = 'n', long)]
+        realisations: Option<usize>,
+        /// Seed of the random generator (overrides the case file)
+        #[arg(long)]
+        seed: Option<u64>,
+        /// Write montecarlo.csv into this directory
+        #[arg(short, long)]
+        out: Option<PathBuf>,
+    },
     /// Calibrate soil parameters on settlement plate readings
     Fit {
         /// Case file (TOML)
@@ -80,6 +94,21 @@ fn execute(cli: Cli) -> Result<(), CliError> {
             if !no_files {
                 let written = output::write_all(&out, &res)?;
                 println!("{} files written to {}", written.len(), out.display());
+            }
+        }
+        Command::Mc { case, realisations, seed, out } => {
+            let mut c = Case::load(&case)?;
+            if let Some(n) = realisations {
+                c.monte_carlo.realisations = n;
+            }
+            if let Some(s) = seed {
+                c.monte_carlo.seed = s;
+            }
+            let res = c.run_monte_carlo()?;
+            print!("{}", output::monte_carlo_report(&res, c.monte_carlo.residual));
+            if let Some(dir) = out {
+                let path = output::write_monte_carlo(&dir, &res)?;
+                println!("\nquantiles written to {}", path.display());
             }
         }
         Command::Fit { case, plates, mut soils, params, out } => {

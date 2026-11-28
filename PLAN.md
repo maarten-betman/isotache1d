@@ -6,7 +6,7 @@ Stop and ask the owner at the points marked **ASK**.
 
 ## Current state
 
-Working and tested (84 Rust tests, 7 Python tests):
+Working and tested (97 Rust tests, 7 Python tests):
 
 - Multilayer 1D consolidation with abc-isotache creep, natural or linear strain
 - NEN-Bjerrum parameters (linear strain) through `trait Constitutive` (WP4)
@@ -19,8 +19,10 @@ Working and tested (84 Rust tests, 7 Python tests):
 - TOML case files, CLI `isotache run|check`, CSV output, typed errors (WP3)
 - Calibration on settlement plates, `isotache fit` (WP5)
 - Python package `isotache-settlement` with `run`, `column`, `fit` (WP6)
+- Monte Carlo over soil parameters, `isotache mc` (WP7)
 
-Known gaps: no Monte Carlo. Not yet released on PyPI (needs a licence, the
+Known gaps: no benchmark against D-Settlement yet (WP8, needs reference
+cases from the owner); Monte Carlo is not in the Python package. Not yet released on PyPI (needs a licence, the
 PyPI trusted publisher and a first tag `v*`).
 
 ## WP0 Baseline and guard rails (done)
@@ -216,7 +218,7 @@ to PyPI. As built:
   tag `v*` with PyPI trusted publishing. Nothing has been published yet.
 - Open before the first release: a licence, and the trusted publisher on PyPI.
 
-## WP7 Monte Carlo
+## WP7 Monte Carlo (done)
 
 Design:
 - Lognormal distributions on kv, kh, b, c and normal on POP, per soil, given
@@ -225,6 +227,21 @@ Design:
 - Parallel over realisations with the existing thread pattern.
 - Output: P5, P50, P95 of settlement at the requested x and times, and of
   residual settlement between two given times.
+
+As built:
+- `montecarlo.rs` in the core with its own xorshift64* generator.
+- The value in the case is the mean. Lognormal parameters are the value times
+  `exp(s z - s^2/2)`, `s^2 = ln(1 + cov^2)`; POP is normal with sd `cov * POP`.
+- kv and kh share one random number per soil (fully correlated), each with
+  its own coefficient of variation. The plan listed them separately; drawing
+  them independently would give soils with an arbitrary kh/kv ratio.
+- A soil has one set of parameters per realisation over the whole section;
+  there is no spatial variability within a layer.
+- b is held just above a and POP at 0 when a draw would cross them; the number
+  of realisations where that happened is reported.
+- TOML: `variation = { kv, kh, b, c, pop }` per soil and a `[monte_carlo]`
+  table (`realisations`, `seed`, `residual = [t1, t2]`).
+- `isotache mc case.toml [-n N] [--seed S] [--out DIR]`.
 
 Tests:
 - Zero variation reproduces the deterministic result.

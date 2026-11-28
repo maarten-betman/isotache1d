@@ -5,8 +5,8 @@
 
 use crate::CliError;
 use isotache1d::{
-    Bottom, DrainPattern, DrainZone, Error, Fill, Material, Precon, Pvd, Section, SectionLayer, SectionResult, Soil,
-    StrainType, StripLoad,
+    Bottom, DrainPattern, DrainZone, Error, Fill, Material, McResult, MonteCarlo, Precon, Pvd, Section, SectionLayer, SectionResult, Soil,
+    StrainType, StripLoad, Variation,
 };
 use serde::Deserialize;
 use std::path::Path;
@@ -25,6 +25,33 @@ struct CaseFile {
     #[serde(default)]
     load: Vec<LoadIn>,
     output: OutputIn,
+    monte_carlo: Option<MonteCarloIn>,
+}
+
+/// Coefficients of variation of a soil, for Monte Carlo.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+struct VariationIn {
+    kv: f64,
+    kh: f64,
+    b: f64,
+    c: f64,
+    pop: f64,
+}
+
+fn default_realisations() -> usize {
+    200
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MonteCarloIn {
+    #[serde(default = "default_realisations")]
+    realisations: usize,
+    #[serde(default)]
+    seed: u64,
+    /// [t1, t2]: also report the settlement between these times
+    residual: Option<(f64, f64)>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -94,6 +121,7 @@ struct SoilIn {
     ck: Option<f64>,
     pop: Option<f64>,
     ocr: Option<f64>,
+    variation: Option<VariationIn>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -155,6 +183,9 @@ pub struct Case {
     pub dt0: f64,
     pub growth: f64,
     pub dt_max: f64,
+    /// Monte Carlo settings: the soils with a `variation`, and the
+    /// `[monte_carlo]` table (defaults when the file has none).
+    pub monte_carlo: MonteCarlo,
 }
 
 fn invalid(msg: String) -> CliError {
@@ -214,7 +245,11 @@ impl Case {
         let file = CaseFile::deserialize(de).map_err(|e| CliError::Parse(e.to_string()))?;
 
         let mut soils: Vec<Soil> = Vec::new();
-        for s in file.soil {
+        let mut variations = Vec::new();
+        for mut s in file.soil {
+            if let Some(v) = s.variation.take() {
+                variations.push((s.name.clone(), Variation { kv: v.kv, kh: v.kh, b: v.b, c: v.c, pop: v.pop }));
+            }
             let soil = s.into_soil()?;
             if soils.iter().any(|other| other.name == soil.name) {
                 return Err(invalid(format!("soil '{}' is defined twice", soil.name)));
@@ -280,6 +315,14 @@ impl Case {
             dz: set.dz,
         };
         section.validate()?;
+        let mc = file.monte_carlo;
+        let monte_carlo = MonteCarlo {
+            realisations: mc.as_ref().map_or_else(default_realisations, |m| m.realisations),
+            seed: mc.as_ref().map_or(0, |m| m.seed),
+            variations,
+            residual: mc.and_then(|m| m.residual),
+        };
+        monte_carlo.validate(&section)?;
 
         let last = file.output.times.iter().cloned().fold(0.0, f64::max);
         Ok(Case {
@@ -290,7 +333,24 @@ impl Case {
             dt0: set.dt0,
             growth: set.growth,
             dt_max: set.dt_max,
+            monte_carlo,
         })
+    }
+
+    /// Monte Carlo over the soils that have a `variation`.
+    pub fn run_monte_carlo(&self) -> Result<McResult, CliError> {
+        if self.monte_carlo.variations.is_empty() {
+            return Err(invalid("monte carlo: no soil has a variation table".into()));
+        }
+        Ok(isotache1d::monte_carlo(
+            &self.section,
+            &self.xs,
+            &self.times,
+            self.dt0,
+            self.growth,
+            self.dt_max,
+            &self.monte_carlo,
+        )?)
     }
 
     /// Solve all verticals.

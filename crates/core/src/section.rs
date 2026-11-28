@@ -160,6 +160,23 @@ impl Section {
         growth: f64,
         dt_max: f64,
     ) -> Result<SectionResult, Error> {
+        let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
+        self.run_on(xs, times, t_end, dt0, growth, dt_max, threads)
+    }
+
+    /// `run_until` on at most `threads` threads. Monte Carlo runs its
+    /// realisations in parallel and each of them on one thread.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn run_on(
+        &self,
+        xs: &[f64],
+        times: &[f64],
+        t_end: f64,
+        dt0: f64,
+        growth: f64,
+        dt_max: f64,
+        threads: usize,
+    ) -> Result<SectionResult, Error> {
         self.validate()?;
         require(!times.is_empty(), || "no output times given".into())?;
         require(times.iter().all(|&t| non_negative(t)), || "output times must be >= 0".into())?;
@@ -168,8 +185,7 @@ impl Section {
             format!("output times must not lie beyond the end time {t_end}")
         })?;
 
-        let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
-        let chunk = xs.len().div_ceil(threads).max(1);
+        let chunk = xs.len().div_ceil(threads.max(1)).max(1);
         let solve = |x: f64| -> Result<(Vec<Record>, Vec<Profile>), Error> {
             self.column_unchecked(x)?.run_profiles(t_end, dt0, growth, dt_max, times)
         };
