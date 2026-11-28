@@ -6,7 +6,7 @@ Stop and ask the owner at the points marked **ASK**.
 
 ## Current state
 
-Working and tested (84 tests):
+Working and tested (84 Rust tests, 7 Python tests):
 
 - Multilayer 1D consolidation with abc-isotache creep, natural or linear strain
 - NEN-Bjerrum parameters (linear strain) through `trait Constitutive` (WP4)
@@ -18,8 +18,10 @@ Working and tested (84 tests):
 - Cross-section from polylines, verticals solved in parallel threads
 - TOML case files, CLI `isotache run|check`, CSV output, typed errors (WP3)
 - Calibration on settlement plates, `isotache fit` (WP5)
+- Python package `isotache-settlement` with `run`, `column`, `fit` (WP6)
 
-Known gaps: no Python bindings, no Monte Carlo.
+Known gaps: no Monte Carlo. Not yet released on PyPI (needs a licence, the
+PyPI trusted publisher and a first tag `v*`).
 
 ## WP0 Baseline and guard rails (done)
 
@@ -190,7 +192,7 @@ Tests:
   POP + 5 kPa), start from 1 and 0, recover within 2%.
 - The same with 1 cm Gaussian noise converges and lands within 15%.
 
-## WP6 Python bindings
+## WP6 Python bindings (done)
 
 Design:
 - New crate `crates/py` with PyO3 and maturin, module name `isotache`.
@@ -201,7 +203,18 @@ Design:
 - Release the GIL around the solve.
 - `python/tests/test_smoke.py` with pytest; a notebook in `examples/`.
 
-**ASK**: package name and whether it should be published or stay local.
+Owner's answer: a name with "geotechnical" or "settlement" in it, published
+to PyPI. As built:
+- Distribution `isotache-settlement`, module `isotache_settlement` (the name
+  was free on PyPI when checked).
+- PyO3 0.30 with abi3 (Python >= 3.10): one wheel per platform.
+- A case is a path or a dict with the TOML layout; the dict goes through the
+  same serde types as the file (`Case::from_deserializer`).
+- `SectionResult.timeseries(ix)` and `.profile(ix, it)` give the WP3 output
+  as dicts of arrays.
+- `.github/workflows/python.yml` tests on pull requests and publishes on a
+  tag `v*` with PyPI trusted publishing. Nothing has been published yet.
+- Open before the first release: a licence, and the trusted publisher on PyPI.
 
 ## WP7 Monte Carlo
 

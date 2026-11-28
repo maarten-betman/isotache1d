@@ -13,7 +13,10 @@ cargo test --release                              # must pass before and after e
 cargo run --release -- run examples/embankment.toml   # example case: settlement table + CSV files in out/
 cargo run --release -- check <case.toml>          # validate a case file without solving
 cargo run --release -- fit <case.toml> <plates.csv>   # calibrate on settlement plates
-cargo clippy --all-targets -- -D warnings
+cargo clippy --workspace --all-targets -- -D warnings
+
+# Python bindings (not part of plain `cargo test`; need Python and maturin)
+cd crates/py && maturin develop --release && pytest python/tests
 ```
 
 ## Layout
@@ -35,6 +38,12 @@ Cargo workspace.
   - `src/input.rs`    TOML schema, converted to core types
   - `src/output.rs`   CSV files, the settlement table and the fit report
   - `src/plates.rs`   plate readings (CSV: `x_m, t_day, settlement_m[, weight]`)
+- `crates/py` (`isotache-settlement`, Python module `isotache_settlement`): PyO3 bindings
+  - `src/lib.rs`      `run`, `column`, `fit`; the solve releases the GIL
+  - `python/tests/`   pytest smoke tests
+  - excluded from `default-members`, so `cargo test` works without Python
+- `.github/workflows/python.yml`: tests on PRs; a tag `v*` builds wheels and publishes to PyPI
+- `examples/embankment.ipynb`: notebook tour of the Python package
 - `examples/embankment.toml`: the example case; must stay equal to
   `examples::example_section()` (a CLI test checks this)
 

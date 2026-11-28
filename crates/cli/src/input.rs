@@ -201,7 +201,17 @@ impl Case {
 
     /// Convert the text of a case file and validate it.
     pub fn from_toml(text: &str) -> Result<Case, CliError> {
-        let file: CaseFile = toml::from_str(text).map_err(|e| CliError::Parse(e.to_string()))?;
+        Case::from_deserializer(toml::Deserializer::parse(text).map_err(|e| CliError::Parse(e.to_string()))?)
+    }
+
+    /// Convert a case in any serde format with the layout of the TOML
+    /// file (the Python bindings pass a dict) and validate it.
+    pub fn from_deserializer<'de, D>(de: D) -> Result<Case, CliError>
+    where
+        D: serde::Deserializer<'de>,
+        D::Error: std::fmt::Display,
+    {
+        let file = CaseFile::deserialize(de).map_err(|e| CliError::Parse(e.to_string()))?;
 
         let mut soils: Vec<Soil> = Vec::new();
         for s in file.soil {

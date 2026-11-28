@@ -1,0 +1,26 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "isotache-settlement"
+description = "Settlement of soft soil under embankments: abc-isotache creep, consolidation and vertical drains"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.23"]
+dynamic = ["version"]
+keywords = ["geotechnical", "settlement", "consolidation", "isotache", "creep", "vertical drains"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Rust",
+    "Topic :: Scientific/Engineering",
+]
+
+[project.optional-dependencies]
+test = ["pytest"]
+notebook = ["matplotlib", "jupyter"]
+
+[tool.maturin]
+module-name = "isotache_settlement"

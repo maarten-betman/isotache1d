@@ -1,0 +1,368 @@
+//! Python bindings: module `isotache_settlement`.
+//!
+//! A case is a path to a TOML file or a dict with the same layout (see
+//! `examples/embankment.toml`). The solver runs without the GIL.
+
+use isotache_cli::{plates, Case, CliError};
+use isotache_fit::{FitParam, LmOptions, Observation, ParamKind, TimeGrid};
+use numpy::{IntoPyArray, PyArray1, PyArray2};
+use pyo3::exceptions::{PyOSError, PyRuntimeError, PyValueError};
+use pyo3::prelude::*;
+use pyo3::types::PyDict;
+use std::path::PathBuf;
+
+/// Bad input is a ValueError, a file problem an OSError, and a solver
+/// that does not converge a RuntimeError.
+fn py_err(e: CliError) -> PyErr {
+    match e {
+        CliError::Io { .. } => PyOSError::new_err(e.to_string()),
+        CliError::Parse(_) | CliError::Model(isotache1d::Error::InvalidInput(_)) => {
+            PyValueError::new_err(e.to_string())
+        }
+        CliError::Model(isotache1d::Error::NoConvergence { .. }) => PyRuntimeError::new_err(e.to_string()),
+    }
+}
+
+fn model_err(e: isotache1d::Error) -> PyErr {
+    py_err(CliError::Model(e))
+}
+
+/// A dict with the layout of the TOML file, or a path to such a file.
+fn load_case(case: &Bound<'_, PyAny>) -> PyResult<Case> {
+    if case.is_instance_of::<PyDict>() {
+        Case::from_deserializer(&mut pythonize::Depythonizer::from_object(case)).map_err(py_err)
+    } else {
+        let path: PathBuf = case
+            .extract()
+            .map_err(|_| PyValueError::new_err("case must be a dict or the path of a TOML file"))?;
+        Case::load(&path).map_err(py_err)
+    }
+}
+
+fn matrix<'py>(py: Python<'py>, rows: &[Vec<f64>]) -> PyResult<Bound<'py, PyArray2<f64>>> {
+    PyArray2::from_vec2(py, rows).map_err(|e| PyValueError::new_err(e.to_string()))
+}
+
+fn vector<'py>(py: Python<'py>, values: impl Iterator<Item = f64>) -> Bound<'py, PyArray1<f64>> {
+    values.collect::<Vec<f64>>().into_pyarray(py)
+}
+
+/// Result of `run`: all verticals of a cross-section.
+#[pyclass(frozen, module = "isotache_settlement")]
+struct SectionResult {
+    inner: isotache1d::SectionResult,
+}
+
+#[pymethods]
+impl SectionResult {
+    /// x of the verticals [m]
+    #[getter]
+    fn xs<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
+        vector(py, self.inner.xs.iter().copied())
+    }
+
+    /// output times [day]
+    #[getter]
+    fn times<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
+        vector(py, self.inner.times.iter().copied())
+    }
+
+    /// settlement[ix, it] in m
+    #[getter]
+    fn settlement<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        matrix(py, &self.inner.settlement)
+    }
+
+    /// thickness-averaged excess pore pressure[ix, it] in kPa
+    #[getter]
+    fn u_avg<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        matrix(py, &self.inner.u_avg)
+    }
+
+    /// Every time step of vertical `ix`: dict of arrays t, settlement,
+    /// u_avg, u_max.
+    fn timeseries<'py>(&self, py: Python<'py>, ix: usize) -> PyResult<Bound<'py, PyDict>> {
+        let recs = self
+            .inner
+            .series
+            .get(ix)
+            .ok_or_else(|| PyValueError::new_err(format!("no vertical {ix}, there are {}", self.inner.xs.len())))?;
+        series_dict(py, recs)
+    }
+
+    /// All cells of vertical `ix` at output time `it`, top to bottom: dict
+    /// of arrays z0, depth, u, sig_eff, eps, eps_vp.
+    fn profile<'py>(&self, py: Python<'py>, ix: usize, it: usize) -> PyResult<Bound<'py, PyDict>> {
+        let cells = &self
+            .inner
+            .profiles
+            .get(ix)
+            .and_then(|p| p.get(it))
+            .ok_or_else(|| PyValueError::new_err(format!("no profile for vertical {ix} at output time {it}")))?
+            .cells;
+        let d = PyDict::new(py);
+        d.set_item("z0", vector(py, cells.iter().map(|c| c.z0)))?;
+        d.set_item("depth", vector(py, cells.iter().map(|c| c.depth)))?;
+        d.set_item("u", vector(py, cells.iter().map(|c| c.u)))?;
+        d.set_item("sig_eff", vector(py, cells.iter().map(|c| c.sig_eff)))?;
+        d.set_item("eps", vector(py, cells.iter().map(|c| c.eps)))?;
+        d.set_item("eps_vp", vector(py, cells.iter().map(|c| c.eps_vp)))?;
+        Ok(d)
+    }
+
+    fn __repr__(&self) -> String {
+        format!("SectionResult({} verticals, {} output times)", self.inner.xs.len(), self.inner.times.len())
+    }
+}
+
+fn series_dict<'py>(py: Python<'py>, recs: &[isotache1d::Record]) -> PyResult<Bound<'py, PyDict>> {
+    let d = PyDict::new(py);
+    d.set_item("t", vector(py, recs.iter().map(|r| r.t)))?;
+    d.set_item("settlement", vector(py, recs.iter().map(|r| r.settlement)))?;
+    d.set_item("u_avg", vector(py, recs.iter().map(|r| r.u_avg)))?;
+    d.set_item("u_max", vector(py, recs.iter().map(|r| r.u_max)))?;
+    Ok(d)
+}
+
+/// Result of `column`: the full time series of one vertical.
+#[pyclass(frozen, module = "isotache_settlement")]
+struct ColumnResult {
+    x: f64,
+    recs: Vec<isotache1d::Record>,
+}
+
+#[pymethods]
+impl ColumnResult {
+    /// x of the vertical [m]
+    #[getter]
+    fn x(&self) -> f64 {
+        self.x
+    }
+
+    /// time of every step [day]
+    #[getter]
+    fn t<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
+        vector(py, self.recs.iter().map(|r| r.t))
+    }
+
+    /// settlement [m]
+    #[getter]
+    fn settlement<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
+        vector(py, self.recs.iter().map(|r| r.settlement))
+    }
+
+    /// thickness-averaged excess pore pressure [kPa]
+    #[getter]
+    fn u_avg<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
+        vector(py, self.recs.iter().map(|r| r.u_avg))
+    }
+
+    /// largest excess pore pressure in the vertical [kPa]
+    #[getter]
+    fn u_max<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
+        vector(py, self.recs.iter().map(|r| r.u_max))
+    }
+
+    fn __repr__(&self) -> String {
+        format!("ColumnResult(x={}, {} time steps)", self.x, self.recs.len())
+    }
+}
+
+/// Result of `fit`.
+#[pyclass(frozen, module = "isotache_settlement")]
+struct FitResult {
+    inner: isotache_fit::FitResult,
+}
+
+#[pymethods]
+impl FitResult {
+    /// One dict per fitted parameter: soil, parameter ("k", "b", "c" or
+    /// "pop"), start, value, lower, upper. k, b and c are multipliers;
+    /// pop is a shift in kPa.
+    #[getter]
+    fn parameters<'py>(&self, py: Python<'py>) -> PyResult<Vec<Bound<'py, PyDict>>> {
+        self.inner
+            .params
+            .iter()
+            .zip(&self.inner.values)
+            .map(|(p, v)| {
+                let d = PyDict::new(py);
+                d.set_item("soil", &p.soil)?;
+                d.set_item("parameter", kind_name(p.kind))?;
+                d.set_item("start", p.start)?;
+                d.set_item("value", v)?;
+                d.set_item("lower", p.lower)?;
+                d.set_item("upper", p.upper)?;
+                Ok(d)
+            })
+            .collect()
+    }
+
+    /// root mean square of measured minus computed settlement [m]
+    #[getter]
+    fn rms(&self) -> f64 {
+        self.inner.rms
+    }
+
+    /// the same at the start values [m]
+    #[getter]
+    fn rms_start(&self) -> f64 {
+        self.inner.rms_start
+    }
+
+    /// computed settlement per reading with the fitted values [m]
+    #[getter]
+    fn computed<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
+        vector(py, self.inner.computed.iter().copied())
+    }
+
+    /// Correlation between the fitted parameters (multipliers in log
+    /// space), or None when the readings cannot tell them apart.
+    #[getter]
+    fn correlation<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyArray2<f64>>>> {
+        self.inner.correlation.as_ref().map(|c| matrix(py, c)).transpose()
+    }
+
+    #[getter]
+    fn converged(&self) -> bool {
+        self.inner.converged
+    }
+
+    #[getter]
+    fn iterations(&self) -> usize {
+        self.inner.iterations
+    }
+
+    /// number of model runs
+    #[getter]
+    fn evaluations(&self) -> usize {
+        self.inner.evaluations
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "FitResult({} parameters, rms={:.4} m, converged={})",
+            self.inner.values.len(),
+            self.inner.rms,
+            if self.inner.converged { "True" } else { "False" }
+        )
+    }
+}
+
+fn kind_name(kind: ParamKind) -> &'static str {
+    match kind {
+        ParamKind::Permeability => "k",
+        ParamKind::B => "b",
+        ParamKind::C => "c",
+        ParamKind::Pop => "pop",
+    }
+}
+
+fn kind_from(name: &str) -> PyResult<ParamKind> {
+    match name {
+        "k" => Ok(ParamKind::Permeability),
+        "b" => Ok(ParamKind::B),
+        "c" => Ok(ParamKind::C),
+        "pop" => Ok(ParamKind::Pop),
+        other => Err(PyValueError::new_err(format!("unknown fit parameter '{other}', use k, b, c or pop"))),
+    }
+}
+
+/// Rows of x, t, settlement[, weight], or the path of a plates CSV file.
+fn load_plates(plates_arg: &Bound<'_, PyAny>) -> PyResult<Vec<Observation>> {
+    if let Ok(rows) = plates_arg.extract::<Vec<Vec<f64>>>() {
+        return rows
+            .iter()
+            .map(|r| match r.as_slice() {
+                [x, t, s] => Ok(Observation { x: *x, t: *t, settlement: *s, weight: 1.0 }),
+                [x, t, s, w] => Ok(Observation { x: *x, t: *t, settlement: *s, weight: *w }),
+                _ => Err(PyValueError::new_err("each plate reading needs x, t, settlement and optionally a weight")),
+            })
+            .collect();
+    }
+    let path: PathBuf = plates_arg
+        .extract()
+        .map_err(|_| PyValueError::new_err("plates must be rows of x, t, settlement[, weight] or the path of a CSV file"))?;
+    plates::load(&path).map_err(py_err)
+}
+
+/// Settlement of soft soil under embankments: abc-isotache creep,
+/// consolidation and vertical drains, solved as a row of verticals.
+///
+/// Units: m, day, kPa, kN/m3; permeability in m/day.
+#[pymodule]
+mod isotache_settlement {
+    use super::*;
+
+    #[pymodule_export]
+    use super::{ColumnResult, FitResult, SectionResult};
+
+    /// Solve a cross-section.
+    ///
+    /// `case` is the path of a TOML case file or a dict with the same
+    /// layout. Returns a SectionResult with `xs`, `times`,
+    /// `settlement[ix, it]` and `u_avg[ix, it]` as NumPy arrays.
+    #[pyfunction]
+    fn run(py: Python<'_>, case: &Bound<'_, PyAny>) -> PyResult<SectionResult> {
+        let case = load_case(case)?;
+        let inner = py.detach(|| case.run()).map_err(py_err)?;
+        Ok(SectionResult { inner })
+    }
+
+    /// Solve one vertical of the case at `x` and return every time step.
+    ///
+    /// Runs to `t_end` days, by default the end time of the case.
+    #[pyfunction]
+    #[pyo3(signature = (case, x, t_end=None))]
+    fn column(py: Python<'_>, case: &Bound<'_, PyAny>, x: f64, t_end: Option<f64>) -> PyResult<ColumnResult> {
+        let case = load_case(case)?;
+        let t_end = t_end.unwrap_or(case.t_end);
+        let recs = py
+            .detach(|| case.section.column(x)?.run(t_end, case.dt0, case.growth, case.dt_max))
+            .map_err(model_err)?;
+        Ok(ColumnResult { x, recs })
+    }
+
+    /// Calibrate soil parameters on settlement plate readings.
+    ///
+    /// `plates`: rows of x, t, settlement[, weight] (list or 2D array), or
+    /// the path of a CSV file. `soils`: names of the soils to fit, default
+    /// all. `params`: any of "k" (kv and kh together), "b", "c"
+    /// (multipliers) and "pop" (shift in kPa) per soil, default k and pop.
+    #[pyfunction]
+    #[pyo3(signature = (case, plates, soils=None, params=None))]
+    fn fit(
+        py: Python<'_>,
+        case: &Bound<'_, PyAny>,
+        plates: &Bound<'_, PyAny>,
+        soils: Option<Vec<String>>,
+        params: Option<Vec<String>>,
+    ) -> PyResult<FitResult> {
+        let case = load_case(case)?;
+        let obs = load_plates(plates)?;
+        let soils = soils.unwrap_or_else(|| {
+            let mut names: Vec<String> = Vec::new();
+            for l in &case.section.layers {
+                if !names.contains(&l.soil.name) {
+                    names.push(l.soil.name.clone());
+                }
+            }
+            names
+        });
+        let kinds = match params {
+            Some(names) => names.iter().map(|n| kind_from(n)).collect::<PyResult<Vec<_>>>()?,
+            None => vec![ParamKind::Permeability, ParamKind::Pop],
+        };
+        let mut fit_params = Vec::new();
+        for soil in &soils {
+            for &kind in &kinds {
+                fit_params.push(FitParam::new(&case.section, soil, kind).map_err(model_err)?);
+            }
+        }
+        let grid = TimeGrid { dt0: case.dt0, growth: case.growth, dt_max: case.dt_max };
+        let inner = py
+            .detach(|| isotache_fit::fit(&case.section, &obs, &fit_params, &grid, &LmOptions::default()))
+            .map_err(model_err)?;
+        Ok(FitResult { inner })
+    }
+}

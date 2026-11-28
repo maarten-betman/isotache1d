@@ -1,0 +1,22 @@
+[package]
+name = "isotache-settlement"
+version.workspace = true
+edition.workspace = true
+description = "Settlement of soft soil under embankments: abc-isotache creep, consolidation and vertical drains"
+readme = "README.md"
+
+[lib]
+name = "isotache_settlement"
+crate-type = ["cdylib"]
+# An extension module has no test harness of its own; it is tested from
+# Python (python/tests).
+test = false
+doctest = false
+
+[dependencies]
+isotache1d = { path = "../core" }
+isotache-fit = { path = "../fit" }
+isotache-cli = { path = "../cli" }
+pyo3 = { version = "0.30", features = ["abi3-py310"] }
+numpy = "0.30"
+pythonize = "0.30"
