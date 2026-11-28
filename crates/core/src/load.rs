@@ -6,6 +6,7 @@
 //!   sigma_z = (2 p / pi) * z^3 / (r^2 + z^2)^2
 //! Each linear segment is integrated in closed form.
 
+use crate::error::{non_negative, positive, require, Error};
 use std::f64::consts::PI;
 
 /// Unit weights of a fill [kN/m3], needed to work out how much load is lost
@@ -14,6 +15,14 @@ use std::f64::consts::PI;
 pub struct Fill {
     pub gamma_unsat: f64,
     pub gamma_sat: f64,
+}
+
+impl Fill {
+    pub fn validate(&self) -> Result<(), Error> {
+        require(positive(self.gamma_unsat) && positive(self.gamma_sat), || {
+            format!("fill: unit weights must be positive, got {} and {}", self.gamma_unsat, self.gamma_sat)
+        })
+    }
 }
 
 /// Load in the cross-section: surface pressure q [kPa] as a polyline over x,
@@ -61,7 +70,6 @@ impl StripLoad {
     /// Place the load linearly between `time` and `t_end` instead of
     /// instantly.
     pub fn ramp_until(mut self, t_end: f64) -> Self {
-        assert!(t_end >= self.time, "ramp ends at {t_end}, before it starts at {}", self.time);
         self.t_end = Some(t_end);
         self
     }
@@ -70,9 +78,29 @@ impl StripLoad {
     /// weight when it settles below the water table (see
     /// `Model::submergence`).
     pub fn with_fill(mut self, gamma_unsat: f64, gamma_sat: f64) -> Self {
-        assert!(gamma_unsat > 0.0, "fill needs a positive unit weight");
         self.fill = Some(Fill { gamma_unsat, gamma_sat });
         self
+    }
+
+    /// Check times, points and fill. Called by `Section` before a run.
+    pub fn validate(&self) -> Result<(), Error> {
+        require(non_negative(self.time), || format!("load: time must be >= 0, got {}", self.time))?;
+        if let Some(t_end) = self.t_end {
+            require(t_end.is_finite() && t_end >= self.time, || {
+                format!("load: ramp ends at {t_end}, before it starts at {}", self.time)
+            })?;
+        }
+        require(self.points.len() >= 2, || "load: needs at least two (x, q) points".into())?;
+        require(self.points.iter().all(|p| p.0.is_finite() && p.1.is_finite()), || {
+            "load: points must be finite numbers".into()
+        })?;
+        require(self.points.windows(2).all(|w| w[1].0 >= w[0].0), || {
+            "load: x of the points must not decrease".into()
+        })?;
+        match &self.fill {
+            Some(f) => f.validate(),
+            None => Ok(()),
+        }
     }
 
     /// Surface pressure at x.
@@ -88,7 +116,7 @@ impl StripLoad {
 
     /// Vertical stress increase at position x and depth z > 0.
     pub fn sigma_z(&self, x: f64, z: f64) -> f64 {
-        assert!(z > 0.0, "depth must be positive");
+        debug_assert!(z > 0.0, "depth must be positive");
         // antiderivatives in r = x - xi
         let f = |r: f64| 0.5 * ((r / z).atan() + r * z / (r * r + z * z));
         let g = |r: f64| -z.powi(3) / (2.0 * (r * r + z * z));

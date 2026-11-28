@@ -18,7 +18,7 @@ pub const EXAMPLE_DT_MAX: f64 = 250.0;
 pub fn example_section() -> Section {
     let ms_to_md = 86400.0;
     let peat = Soil {
-        name: "peat",
+        name: "peat".into(),
         gamma_unsat: 10.5,
         gamma_sat: 10.5,
         a: 0.03,
@@ -30,7 +30,7 @@ pub fn example_section() -> Section {
         precon: Precon::Pop(10.0),
     };
     let clay = Soil {
-        name: "clay",
+        name: "clay".into(),
         gamma_unsat: 15.0,
         gamma_sat: 15.0,
         a: 0.012,

@@ -1,0 +1,18 @@
+[package]
+name = "isotache-cli"
+version.workspace = true
+edition.workspace = true
+description = "Command line interface for the isotache1d settlement model"
+
+[lib]
+name = "isotache_cli"
+
+[[bin]]
+name = "isotache"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4.6.10", features = ["derive"] }
+isotache1d = { path = "../core" }
+serde = { version = "1.0.229", features = ["derive"] }
+toml = "1.2.3"

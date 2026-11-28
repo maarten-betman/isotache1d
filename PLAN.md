@@ -6,7 +6,7 @@ Stop and ask the owner at the points marked **ASK**.
 
 ## Current state
 
-Working and tested (22 tests):
+Working and tested (62 tests):
 
 - Multilayer 1D consolidation with abc-isotache creep, natural or linear strain
 - PVDs: Hansbo sink with smear, well resistance, vacuum, installation time
@@ -15,9 +15,9 @@ Working and tested (22 tests):
 - Submergence of fill and of soil above the water table (WP2, optional)
 - Strip loads (piecewise linear) spread as an elastic half-space, closed form
 - Cross-section from polylines, verticals solved in parallel threads
+- TOML case files, CLI `isotache run|check`, CSV output, typed errors (WP3)
 
-Known gaps: input hard-coded in
-`main.rs`, panics on bad input, no per-cell output, no calibration.
+Known gaps: no calibration, one constitutive model, no Python bindings.
 
 ## WP0 Baseline and guard rails (done)
 
@@ -95,7 +95,7 @@ Confirmed by the owner before starting. As built:
   regression numbers stand. Switched on with fill 18/20 kN/m3 it gives 2.618 m
   instead of 2.845 m at x = 0 after 10,000 days.
 
-## WP3 Input files, CLI, errors, output
+## WP3 Input files, CLI, errors, output (done)
 
 Design:
 - Convert to a workspace: `crates/core` (current code, no dependencies),
@@ -116,6 +116,17 @@ Design:
   (t, settlement, u_avg, u_max), and `profile_x<..>_t<..>.csv` per requested
   time (z0, current depth, u, sig_eff, eps, eps_vp). This needs a state
   snapshot hook in `run()`.
+
+As built:
+- Core package keeps the name `isotache1d`; the CLI package is `isotache-cli`.
+  The example binary in the core is gone; `examples::example_section()` stays
+  for the core regression test.
+- Profiles are interpolated between time steps instead of adding break
+  points, so output requests cannot change results.
+- `Section::run_until` runs beyond the last output time (`settings.t_end`).
+- `isotache check` validates a file without solving.
+- Also validated: `kh`, `ck`, OCR/POP, drain details, fill weights, `dz`,
+  the time grid and output times.
 
 Tests:
 - `examples/embankment.toml` reproduces the WP0 regression numbers.

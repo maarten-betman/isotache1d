@@ -1,0 +1,280 @@
+//! The TOML case file.
+//!
+//! The serde types below mirror the file. They are converted to the core
+//! types in `Case::from_toml`; the core then validates the numbers.
+
+use crate::CliError;
+use isotache1d::{
+    Bottom, DrainPattern, DrainZone, Error, Fill, Precon, Pvd, Section, SectionLayer, SectionResult, Soil,
+    StrainType, StripLoad,
+};
+use serde::Deserialize;
+use std::path::Path;
+
+type Point = (f64, f64);
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CaseFile {
+    surface: Vec<Point>,
+    phreatic_level: f64,
+    settings: SettingsIn,
+    soil: Vec<SoilIn>,
+    layer: Vec<LayerIn>,
+    drains: Option<DrainsIn>,
+    #[serde(default)]
+    load: Vec<LoadIn>,
+    output: OutputIn,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum StrainIn {
+    Natural,
+    Linear,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum BottomIn {
+    Drained,
+    Impervious,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum PatternIn {
+    Triangular,
+    Square,
+}
+
+fn default_dt0() -> f64 {
+    0.01
+}
+fn default_growth() -> f64 {
+    1.15
+}
+fn default_dt_max() -> f64 {
+    250.0
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SettingsIn {
+    strain: StrainIn,
+    bottom: BottomIn,
+    dz: f64,
+    t_end: Option<f64>,
+    #[serde(default = "default_dt0")]
+    dt0: f64,
+    #[serde(default = "default_growth")]
+    growth: f64,
+    #[serde(default = "default_dt_max")]
+    dt_max: f64,
+    #[serde(default)]
+    submergence: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SoilIn {
+    name: String,
+    gamma_unsat: f64,
+    gamma_sat: f64,
+    a: f64,
+    b: f64,
+    c: f64,
+    kv: f64,
+    kh: f64,
+    ck: Option<f64>,
+    pop: Option<f64>,
+    ocr: Option<f64>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LayerIn {
+    soil: String,
+    base: Vec<Point>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DrainsIn {
+    x_min: f64,
+    x_max: f64,
+    spacing: f64,
+    pattern: PatternIn,
+    dw: f64,
+    ds: f64,
+    kh_ks: f64,
+    qw: Option<f64>,
+    length: f64,
+    #[serde(default)]
+    t_install: f64,
+    #[serde(default)]
+    vacuum: f64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FillIn {
+    gamma_unsat: f64,
+    gamma_sat: f64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LoadIn {
+    time: f64,
+    t_end: Option<f64>,
+    points: Vec<Point>,
+    fill: Option<FillIn>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OutputIn {
+    xs: Vec<f64>,
+    times: Vec<f64>,
+}
+
+/// A case ready to run: the section, where and when to report, and the
+/// time grid.
+#[derive(Clone, Debug)]
+pub struct Case {
+    pub section: Section,
+    pub xs: Vec<f64>,
+    pub times: Vec<f64>,
+    pub t_end: f64,
+    pub dt0: f64,
+    pub growth: f64,
+    pub dt_max: f64,
+}
+
+fn invalid(msg: String) -> CliError {
+    CliError::Model(Error::InvalidInput(msg))
+}
+
+impl SoilIn {
+    fn into_soil(self) -> Result<Soil, CliError> {
+        let precon = match (self.pop, self.ocr) {
+            (Some(pop), None) => Precon::Pop(pop),
+            (None, Some(ocr)) => Precon::Ocr(ocr),
+            _ => return Err(invalid(format!("soil '{}': give either pop or ocr, not both or neither", self.name))),
+        };
+        Ok(Soil {
+            name: self.name,
+            gamma_unsat: self.gamma_unsat,
+            gamma_sat: self.gamma_sat,
+            a: self.a,
+            b: self.b,
+            c: self.c,
+            kv: self.kv,
+            kh: self.kh,
+            ck: self.ck,
+            precon,
+        })
+    }
+}
+
+impl Case {
+    /// Read and convert a case file.
+    pub fn load(path: &Path) -> Result<Case, CliError> {
+        let text = std::fs::read_to_string(path)
+            .map_err(|source| CliError::Io { path: path.to_path_buf(), source })?;
+        Case::from_toml(&text)
+    }
+
+    /// Convert the text of a case file and validate it.
+    pub fn from_toml(text: &str) -> Result<Case, CliError> {
+        let file: CaseFile = toml::from_str(text).map_err(|e| CliError::Parse(e.to_string()))?;
+
+        let mut soils: Vec<Soil> = Vec::new();
+        for s in file.soil {
+            let soil = s.into_soil()?;
+            if soils.iter().any(|other| other.name == soil.name) {
+                return Err(invalid(format!("soil '{}' is defined twice", soil.name)));
+            }
+            soils.push(soil);
+        }
+
+        let mut layers = Vec::new();
+        for l in file.layer {
+            let soil = soils
+                .iter()
+                .find(|s| s.name == l.soil)
+                .ok_or_else(|| invalid(format!("layer refers to unknown soil '{}'", l.soil)))?;
+            layers.push(SectionLayer { soil: soil.clone(), base: l.base });
+        }
+
+        let drains = file.drains.map(|d| DrainZone {
+            pvd: Pvd {
+                spacing: d.spacing,
+                pattern: match d.pattern {
+                    PatternIn::Triangular => DrainPattern::Triangular,
+                    PatternIn::Square => DrainPattern::Square,
+                },
+                dw: d.dw,
+                ds: d.ds,
+                kh_ks: d.kh_ks,
+                qw: d.qw,
+                length: d.length,
+                t_install: d.t_install,
+                vacuum: d.vacuum,
+            },
+            x_min: d.x_min,
+            x_max: d.x_max,
+        });
+
+        let loads = file
+            .load
+            .into_iter()
+            .map(|l| StripLoad {
+                time: l.time,
+                t_end: l.t_end,
+                points: l.points,
+                fill: l.fill.map(|f| Fill { gamma_unsat: f.gamma_unsat, gamma_sat: f.gamma_sat }),
+            })
+            .collect();
+
+        let set = file.settings;
+        let section = Section {
+            surface: file.surface,
+            layers,
+            phreatic_level: file.phreatic_level,
+            strain: match set.strain {
+                StrainIn::Natural => StrainType::Natural,
+                StrainIn::Linear => StrainType::Linear,
+            },
+            bottom: match set.bottom {
+                BottomIn::Drained => Bottom::Drained,
+                BottomIn::Impervious => Bottom::Impervious,
+            },
+            drains,
+            loads,
+            submergence: set.submergence,
+            dz: set.dz,
+        };
+        section.validate()?;
+
+        let last = file.output.times.iter().cloned().fold(0.0, f64::max);
+        Ok(Case {
+            section,
+            xs: file.output.xs,
+            times: file.output.times,
+            t_end: set.t_end.unwrap_or(last),
+            dt0: set.dt0,
+            growth: set.growth,
+            dt_max: set.dt_max,
+        })
+    }
+
+    /// Solve all verticals.
+    pub fn run(&self) -> Result<SectionResult, CliError> {
+        if self.xs.is_empty() {
+            return Err(invalid("output: no x positions given".into()));
+        }
+        Ok(self.section.run_until(&self.xs, &self.times, self.t_end, self.dt0, self.growth, self.dt_max)?)
+    }
+}

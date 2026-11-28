@@ -9,18 +9,28 @@ The roadmap is in `PLAN.md`. Work through it one work package at a time.
 ## Commands
 
 ```
-cargo test --release      # must pass before and after every change
-cargo run --release       # example cross-section, prints a settlement table
-cargo clippy -- -D warnings
-cargo fmt
+cargo test --release                              # must pass before and after every change
+cargo run --release -- run examples/embankment.toml   # example case: settlement table + CSV files in out/
+cargo run --release -- check <case.toml>          # validate a case file without solving
+cargo clippy --all-targets -- -D warnings
 ```
 
 ## Layout
 
-- `src/column.rs`  one vertical: soil cells, constitutive update, Newton solver, time loop
-- `src/load.rs`    strip loads and stress distribution with depth
-- `src/section.rs` cross-section geometry, builds and runs the verticals
-- `src/main.rs`    example case only; no model logic here
+Cargo workspace.
+
+- `crates/core` (`isotache1d`): the model, no third-party dependencies
+  - `src/column.rs`   one vertical: soil cells, constitutive update, Newton solver, time loop
+  - `src/load.rs`     strip loads and stress distribution with depth
+  - `src/section.rs`  cross-section geometry, builds and runs the verticals
+  - `src/error.rs`    `Error::{InvalidInput, NoConvergence}` and the validation helpers
+  - `src/examples.rs` example section shared by the tests
+  - `tests/`          regression numbers and one test per validation rule
+- `crates/cli` (`isotache-cli`, binary `isotache`): serde/toml/clap live here
+  - `src/input.rs`    TOML schema, converted to core types
+  - `src/output.rs`   CSV files and the settlement table
+- `examples/embankment.toml`: the example case; must stay equal to
+  `examples::example_section()` (a CLI test checks this)
 
 ## Units
 
@@ -78,5 +88,9 @@ upwards. Compression and settlement are positive.
   wrong; do not loosen the tolerance.
 - The solver core (`column.rs`, `load.rs`) stays free of third-party
   dependencies. Dependencies are allowed in I/O, CLI and binding crates.
-- No `unwrap()`/`panic!` on user input once WP3 is done.
-- Soil parameters in `main.rs` and in tests are illustrative, not site data.
+- No `unwrap()`/`panic!` on user input. Core functions that take input
+  return `Result<_, Error>`; a new input field gets a validation rule and a
+  test in `crates/core/tests/validation.rs`.
+- Output times never change the time grid: records and cell profiles are
+  interpolated linearly between steps.
+- Soil parameters in the examples and in tests are illustrative, not site data.

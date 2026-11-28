@@ -1,0 +1,84 @@
+# Embankment on peat over soft clay over sand.
+#
+# The peat base dips from -2 m on the left to -4 m on the right, so the
+# settlement trough is not symmetric. Two fill stages, drains under the
+# embankment footprint. Soil parameters are illustrative, not site data.
+#
+# Units: m, day, kPa, kN/m3. Permeability in m/day. x is horizontal,
+# elevations are positive upwards.
+#
+# Run with:  cargo run --release -- run examples/embankment.toml
+
+# Surface and layer bases are polylines of [x, elevation] points.
+surface = [[-40.0, 0.0], [40.0, 0.0]]
+phreatic_level = -0.5
+
+[settings]
+strain = "natural"      # "natural" or "linear"; a, b, c belong to this choice
+bottom = "drained"      # "drained" or "impervious"
+dz = 0.1                # target cell size
+submergence = false     # optional, default false
+# Optional: t_end (default: the last output time) and the time grid
+# dt0 = 0.01, growth = 1.15, dt_max = 250.0 (these are the defaults).
+
+[[soil]]
+name = "peat"
+gamma_unsat = 10.5
+gamma_sat = 10.5
+a = 0.03
+b = 0.30
+c = 0.020
+kv = 8.64e-4            # 1e-8 m/s
+kh = 1.728e-3           # 2e-8 m/s
+pop = 10.0              # give either pop [kPa] or ocr
+# ck = 0.5              # optional: k = k0 * 10^(-eps/ck)
+
+[[soil]]
+name = "clay"
+gamma_unsat = 15.0
+gamma_sat = 15.0
+a = 0.012
+b = 0.12
+c = 0.006
+kv = 4.32e-5            # 5e-10 m/s
+kh = 8.64e-5            # 1e-9 m/s
+pop = 10.0
+
+# Layers from top to bottom, each with the polyline of its base.
+[[layer]]
+soil = "peat"
+base = [[-40.0, -2.0], [40.0, -4.0]]
+
+[[layer]]
+soil = "clay"
+base = [[-40.0, -10.0], [40.0, -10.0]]
+
+# Optional. Drains between x_min and x_max.
+[drains]
+x_min = -20.0
+x_max = 20.0
+spacing = 1.0
+pattern = "triangular"  # "triangular" or "square"
+dw = 0.066              # equivalent drain diameter
+ds = 0.132              # smear zone diameter
+kh_ks = 2.0             # kh / k_smear
+length = 10.0           # tip depth below the surface
+# Optional: qw (discharge capacity, m3/day), t_install = 0.0, vacuum = 0.0 (kPa)
+
+# Loads are polylines of [x, q] points, zero outside the first and last.
+# Stage 1: 3 m of fill (18 kN/m3), crest 10 m wide, slopes 1:3.
+[[load]]
+time = 0.0
+points = [[-14.0, 0.0], [-5.0, 54.0], [5.0, 54.0], [14.0, 0.0]]
+# Optional: t_end = 30.0 places the load linearly between time and t_end.
+# Optional: fill = { gamma_unsat = 18.0, gamma_sat = 20.0 } lets the load
+# submerge when settings.submergence is true.
+
+# Stage 2: 2 m more on the same footprint.
+[[load]]
+time = 90.0
+points = [[-14.0, 0.0], [-5.0, 36.0], [5.0, 36.0], [14.0, 0.0]]
+
+[output]
+xs = [-30.0, -25.0, -20.0, -15.0, -10.0, -5.0, 0.0, 5.0, 10.0, 15.0, 20.0, 25.0, 30.0]
+times = [90.0, 365.0, 1000.0, 10000.0]

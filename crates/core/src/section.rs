@@ -6,15 +6,18 @@
 //! interact only through the spread of the strip loads. There is no
 //! horizontal flow between verticals and no lateral deformation.
 
-use crate::column::{record_at, Bottom, Layer, Model, Pvd, Soil, StrainType};
+use crate::column::{record_at, Bottom, Layer, Model, Profile, Pvd, Record, Soil, StrainType};
+use crate::error::{non_negative, positive, require, Error};
 use crate::load::StripLoad;
 
 pub type Polyline = Vec<(f64, f64)>;
 
-/// Linear interpolation on a polyline, constant beyond its ends.
+/// Linear interpolation on a polyline, constant beyond its ends. NaN for
+/// an empty polyline (`Section::validate` rejects those).
 pub fn interp(p: &[(f64, f64)], x: f64) -> f64 {
-    if x <= p[0].0 {
-        return p[0].1;
+    let Some(&(x0, y0)) = p.first() else { return f64::NAN };
+    if x <= x0 {
+        return y0;
     }
     for w in p.windows(2) {
         if x <= w[1].0 {
@@ -66,6 +69,10 @@ pub struct SectionResult {
     pub settlement: Vec<Vec<f64>>,
     /// thickness-averaged excess pore pressure[ix][it] in kPa
     pub u_avg: Vec<Vec<f64>>,
+    /// full time series per vertical: series[ix] holds every time step
+    pub series: Vec<Vec<Record>>,
+    /// state of all cells: profiles[ix][it]
+    pub profiles: Vec<Vec<Profile>>,
 }
 
 impl Section {
@@ -83,12 +90,38 @@ impl Section {
         out
     }
 
+    /// Check the whole section: geometry, soils, drains and loads.
+    pub fn validate(&self) -> Result<(), Error> {
+        check_polyline("surface", &self.surface)?;
+        require(!self.layers.is_empty(), || "section has no layers".into())?;
+        for l in &self.layers {
+            l.soil.validate()?;
+            check_polyline(&format!("base of layer '{}'", l.soil.name), &l.base)?;
+        }
+        require(self.phreatic_level.is_finite(), || "phreatic level must be a finite number".into())?;
+        require(positive(self.dz), || format!("cell size dz must be positive, got {}", self.dz))?;
+        if let Some(d) = &self.drains {
+            d.pvd.validate()?;
+            require(d.x_min.is_finite() && d.x_max.is_finite() && d.x_min <= d.x_max, || {
+                format!("drains: need x_min <= x_max, got {} and {}", d.x_min, d.x_max)
+            })?;
+        }
+        self.loads.iter().try_for_each(StripLoad::validate)
+    }
+
     /// Build the 1D model for the vertical at x, with all loads applied.
-    pub fn column(&self, x: f64) -> Model {
+    pub fn column(&self, x: f64) -> Result<Model, Error> {
+        self.validate()?;
+        self.column_unchecked(x)
+    }
+
+    /// `column` for a section that has been validated already.
+    fn column_unchecked(&self, x: f64) -> Result<Model, Error> {
+        require(x.is_finite(), || format!("x must be a finite number, got {x}"))?;
         let layers = self.profile(x);
-        assert!(!layers.is_empty(), "no soil at x = {x}");
+        require(!layers.is_empty(), || format!("no soil at x = {x}"))?;
         let phreatic = (interp(&self.surface, x) - self.phreatic_level).max(0.0);
-        let mut m = Model::new(&layers, phreatic, self.dz, self.strain, self.bottom);
+        let mut m = Model::new(&layers, phreatic, self.dz, self.strain, self.bottom)?;
         m.x = x;
         m.submergence = self.submergence;
         if let Some(d) = &self.drains {
@@ -99,39 +132,89 @@ impl Section {
         for l in &self.loads {
             m.add_strip_load(l);
         }
-        m
+        Ok(m)
     }
 
-    /// Solve all verticals (in parallel) and sample them at `times`.
-    pub fn run(&self, xs: &[f64], times: &[f64], dt0: f64, growth: f64, dt_max: f64) -> SectionResult {
+    /// Solve all verticals (in parallel) up to the last of `times` and
+    /// sample them at `times`.
+    pub fn run(
+        &self,
+        xs: &[f64],
+        times: &[f64],
+        dt0: f64,
+        growth: f64,
+        dt_max: f64,
+    ) -> Result<SectionResult, Error> {
         let t_end = times.iter().cloned().fold(0.0, f64::max);
+        self.run_until(xs, times, t_end, dt0, growth, dt_max)
+    }
+
+    /// As `run`, but continue to `t_end`, which may lie beyond the last
+    /// output time. The time series in the result then run to `t_end`.
+    pub fn run_until(
+        &self,
+        xs: &[f64],
+        times: &[f64],
+        t_end: f64,
+        dt0: f64,
+        growth: f64,
+        dt_max: f64,
+    ) -> Result<SectionResult, Error> {
+        self.validate()?;
+        require(!times.is_empty(), || "no output times given".into())?;
+        require(times.iter().all(|&t| non_negative(t)), || "output times must be >= 0".into())?;
+        require(positive(t_end), || format!("end time must be positive, got {t_end}"))?;
+        require(times.iter().all(|&t| t <= t_end), || {
+            format!("output times must not lie beyond the end time {t_end}")
+        })?;
+
         let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
         let chunk = xs.len().div_ceil(threads).max(1);
+        let solve = |x: f64| -> Result<(Vec<Record>, Vec<Profile>), Error> {
+            self.column_unchecked(x)?.run_profiles(t_end, dt0, growth, dt_max, times)
+        };
+        let solve = &solve;
 
-        let rows: Vec<(Vec<f64>, Vec<f64>)> = std::thread::scope(|s| {
-            let handles: Vec<_> = xs
-                .chunks(chunk)
-                .map(|part| {
-                    s.spawn(move || {
-                        part.iter()
-                            .map(|&x| {
-                                let recs = self.column(x).run(t_end, dt0, growth, dt_max);
-                                let at: Vec<_> = times.iter().map(|&t| record_at(&recs, t)).collect();
-                                (
-                                    at.iter().map(|r| r.settlement).collect(),
-                                    at.iter().map(|r| r.u_avg).collect(),
-                                )
-                            })
-                            .collect::<Vec<_>>()
-                    })
+        let columns: Vec<Result<_, Error>> = std::thread::scope(|s| {
+            let handles: Vec<_> =
+                xs.chunks(chunk).map(|part| s.spawn(move || part.iter().map(|&x| solve(x)).collect::<Vec<_>>())).collect();
+            handles
+                .into_iter()
+                .flat_map(|h| match h.join() {
+                    Ok(rows) => rows,
+                    // a panic in a worker is a bug in the solver, not bad input
+                    Err(cause) => std::panic::resume_unwind(cause),
                 })
-                .collect();
-            handles.into_iter().flat_map(|h| h.join().unwrap()).collect()
+                .collect()
         });
 
-        let (settlement, u_avg) = rows.into_iter().unzip();
-        SectionResult { xs: xs.to_vec(), times: times.to_vec(), settlement, u_avg }
+        let mut res = SectionResult {
+            xs: xs.to_vec(),
+            times: times.to_vec(),
+            settlement: Vec::new(),
+            u_avg: Vec::new(),
+            series: Vec::new(),
+            profiles: Vec::new(),
+        };
+        for column in columns {
+            let (recs, profiles) = column?;
+            let at: Vec<Record> = times.iter().map(|&t| record_at(&recs, t)).collect();
+            res.settlement.push(at.iter().map(|r| r.settlement).collect());
+            res.u_avg.push(at.iter().map(|r| r.u_avg).collect());
+            res.series.push(recs);
+            res.profiles.push(profiles);
+        }
+        Ok(res)
     }
+}
+
+/// A polyline needs at least one point, finite numbers and non-decreasing x.
+fn check_polyline(what: &str, p: &[(f64, f64)]) -> Result<(), Error> {
+    require(!p.is_empty(), || format!("{what}: polyline has no points"))?;
+    require(p.iter().all(|q| q.0.is_finite() && q.1.is_finite()), || {
+        format!("{what}: polyline points must be finite numbers")
+    })?;
+    require(p.windows(2).all(|w| w[1].0 >= w[0].0), || format!("{what}: x of the polyline must not decrease"))
 }
 
 #[cfg(test)]
@@ -141,7 +224,7 @@ mod tests {
 
     fn soil(b: f64, kv: f64) -> Soil {
         Soil {
-            name: "t",
+            name: "t".into(),
             gamma_unsat: 15.0,
             gamma_sat: 15.0,
             a: b / 10.0,
@@ -184,10 +267,10 @@ mod tests {
     #[test]
     fn wide_load_matches_1d() {
         let s = section(StripLoad::uniform(0.0, -1e6, 1e6, 50.0));
-        let res = s.run(&[10.0], &[100.0, 3000.0], 0.01, 1.15, 250.0);
-        let mut m = Model::new(&s.profile(10.0), 0.5, s.dz, s.strain, s.bottom);
+        let res = s.run(&[10.0], &[100.0, 3000.0], 0.01, 1.15, 250.0).unwrap();
+        let mut m = Model::new(&s.profile(10.0), 0.5, s.dz, s.strain, s.bottom).unwrap();
         m.add_uniform_load(0.0, 50.0);
-        let recs = m.run(3000.0, 0.01, 1.15, 250.0);
+        let recs = m.run(3000.0, 0.01, 1.15, 250.0).unwrap();
         for (i, t) in [100.0, 3000.0].into_iter().enumerate() {
             let want = record_at(&recs, t).settlement;
             assert!((res.settlement[0][i] - want).abs() < 1e-4 * want);
@@ -199,8 +282,8 @@ mod tests {
     fn zero_length_ramp_is_step() {
         let load = StripLoad::trapezoid(30.0, -14.0, -5.0, 5.0, 14.0, 54.0);
         let (xs, times) = ([-10.0, 0.0], [30.0, 31.0, 100.0, 1000.0]);
-        let step = section(load.clone()).run(&xs, &times, 0.01, 1.15, 250.0);
-        let ramp = section(load.ramp_until(30.0)).run(&xs, &times, 0.01, 1.15, 250.0);
+        let step = section(load.clone()).run(&xs, &times, 0.01, 1.15, 250.0).unwrap();
+        let ramp = section(load.ramp_until(30.0)).run(&xs, &times, 0.01, 1.15, 250.0).unwrap();
         assert_eq!(step.settlement, ramp.settlement);
         assert_eq!(step.u_avg, ramp.u_avg);
     }
@@ -214,9 +297,9 @@ mod tests {
         let times = [30.0, 60.0, 90.0, 5000.0];
         // zero load with the same timing, so the time grid is identical
         let unloaded = StripLoad::uniform(30.0, -5.0, 5.0, 0.0).ramp_until(90.0);
-        let none = section(unloaded).run(&[0.0], &times, 0.01, 1.15, 250.0);
-        let step = section(load.clone()).run(&[0.0], &times, 0.01, 1.15, 250.0);
-        let ramp = section(load.ramp_until(90.0)).run(&[0.0], &times, 0.01, 1.15, 250.0);
+        let none = section(unloaded).run(&[0.0], &times, 0.01, 1.15, 250.0).unwrap();
+        let step = section(load.clone()).run(&[0.0], &times, 0.01, 1.15, 250.0).unwrap();
+        let ramp = section(load.ramp_until(90.0)).run(&[0.0], &times, 0.01, 1.15, 250.0).unwrap();
         let (n, s, r) = (&none.settlement[0], &step.settlement[0], &ramp.settlement[0]);
         assert!((r[0] - n[0]).abs() < 1e-12, "before placement: {} vs {}", r[0], n[0]);
         assert!(r[1] > n[1] && r[1] < s[1] && r[2] < s[2]);
@@ -231,9 +314,9 @@ mod tests {
         let load = StripLoad::trapezoid(0.0, -14.0, -5.0, 5.0, 14.0, 90.0).with_fill(18.0, 20.0);
         let xs = [0.0, 10.0, 30.0];
         let mut s = section(load);
-        let off = s.run(&xs, &[3000.0], 0.01, 1.15, 250.0);
+        let off = s.run(&xs, &[3000.0], 0.01, 1.15, 250.0).unwrap();
         s.submergence = true;
-        let on = s.run(&xs, &[3000.0], 0.01, 1.15, 250.0);
+        let on = s.run(&xs, &[3000.0], 0.01, 1.15, 250.0).unwrap();
         let loss: Vec<f64> = (0..3).map(|i| off.settlement[i][0] - on.settlement[i][0]).collect();
         assert!(off.settlement[0][0] > 0.5, "the fill must reach the water table");
         assert!(loss[0] > 0.01 && loss[1] > 0.01 && loss[2] > 0.0, "{loss:?}");
@@ -246,7 +329,7 @@ mod tests {
     fn symmetric_trough() {
         let s = section(StripLoad::trapezoid(0.0, -14.0, -5.0, 5.0, 14.0, 54.0));
         let xs = [-30.0, -10.0, 0.0, 10.0, 30.0];
-        let r = s.run(&xs, &[1000.0], 0.01, 1.15, 250.0);
+        let r = s.run(&xs, &[1000.0], 0.01, 1.15, 250.0).unwrap();
         let z: Vec<f64> = r.settlement.iter().map(|v| v[0]).collect();
         assert!((z[0] - z[4]).abs() < 1e-9 && (z[1] - z[3]).abs() < 1e-9);
         assert!(z[2] > z[1] && z[1] > z[0] && z[0] > 0.0);

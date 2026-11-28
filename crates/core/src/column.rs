@@ -28,6 +28,7 @@
 //!
 //! Not included: drain shortening, lateral strain.
 
+use crate::error::{non_negative, positive, require, Error};
 use crate::load::{Fill, StripLoad};
 
 pub const GAMMA_W: f64 = 9.81;
@@ -51,7 +52,7 @@ pub enum Precon {
 
 #[derive(Clone, Debug)]
 pub struct Soil {
-    pub name: &'static str,
+    pub name: String,
     pub gamma_unsat: f64,
     pub gamma_sat: f64,
     /// reloading/swelling index
@@ -67,6 +68,36 @@ pub struct Soil {
     /// optional permeability-strain modulus: k = k0 * 10^(-eps/ck)
     pub ck: Option<f64>,
     pub precon: Precon,
+}
+
+impl Soil {
+    /// `0 < a < b`, `c >= 0`, positive permeabilities and unit weights,
+    /// `OCR >= 1` or `POP >= 0`.
+    pub fn validate(&self) -> Result<(), Error> {
+        let name = &self.name;
+        require(positive(self.a) && self.b.is_finite() && self.a < self.b, || {
+            format!("soil '{name}': need 0 < a < b, got a = {}, b = {}", self.a, self.b)
+        })?;
+        require(non_negative(self.c), || format!("soil '{name}': c must be >= 0, got {}", self.c))?;
+        require(positive(self.kv) && positive(self.kh), || {
+            format!("soil '{name}': permeabilities must be positive, got kv = {}, kh = {}", self.kv, self.kh)
+        })?;
+        require(positive(self.gamma_unsat) && positive(self.gamma_sat), || {
+            format!(
+                "soil '{name}': unit weights must be positive, got {} and {}",
+                self.gamma_unsat, self.gamma_sat
+            )
+        })?;
+        if let Some(ck) = self.ck {
+            require(positive(ck), || format!("soil '{name}': ck must be positive, got {ck}"))?;
+        }
+        match self.precon {
+            Precon::Ocr(ocr) => {
+                require(ocr.is_finite() && ocr >= 1.0, || format!("soil '{name}': OCR must be >= 1, got {ocr}"))
+            }
+            Precon::Pop(pop) => require(non_negative(pop), || format!("soil '{name}': POP must be >= 0, got {pop}")),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -103,6 +134,24 @@ pub struct Pvd {
 }
 
 impl Pvd {
+    /// `0 < dw <= ds < De` and sensible values for the rest.
+    pub fn validate(&self) -> Result<(), Error> {
+        require(positive(self.spacing), || format!("drains: spacing must be positive, got {}", self.spacing))?;
+        let de = self.de();
+        require(positive(self.dw) && self.ds.is_finite() && self.dw <= self.ds && self.ds < de, || {
+            format!("drains: need 0 < dw <= ds < De, got dw = {}, ds = {}, De = {de}", self.dw, self.ds)
+        })?;
+        require(positive(self.kh_ks), || format!("drains: kh_ks must be positive, got {}", self.kh_ks))?;
+        if let Some(qw) = self.qw {
+            require(positive(qw), || format!("drains: qw must be positive, got {qw}"))?;
+        }
+        require(positive(self.length), || format!("drains: length must be positive, got {}", self.length))?;
+        require(non_negative(self.t_install), || {
+            format!("drains: installation time must be >= 0, got {}", self.t_install)
+        })?;
+        require(non_negative(self.vacuum), || format!("drains: vacuum must be >= 0, got {}", self.vacuum))
+    }
+
     pub fn de(&self) -> f64 {
         match self.pattern {
             DrainPattern::Triangular => 1.05 * self.spacing,
@@ -238,6 +287,56 @@ impl Cell {
     }
 }
 
+/// State of one cell at an output time.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CellState {
+    /// depth of the cell centre below the original surface at t = 0 [m]
+    pub z0: f64,
+    /// current depth of the cell centre below the original surface [m]
+    pub depth: f64,
+    /// excess pore pressure [kPa]
+    pub u: f64,
+    /// vertical effective stress [kPa]
+    pub sig_eff: f64,
+    /// total strain in the chosen strain measure
+    pub eps: f64,
+    /// creep part of the strain
+    pub eps_vp: f64,
+}
+
+/// State of all cells of a vertical at time `t`, top to bottom.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Profile {
+    pub t: f64,
+    pub cells: Vec<CellState>,
+}
+
+impl Profile {
+    /// Linear interpolation in time between two profiles of the same
+    /// column, the same way `record_at` samples the result series.
+    fn between(p0: &Profile, p1: &Profile, t: f64) -> Profile {
+        let w = (t - p0.t) / (p1.t - p0.t);
+        let mix = |a: f64, b: f64| a + (b - a) * w;
+        let cells = p0
+            .cells
+            .iter()
+            .zip(&p1.cells)
+            .map(|(a, b)| CellState {
+                z0: a.z0,
+                depth: mix(a.depth, b.depth),
+                u: mix(a.u, b.u),
+                sig_eff: mix(a.sig_eff, b.sig_eff),
+                eps: mix(a.eps, b.eps),
+                eps_vp: mix(a.eps_vp, b.eps_vp),
+            })
+            .collect();
+        Profile { t, cells }
+    }
+}
+
+/// Upper bound on the number of cells in one vertical.
+const MAX_CELLS: f64 = 1e6;
+
 #[derive(Clone, Copy, Debug)]
 pub struct Record {
     pub t: f64,
@@ -271,7 +370,19 @@ impl Model {
         dz: f64,
         strain: StrainType,
         bottom: Bottom,
-    ) -> Self {
+    ) -> Result<Self, Error> {
+        require(!layers.is_empty(), || "column has no layers".into())?;
+        require(positive(dz), || format!("cell size dz must be positive, got {dz}"))?;
+        require(non_negative(phreatic), || format!("depth of the water table must be >= 0, got {phreatic}"))?;
+        for layer in layers {
+            layer.soil.validate()?;
+            require(positive(layer.thickness), || {
+                format!("layer '{}': thickness must be positive, got {}", layer.soil.name, layer.thickness)
+            })?;
+        }
+        let n_cells: f64 = layers.iter().map(|l| (l.thickness / dz).ceil()).sum();
+        require(n_cells <= MAX_CELLS, || format!("dz = {dz} gives {n_cells} cells, more than {MAX_CELLS}"))?;
+
         let mut cells = Vec::new();
         let mut z_top = 0.0;
         let mut sig_top = 0.0;
@@ -318,7 +429,7 @@ impl Model {
             sig_top = sig_at(z_top + layer.thickness);
             z_top += layer.thickness;
         }
-        Model {
+        Ok(Model {
             cells,
             strain,
             bottom,
@@ -328,7 +439,30 @@ impl Model {
             tau0: 1.0,
             phreatic,
             submergence: false,
+        })
+    }
+
+    /// Check what can be set after `new`: load stages, drains and `tau0`.
+    /// `run` calls this first.
+    pub fn validate(&self) -> Result<(), Error> {
+        require(positive(self.tau0), || format!("tau0 must be positive, got {}", self.tau0))?;
+        if let Some(p) = &self.pvd {
+            p.validate()?;
         }
+        for s in &self.stages {
+            require(non_negative(s.t_start), || format!("load: time must be >= 0, got {}", s.t_start))?;
+            require(s.t_end.is_finite() && s.t_end >= s.t_start, || {
+                format!("load: ramp ends at {}, before it starts at {}", s.t_end, s.t_start)
+            })?;
+            require(s.dsig.len() == self.cells.len() && s.dsig.iter().all(|d| d.is_finite()), || {
+                "load: stress increase must be a finite number per cell".into()
+            })?;
+            if let Some((height, fill)) = &s.fill {
+                fill.validate()?;
+                require(height.is_finite(), || "load: fill height must be finite".into())?;
+            }
+        }
+        Ok(())
     }
 
     /// Uniform load of infinite extent, applied instantly at `time`: no
@@ -353,7 +487,6 @@ impl Model {
     }
 
     fn push_stage(&mut self, t_start: f64, t_end: f64, dsig: Vec<f64>, fill: Option<(f64, Fill)>) {
-        assert!(t_end >= t_start, "load stage ends at {t_end}, before it starts at {t_start}");
         self.stages.push(Stage { t_start, t_end, dsig, fill });
     }
 
@@ -457,6 +590,22 @@ impl Model {
 
     pub fn settlement(&self) -> f64 {
         self.cells.iter().map(|c| c.h0 - self.thickness(c.h0, c.eps)).sum()
+    }
+
+    /// State of every cell, labelled with time `t`.
+    pub fn snapshot(&self, t: f64) -> Profile {
+        let mut top = self.settlement();
+        let cells = self
+            .cells
+            .iter()
+            .map(|c| {
+                let h = self.thickness(c.h0, c.eps);
+                let depth = top + 0.5 * h;
+                top += h;
+                CellState { z0: c.z0, depth, u: c.u, sig_eff: c.sig_eff, eps: c.eps, eps_vp: c.eps_vp }
+            })
+            .collect();
+        Profile { t, cells }
     }
 
     pub fn record(&self, t: f64) -> Record {
@@ -624,28 +773,65 @@ impl Model {
         Err("Newton did not converge".into())
     }
 
-    fn advance(&mut self, t: f64, dt: f64, depth: u32) {
+    fn advance(&mut self, t: f64, dt: f64, depth: u32) -> Result<(), Error> {
         if self.step(t + dt, dt).is_err() {
-            assert!(depth < 30, "time step collapsed at t = {t}");
-            self.advance(t, 0.5 * dt, depth + 1);
-            self.advance(t + 0.5 * dt, 0.5 * dt, depth + 1);
+            if depth >= 30 {
+                return Err(Error::NoConvergence { t });
+            }
+            self.advance(t, 0.5 * dt, depth + 1)?;
+            self.advance(t + 0.5 * dt, 0.5 * dt, depth + 1)?;
         }
+        Ok(())
     }
 
     /// Run to `t_end` on a geometric time grid that restarts at the start
     /// and end of every load stage and at drain installation. While a stage
     /// is being placed the step is capped at 1/20 of its duration.
-    pub fn run(&mut self, t_end: f64, dt0: f64, growth: f64, dt_max: f64) -> Vec<Record> {
+    pub fn run(&mut self, t_end: f64, dt0: f64, growth: f64, dt_max: f64) -> Result<Vec<Record>, Error> {
+        Ok(self.run_profiles(t_end, dt0, growth, dt_max, &[])?.0)
+    }
+
+    /// As `run`, and also return the state of all cells at each of
+    /// `profile_times` (in that order). Profiles are interpolated linearly
+    /// between the two steps around the requested time, so asking for them
+    /// does not change the time grid or the results.
+    pub fn run_profiles(
+        &mut self,
+        t_end: f64,
+        dt0: f64,
+        growth: f64,
+        dt_max: f64,
+        profile_times: &[f64],
+    ) -> Result<(Vec<Record>, Vec<Profile>), Error> {
+        self.validate()?;
+        require(positive(t_end), || format!("end time must be positive, got {t_end}"))?;
+        require(positive(dt0) && positive(dt_max), || {
+            format!("time steps must be positive, got dt0 = {dt0}, dt_max = {dt_max}")
+        })?;
+        require(growth.is_finite() && growth >= 1.0, || format!("time step growth must be >= 1, got {growth}"))?;
+        require(profile_times.iter().all(|&tp| tp >= 0.0 && tp <= t_end), || {
+            format!("output times must lie between 0 and the end time {t_end}")
+        })?;
+
         let mut breaks: Vec<f64> = self.stages.iter().flat_map(|l| [l.t_start, l.t_end]).collect();
         if let Some(p) = &self.pvd {
             breaks.push(p.t_install);
         }
         breaks.retain(|&t| t > 0.0 && t < t_end);
         breaks.push(t_end);
-        breaks.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        breaks.sort_by(f64::total_cmp);
         breaks.dedup();
 
         let mut out = vec![self.record(0.0)];
+        let mut profiles: Vec<Option<Profile>> = vec![None; profile_times.len()];
+        let mut before = (!profiles.is_empty()).then(|| self.snapshot(0.0));
+        if let Some(p0) = &before {
+            for (slot, &tp) in profiles.iter_mut().zip(profile_times) {
+                if tp <= 0.0 {
+                    *slot = Some(Profile { t: tp, cells: p0.cells.clone() });
+                }
+            }
+        }
         let mut t = 0.0;
         for tb in breaks {
             // Every ramp starts and ends on a break point, so a ramp is
@@ -660,18 +846,34 @@ impl Model {
             while t < tb {
                 let last = t + dt >= tb * (1.0 - 1e-12);
                 let step = if last { tb - t } else { dt };
-                self.advance(t, step, 0);
+                self.advance(t, step, 0)?;
                 t = if last { tb } else { t + step };
                 out.push(self.record(t));
+                if let Some(p0) = &mut before {
+                    let p1 = self.snapshot(t);
+                    for (slot, &tp) in profiles.iter_mut().zip(profile_times) {
+                        if slot.is_none() && tp <= t {
+                            *slot = Some(Profile::between(p0, &p1, tp));
+                        }
+                    }
+                    *p0 = p1;
+                }
                 dt = (dt * growth).min(cap);
             }
         }
-        out
+        // every requested time is <= t_end, so every slot is filled
+        Ok((out, profiles.into_iter().flatten().collect()))
     }
 }
 
-/// Linear interpolation of a result series at time `t`.
+/// Linear interpolation of a result series at time `t`. A series from
+/// `run` always has at least two records; a shorter one is returned as is
+/// (NaN when empty).
 pub fn record_at(recs: &[Record], t: f64) -> Record {
+    if recs.len() < 2 {
+        let nan = Record { t, settlement: f64::NAN, u_max: f64::NAN, u_avg: f64::NAN };
+        return recs.first().map_or(nan, |r| Record { t, ..*r });
+    }
     let i = recs.partition_point(|r| r.t < t).clamp(1, recs.len() - 1);
     let (r0, r1) = (&recs[i - 1], &recs[i]);
     let w = (t - r0.t) / (r1.t - r0.t);
@@ -690,7 +892,7 @@ mod tests {
 
     fn soil(a: f64, b: f64, c: f64, kv: f64, kh: f64, ocr: f64) -> Soil {
         Soil {
-            name: "test",
+            name: "test".into(),
             gamma_unsat: 15.0,
             gamma_sat: 15.0,
             a,
@@ -726,10 +928,10 @@ mod tests {
         let layers = [Layer { thickness: hd, soil: soil(a, 0.1, 0.0, kv, kv, 1.0) }];
         let cv = kv * se / (GAMMA_W * a);
         for tv in [0.05, 0.2, 0.8] {
-            let mut m = Model::new(&layers, 0.0, 0.05, StrainType::Linear, Bottom::Impervious);
+            let mut m = Model::new(&layers, 0.0, 0.05, StrainType::Linear, Bottom::Impervious).unwrap();
             uniform(&mut m, se);
             m.add_uniform_load(0.0, 1.0);
-            let recs = m.run(tv * hd * hd / cv, 1e-4, 1.03, 1e9);
+            let recs = m.run(tv * hd * hd / cv, 1e-4, 1.03, 1e9).unwrap();
             let exact: f64 = (0..200)
                 .map(|k| {
                     let mk = (2 * k + 1) as f64 * std::f64::consts::FRAC_PI_2;
@@ -752,10 +954,10 @@ mod tests {
         let tc_dimless = 0.2;
         let days = |tv: f64| tv * hd * hd / cv;
         for tv in [0.5 * tc_dimless, tc_dimless, 2.0 * tc_dimless] {
-            let mut m = Model::new(&layers, 0.0, 0.05, StrainType::Linear, Bottom::Impervious);
+            let mut m = Model::new(&layers, 0.0, 0.05, StrainType::Linear, Bottom::Impervious).unwrap();
             uniform(&mut m, se);
             m.add_uniform_ramp(0.0, days(tc_dimless), 1.0);
-            let recs = m.run(days(tv), 1e-4, 1.03, 1e9);
+            let recs = m.run(days(tv), 1e-4, 1.03, 1e9).unwrap();
             let exact: f64 = (0..200)
                 .map(|k| {
                     let mk = (2 * k + 1) as f64 * std::f64::consts::FRAC_PI_2;
@@ -794,10 +996,10 @@ mod tests {
     fn ramp_lowers_pore_pressure() {
         let layers = [Layer { thickness: 5.0, soil: soil(0.01, 0.1, 0.0, 1e-4, 1e-4, 1.0) }];
         let run = |t_ramp: f64| {
-            let mut m = Model::new(&layers, 0.0, 0.1, StrainType::Linear, Bottom::Impervious);
+            let mut m = Model::new(&layers, 0.0, 0.1, StrainType::Linear, Bottom::Impervious).unwrap();
             uniform(&mut m, 100.0);
             m.add_uniform_ramp(0.0, t_ramp, 10.0);
-            m.run(5000.0, 1e-3, 1.1, 100.0)
+            m.run(5000.0, 1e-3, 1.1, 100.0).unwrap()
         };
         let (step, ramp) = (run(0.0), run(50.0));
         let peak = |r: &[Record]| r.iter().map(|x| x.u_avg).fold(0.0, f64::max);
@@ -837,12 +1039,12 @@ mod tests {
         let dgam = TEST_FILL.gamma_unsat - TEST_FILL.gamma_sat + GAMMA_W;
         for strain in [StrainType::Linear, StrainType::Natural] {
             for (q_fill, q_extra) in [(90.0, 0.0), (9.0, 80.0)] {
-                let mut m = Model::new(&layers, 0.0, 0.1, strain, Bottom::Drained);
+                let mut m = Model::new(&layers, 0.0, 0.1, strain, Bottom::Drained).unwrap();
                 uniform(&mut m, se);
                 m.submergence = true;
                 m.add_uniform_fill(0.0, 0.0, q_fill, TEST_FILL);
                 m.add_uniform_load(0.0, q_extra);
-                let got = m.run(1000.0, 0.01, 1.2, 100.0).last().unwrap().settlement;
+                let got = m.run(1000.0, 0.01, 1.2, 100.0).unwrap().last().unwrap().settlement;
 
                 let h_fill = q_fill / TEST_FILL.gamma_unsat;
                 let compression = |q: f64| {
@@ -855,7 +1057,7 @@ mod tests {
                 let exact = fixed_point(|s| compression(q_fill + q_extra - dgam * s.min(h_fill)), hl);
                 let dry = compression(q_fill + q_extra);
                 assert!(exact < 0.99 * dry, "test must have a real submergence effect");
-assert!((got - exact).abs() < 1e-3 * exact, "{strain:?} q={q_fill}: {got} vs {exact}");
+                assert!((got - exact).abs() < 1e-3 * exact, "{strain:?} q={q_fill}: {got} vs {exact}");
             }
         }
     }
@@ -870,11 +1072,11 @@ assert!((got - exact).abs() < 1e-3 * exact, "{strain:?} q={q_fill}: {got} vs {ex
             Layer { thickness: 1.0, soil: soil(1e-9, 0.2, 0.0, 10.0, 10.0, 1.0) },
             Layer { thickness: hl, soil: soil(a, 0.2, 0.0, 10.0, 10.0, 1.0) },
         ];
-        let mut m = Model::new(&layers, 1.0, 0.1, StrainType::Linear, Bottom::Drained);
+        let mut m = Model::new(&layers, 1.0, 0.1, StrainType::Linear, Bottom::Drained).unwrap();
         uniform(&mut m, se);
         m.submergence = true;
         m.add_uniform_load(0.0, q);
-        let got = m.run(1000.0, 0.01, 1.2, 100.0).last().unwrap().settlement;
+        let got = m.run(1000.0, 0.01, 1.2, 100.0).unwrap().last().unwrap().settlement;
         // soil() uses gamma_unsat = gamma_sat, so a submerged metre loses GAMMA_W
         let exact = fixed_point(|s| hl * a * ((se + q - GAMMA_W * s.min(1.0)) / se).ln(), hl);
         assert!((got - exact).abs() < 1e-3 * exact, "{got} vs {exact}");
@@ -887,10 +1089,10 @@ assert!((got - exact).abs() < 1e-3 * exact, "{strain:?} q={q_fill}: {got} vs {ex
     fn deep_water_table_no_submergence() {
         let layers = [Layer { thickness: 6.0, soil: soil(0.02, 0.2, 0.01, 1e-3, 1e-3, 1.3) }];
         let run = |on: bool| {
-            let mut m = Model::new(&layers, 50.0, 0.1, StrainType::Natural, Bottom::Drained);
+            let mut m = Model::new(&layers, 50.0, 0.1, StrainType::Natural, Bottom::Drained).unwrap();
             m.submergence = on;
             m.add_uniform_fill(0.0, 20.0, 90.0, TEST_FILL);
-            m.run(3000.0, 0.01, 1.15, 250.0)
+            m.run(3000.0, 0.01, 1.15, 250.0).unwrap()
         };
         let (off, on) = (run(false), run(true));
         assert!(off.last().unwrap().settlement > 0.5 && off.last().unwrap().settlement < 4.0);
@@ -903,7 +1105,7 @@ assert!((got - exact).abs() < 1e-3 * exact, "{strain:?} q={q_fill}: {got} vs {ex
     #[test]
     fn fill_stack_order() {
         let layers = [Layer { thickness: 1.0, soil: soil(0.01, 0.1, 0.0, 1.0, 1.0, 1.0) }];
-        let mut m = Model::new(&layers, 0.0, 0.5, StrainType::Linear, Bottom::Drained);
+        let mut m = Model::new(&layers, 0.0, 0.5, StrainType::Linear, Bottom::Drained).unwrap();
         let sand = Fill { gamma_unsat: 18.0, gamma_sat: 20.0 };
         let clay = Fill { gamma_unsat: 15.0, gamma_sat: 16.0 };
         m.add_uniform_fill(0.0, 0.0, 36.0, sand); // 2 m
@@ -913,6 +1115,52 @@ assert!((got - exact).abs() < 1e-3 * exact, "{strain:?} q={q_fill}: {got} vs {ex
         assert_eq!(m.fill_stack(15.0), vec![(2.0, sand), (1.0, clay)]);
         assert_eq!(m.fill_stack(25.0), vec![(2.0, sand), (2.0, clay)]);
         assert_eq!(m.fill_stack(40.0), vec![(1.0, sand)]);
+    }
+
+    /// Pore pressure profile against Terzaghi's series, top drained:
+    ///   u(z)/q = sum 2/M * sin(M z/H) * exp(-M^2 Tv)
+    /// and the bookkeeping of a profile: fixed base, effective stress, and
+    /// no influence of the profile request on the run itself.
+    #[test]
+    fn terzaghi_profile() {
+        let (a, kv, se, hd, tv) = (0.01, 1e-4, 100.0, 5.0, 0.2);
+        let layers = [Layer { thickness: hd, soil: soil(a, 0.1, 0.0, kv, kv, 1.0) }];
+        let t_end = tv * hd * hd / (kv * se / (GAMMA_W * a));
+        let build = || {
+            let mut m = Model::new(&layers, 0.0, 0.05, StrainType::Linear, Bottom::Impervious).unwrap();
+            uniform(&mut m, se);
+            m.add_uniform_load(0.0, 1.0);
+            m
+        };
+        let plain = build().run(t_end, 1e-4, 1.03, 1e9).unwrap();
+        let (recs, profiles) = build().run_profiles(t_end, 1e-4, 1.03, 1e9, &[t_end, 0.0, 0.5 * t_end]).unwrap();
+        assert_eq!(profiles.iter().map(|p| p.t).collect::<Vec<_>>(), [t_end, 0.0, 0.5 * t_end]);
+        for (r, q) in plain.iter().zip(&recs) {
+            assert_eq!((r.t, r.settlement, r.u_avg), (q.t, q.settlement, q.u_avg));
+        }
+
+        let end = &profiles[0];
+        for c in &end.cells {
+            let exact: f64 = (0..200)
+                .map(|k| {
+                    let mk = (2 * k + 1) as f64 * std::f64::consts::FRAC_PI_2;
+                    2.0 / mk * (mk * c.z0 / hd).sin() * (-mk * mk * tv).exp()
+                })
+                .sum();
+            assert!((c.u - exact).abs() < 0.01, "z={}: {} vs {exact}", c.z0, c.u);
+            assert!((c.sig_eff - (se + 1.0 - c.u)).abs() < 1e-9);
+            assert_eq!(c.eps_vp, 0.0);
+        }
+        // the surface has come down by the settlement, the base has not moved
+        let s = recs.last().unwrap().settlement;
+        let (top, base) = (end.cells[0], end.cells[end.cells.len() - 1]);
+        assert!((top.depth - (top.z0 + s)).abs() < 1e-4 && (base.depth - base.z0).abs() < 1e-4);
+        assert!(top.depth > top.z0 && base.depth > base.z0);
+
+        // t = 0 is the initial state; a time between steps lies between its neighbours
+        assert!(profiles[1].cells.iter().all(|c| c.u == 0.0 && c.eps == 0.0 && (c.depth - c.z0).abs() < 1e-12));
+        let mid = &profiles[2].cells[50];
+        assert!(mid.u > end.cells[50].u && mid.u < 1.0);
     }
 
     #[test]
@@ -934,11 +1182,11 @@ assert!((got - exact).abs() < 1e-3 * exact, "{strain:?} q={q_fill}: {got} vs {ex
         let rate = 8.0 * ch / (pvd.mu(1.0, kh) * pvd.de().powi(2));
         for uh in [0.3, 0.9] {
             let t = -(1.0f64 - uh).ln() / rate;
-            let mut m = Model::new(&layers, 0.0, 0.25, StrainType::Linear, Bottom::Impervious);
+            let mut m = Model::new(&layers, 0.0, 0.25, StrainType::Linear, Bottom::Impervious).unwrap();
             uniform(&mut m, se);
             m.add_uniform_load(0.0, 1.0);
             m.pvd = Some(pvd.clone());
-            let recs = m.run(t, 1e-4, 1.03, 1e9);
+            let recs = m.run(t, 1e-4, 1.03, 1e9).unwrap();
             let got = recs.last().unwrap().u_avg;
             assert!((got - (1.0 - uh)).abs() < 0.01, "Uh={uh}: {got}");
         }
@@ -950,8 +1198,8 @@ assert!((got - exact).abs() < 1e-3 * exact, "{strain:?} q={q_fill}: {got} vs {ex
         let c = 0.01;
         let layers = [Layer { thickness: 1.0, soil: soil(0.01, 0.1, c, 1e3, 1e3, 1.0) }];
         for strain in [StrainType::Linear, StrainType::Natural] {
-            let mut m = Model::new(&layers, 0.0, 0.25, strain, Bottom::Drained);
-            m.run(1000.0, 1e-3, 1.05, 1e9);
+            let mut m = Model::new(&layers, 0.0, 0.25, strain, Bottom::Drained).unwrap();
+            m.run(1000.0, 1e-3, 1.05, 1e9).unwrap();
             let exact = c * (1001.0f64).ln();
             for cell in &m.cells {
                 assert!((cell.eps - exact).abs() < 0.02 * exact, "{} vs {exact}", cell.eps);
@@ -963,9 +1211,9 @@ assert!((got - exact).abs() < 1e-3 * exact, "{strain:?} q={q_fill}: {got} vs {ex
     #[test]
     fn natural_strain_bounded() {
         let layers = [Layer { thickness: 2.0, soil: soil(0.05, 0.5, 0.03, 1e-3, 1e-3, 1.0) }];
-        let mut m = Model::new(&layers, 0.0, 0.1, StrainType::Natural, Bottom::Drained);
+        let mut m = Model::new(&layers, 0.0, 0.1, StrainType::Natural, Bottom::Drained).unwrap();
         m.add_uniform_load(0.0, 500.0);
-        let recs = m.run(10_000.0, 0.01, 1.2, 500.0);
+        let recs = m.run(10_000.0, 0.01, 1.2, 500.0).unwrap();
         let s = recs.last().unwrap().settlement;
         assert!(s > 1.0 && s < 2.0, "settlement {s}");
     }

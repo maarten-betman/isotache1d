@@ -18,7 +18,7 @@ fn example_settlement_at_10000_days() {
         EXAMPLE_DT0,
         EXAMPLE_GROWTH,
         EXAMPLE_DT_MAX,
-    );
+    ).unwrap();
 
     for (ix, (x, want)) in expected.iter().enumerate() {
         let got = res.settlement[ix][0];

@@ -1,0 +1,8 @@
+[package]
+name = "isotache1d"
+version.workspace = true
+edition.workspace = true
+description = "Quasi-2D abc-isotache settlement model with PVDs, natural strain and backward Euler"
+
+# The solver core has no third-party dependencies. Keep it that way.
+[dependencies]
