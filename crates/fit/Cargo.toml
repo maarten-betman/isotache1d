@@ -2,6 +2,8 @@
 name = "isotache-fit"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+repository.workspace = true
 description = "Calibration of the isotache1d settlement model on settlement plates"
 
 # Own Levenberg-Marquardt; no third-party dependencies needed.

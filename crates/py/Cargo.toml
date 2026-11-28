@@ -2,6 +2,8 @@
 name = "isotache-settlement"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+repository.workspace = true
 description = "Settlement of soft soil under embankments: abc-isotache creep, consolidation and vertical drains"
 readme = "README.md"
 

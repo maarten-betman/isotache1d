@@ -41,7 +41,8 @@ Cargo workspace.
   - `src/output.rs`   CSV files, the settlement table and the fit report
   - `src/plates.rs`   plate readings (CSV: `x_m, t_day, settlement_m[, weight]`)
 - `crates/py` (`isotache-settlement`, Python module `isotache_settlement`): PyO3 bindings
-  - `src/lib.rs`      `run`, `column`, `fit`; the solve releases the GIL
+  - `src/lib.rs`      `run`, `column`, `fit`, `monte_carlo`; the solve releases the GIL
+  - `LICENSE`         copy of the root `LICENSE` (MIT), so that it ships in the wheel and sdist; keep them equal
   - `python/tests/`   pytest smoke tests
   - excluded from `default-members`, so `cargo test` works without Python
 - `.github/workflows/python.yml`: tests on PRs; a tag `v*` builds wheels and publishes to PyPI

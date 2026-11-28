@@ -6,7 +6,7 @@ Stop and ask the owner at the points marked **ASK**.
 
 ## Current state
 
-Working and tested (104 Rust tests, 7 Python tests):
+Working and tested (104 Rust tests, 9 Python tests):
 
 - Multilayer 1D consolidation with abc-isotache creep, natural or linear strain
 - NEN-Bjerrum parameters (linear strain) through `trait Constitutive` (WP4)
@@ -18,13 +18,14 @@ Working and tested (104 Rust tests, 7 Python tests):
 - Cross-section from polylines, verticals solved in parallel threads
 - TOML case files, CLI `isotache run|check`, CSV output, typed errors (WP3)
 - Calibration on settlement plates, `isotache fit` (WP5)
-- Python package `isotache-settlement` with `run`, `column`, `fit` (WP6)
+- Python package `isotache-settlement` with `run`, `column`, `fit`,
+  `monte_carlo` (WP6)
 - Monte Carlo over soil parameters, `isotache mc` (WP7)
 - Benchmarks from the MSettle 8.2 manual (WP8, see `benchmarks/README.md`)
 
 Known gaps: no comparison of full settlement curves with D-Settlement on a
-real case (needs files from the owner); Monte Carlo is not in the Python package. Not yet released on PyPI (needs a licence, the
-PyPI trusted publisher and a first tag `v*`).
+real case (needs files from the owner). Not yet released on PyPI (needs the
+PyPI trusted publisher and a first tag `v*`). Licence: MIT.
 
 ## WP0 Baseline and guard rails (done)
 
@@ -219,7 +220,8 @@ to PyPI. As built:
   as dicts of arrays.
 - `.github/workflows/python.yml` tests on pull requests and publishes on a
   tag `v*` with PyPI trusted publishing. Nothing has been published yet.
-- Open before the first release: a licence, and the trusted publisher on PyPI.
+- Licence is MIT (root `LICENSE`, copied into `crates/py`).
+- Open before the first release: the trusted publisher on PyPI.
 
 ## WP7 Monte Carlo (done)
 
