@@ -1,7 +1,7 @@
 //! Bad input gives `Error::InvalidInput`, never a panic. One case per rule.
 
 use isotache1d::examples::{example_section, EXAMPLE_DT0, EXAMPLE_DT_MAX, EXAMPLE_GROWTH};
-use isotache1d::{Bottom, Error, Layer, Model, Section, StrainType};
+use isotache1d::{AbcIsotache, Bottom, Error, Layer, Material, Model, Section, StrainType};
 
 /// The example section with one thing broken must be rejected with a
 /// message that contains `needle`.
@@ -11,6 +11,14 @@ fn rejected(needle: &str, spoil: impl FnOnce(&mut Section)) {
     match s.run(&[0.0], &[100.0], EXAMPLE_DT0, EXAMPLE_GROWTH, EXAMPLE_DT_MAX) {
         Err(Error::InvalidInput(msg)) => assert!(msg.contains(needle), "'{msg}' does not mention '{needle}'"),
         other => panic!("expected InvalidInput about '{needle}', got {:?}", other.map(|r| r.settlement)),
+    }
+}
+
+/// abc parameters of layer `i` of the example.
+fn abc(s: &mut Section, i: usize) -> &mut AbcIsotache {
+    match &mut s.layers[i].soil.model {
+        Material::Abc(m) => m,
+        other => panic!("the example uses abc, found {other:?}"),
     }
 }
 
@@ -25,17 +33,35 @@ fn example_is_valid() {
 
 #[test]
 fn soil_a_must_be_positive() {
-    rejected("0 < a < b", |s| s.layers[0].soil.a = 0.0);
+    rejected("0 < a < b", |s| abc(s, 0).a = 0.0);
 }
 
 #[test]
 fn soil_a_must_be_below_b() {
-    rejected("0 < a < b", |s| s.layers[1].soil.a = s.layers[1].soil.b);
+    rejected("0 < a < b", |s| abc(s, 1).a = abc(s, 1).b);
 }
 
 #[test]
 fn soil_c_must_not_be_negative() {
-    rejected("c must be >= 0", |s| s.layers[0].soil.c = -0.01);
+    rejected("c must be >= 0", |s| abc(s, 0).c = -0.01);
+}
+
+#[test]
+fn nen_bjerrum_parameters_are_checked() {
+    let linear = |s: &mut Section| s.strain = StrainType::Linear;
+    rejected("linear strain only", |s| s.layers[0].soil.model = Material::nen_bjerrum(0.05, 0.4, 0.02));
+    rejected("0 < RR < CR", |s| {
+        linear(s);
+        s.layers[0].soil.model = Material::nen_bjerrum(0.5, 0.4, 0.02)
+    });
+    rejected("C_alpha", |s| {
+        linear(s);
+        s.layers[0].soil.model = Material::nen_bjerrum(0.05, 0.4, -0.02)
+    });
+    let mut ok = example_section();
+    linear(&mut ok);
+    ok.layers[0].soil.model = Material::nen_bjerrum(0.05, 0.4, 0.02);
+    assert_eq!(ok.validate(), Ok(()));
 }
 
 #[test]
@@ -67,7 +93,7 @@ fn soil_precon_must_be_sensible() {
 
 #[test]
 fn nan_is_rejected() {
-    rejected("0 < a < b", |s| s.layers[0].soil.b = f64::NAN);
+    rejected("0 < a < b", |s| abc(s, 0).b = f64::NAN);
     rejected("phreatic", |s| s.phreatic_level = f64::NAN);
 }
 
@@ -203,7 +229,7 @@ fn column_input_is_checked() {
 #[test]
 fn error_messages_read_well() {
     let mut s = example_section();
-    s.layers[0].soil.a = 0.5;
+    abc(&mut s, 0).a = 0.5;
     let msg = s.validate().unwrap_err().to_string();
     assert_eq!(msg, "invalid input: soil 'peat': need 0 < a < b, got a = 0.5, b = 0.3");
     assert_eq!(Error::NoConvergence { t: 12.5 }.to_string(), "no convergence at t = 12.5 days");

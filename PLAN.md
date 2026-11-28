@@ -6,9 +6,10 @@ Stop and ask the owner at the points marked **ASK**.
 
 ## Current state
 
-Working and tested (62 tests):
+Working and tested (69 tests):
 
 - Multilayer 1D consolidation with abc-isotache creep, natural or linear strain
+- NEN-Bjerrum parameters (linear strain) through `trait Constitutive` (WP4)
 - PVDs: Hansbo sink with smear, well resistance, vacuum, installation time
 - Backward Euler with Newton, adaptive step halving, geometric time grid
 - Load stages as instant steps or linear ramps (WP1)
@@ -17,7 +18,7 @@ Working and tested (62 tests):
 - Cross-section from polylines, verticals solved in parallel threads
 - TOML case files, CLI `isotache run|check`, CSV output, typed errors (WP3)
 
-Known gaps: no calibration, one constitutive model, no Python bindings.
+Known gaps: no calibration, no Python bindings.
 
 ## WP0 Baseline and guard rails (done)
 
@@ -132,7 +133,7 @@ Tests:
 - `examples/embankment.toml` reproduces the WP0 regression numbers.
 - One test per validation rule returns `InvalidInput`, no panic.
 
-## WP4 Constitutive models behind a trait
+## WP4 Constitutive models behind a trait (done)
 
 Design:
 - `trait Constitutive { fn increment(&self, state: &CellState, se: f64, dt: f64, tau0: f64) -> Increment; }`
@@ -143,6 +144,13 @@ Design:
   `a = RR/ln 10`, `b = CR/ln 10`, `c = C_alpha/ln 10`; only valid with
   `StrainType::Linear`, otherwise `InvalidInput`.
 - Permeability-strain dependence (`ck`) stays on the cell.
+
+As built:
+- `material.rs` has the trait, `AbcIsotache`, `NenBjerrum` and the `Material`
+  enum that the cells hold. The state a model sees is `MaterialState`
+  (`sig_eff`, `sigp0`, `eps_vp`); `CellState` is the name of the output record.
+- `Soil.a/b/c` became `Soil.model: Material`.
+- In TOML a soil has either `a, b, c` or `rr, cr, c_alpha`.
 
 Tests:
 - NEN-Bjerrum with converted parameters gives the same result as abc with

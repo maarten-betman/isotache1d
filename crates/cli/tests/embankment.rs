@@ -116,6 +116,31 @@ fn case_file_mistakes_are_reported() {
     expect_parse_error("this is not toml", "");
 }
 
+/// A soil can be given with NEN-Bjerrum parameters instead of a, b, c.
+#[test]
+fn nen_bjerrum_soil() {
+    let linear = example_text().replace("strain = \"natural\"", "strain = \"linear\"");
+    // peat: a = 0.03, b = 0.30, c = 0.020 times ln 10
+    let ln10 = std::f64::consts::LN_10;
+    let nen = linear.replace(
+        "a = 0.03\nb = 0.30\nc = 0.020",
+        &format!("rr = {}\ncr = {}\nc_alpha = {}", 0.03 * ln10, 0.30 * ln10, 0.020 * ln10),
+    );
+    assert_ne!(nen, linear);
+    let run = |text: &str| {
+        let mut case = Case::from_toml(text).unwrap();
+        case.xs = vec![0.0];
+        case.times = vec![1000.0];
+        case.run().unwrap().settlement[0][0]
+    };
+    let (s_abc, s_nen) = (run(&linear), run(&nen));
+    assert!(s_abc > 1.0 && (s_abc - s_nen).abs() < 1e-9, "{s_abc} vs {s_nen}");
+
+    expect_invalid(&nen.replace("strain = \"linear\"", "strain = \"natural\""), "linear strain only");
+    expect_invalid(&linear.replace("a = 0.012", "rr = 0.03\na = 0.012"), "either a, b, c");
+    expect_invalid(&linear.replace("a = 0.012\n", ""), "either a, b, c");
+}
+
 #[test]
 fn whole_numbers_are_accepted() {
     let text = example_text()

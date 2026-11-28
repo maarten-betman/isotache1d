@@ -2,7 +2,8 @@
 //!
 //! Units: m, day, kPa, kN/m3. Permeability in m/day.
 //!
-//! Constitutive model (Den Haan abc-isotache), per cell:
+//! Constitutive model, per cell (see `material`; the default is Den Haan's
+//! abc-isotache):
 //!   d(eps)/dt = a * d(ln s')/dt + (c/tau0) * (s'/s'p0)^((b-a)/c) * exp(-eps_vp/c)
 //! with s' the vertical effective stress, s'p0 the initial preconsolidation
 //! stress and eps_vp the accumulated creep strain. tau0 = 1 day.
@@ -30,6 +31,7 @@
 
 use crate::error::{non_negative, positive, require, Error};
 use crate::load::{Fill, StripLoad};
+use crate::material::{Constitutive, Increment, Material, MaterialState};
 
 pub const GAMMA_W: f64 = 9.81;
 const SE_MIN: f64 = 1e-3; // lower bound on effective stress [kPa]
@@ -55,12 +57,8 @@ pub struct Soil {
     pub name: String,
     pub gamma_unsat: f64,
     pub gamma_sat: f64,
-    /// reloading/swelling index
-    pub a: f64,
-    /// virgin compression index
-    pub b: f64,
-    /// secondary compression index (0 switches creep off)
-    pub c: f64,
+    /// constitutive model and its parameters
+    pub model: Material,
     /// vertical permeability [m/day]
     pub kv: f64,
     /// horizontal permeability [m/day]
@@ -71,14 +69,11 @@ pub struct Soil {
 }
 
 impl Soil {
-    /// `0 < a < b`, `c >= 0`, positive permeabilities and unit weights,
-    /// `OCR >= 1` or `POP >= 0`.
-    pub fn validate(&self) -> Result<(), Error> {
+    /// Valid model parameters for this strain measure, positive
+    /// permeabilities and unit weights, `OCR >= 1` or `POP >= 0`.
+    pub fn validate(&self, strain: StrainType) -> Result<(), Error> {
         let name = &self.name;
-        require(positive(self.a) && self.b.is_finite() && self.a < self.b, || {
-            format!("soil '{name}': need 0 < a < b, got a = {}, b = {}", self.a, self.b)
-        })?;
-        require(non_negative(self.c), || format!("soil '{name}': c must be >= 0, got {}", self.c))?;
+        self.model.validate(name, strain)?;
         require(positive(self.kv) && positive(self.kh), || {
             format!("soil '{name}': permeabilities must be positive, got kv = {}, kh = {}", self.kv, self.kh)
         })?;
@@ -219,9 +214,7 @@ pub struct Cell {
     pub sig_tot0: f64,
     pub u_hydro: f64,
     pub sigp0: f64,
-    pub a: f64,
-    pub b: f64,
-    pub c: f64,
+    pub material: Material,
     pub kv: f64,
     pub kh: f64,
     pub ck: Option<f64>,
@@ -236,47 +229,12 @@ pub struct Cell {
     pub u: f64,
 }
 
-struct Increment {
-    de: f64,
-    dde_dse: f64,
-    dvp: f64,
-}
-
-/// Solve y + ln(y) = l for y > 0, i.e. y = W(exp(l)), without overflow.
-fn lambert_w_exp(l: f64) -> f64 {
-    // v = ln(y): exp(v) + v = l. Convex and increasing; starting to the
-    // right of the root makes Newton converge monotonically.
-    let mut v = if l < 0.0 { l } else { (1.0 + l).ln() };
-    for _ in 0..60 {
-        let ev = v.exp();
-        let dv = (ev + v - l) / (ev + 1.0);
-        v -= dv;
-        if dv.abs() < 1e-14 * (1.0 + v.abs()) {
-            break;
-        }
-    }
-    v.exp()
-}
-
 impl Cell {
     /// Backward Euler strain increment for a step ending at effective
     /// stress `se`, with its derivative to `se`.
     fn increment(&self, se: f64, dt: f64, tau0: f64) -> Increment {
-        let el = self.a * (se / self.sig_eff).ln();
-        let mut de = el;
-        let mut dde = self.a / se;
-        let mut dvp = 0.0;
-        if self.c > 0.0 {
-            // x = dt * (c/tau0) * (se/sigp0)^beta * exp(-(eps_vp + x)/c)
-            // with y = x/c:  y * exp(y) = exp(l)
-            let beta = (self.b - self.a) / self.c;
-            let l = (dt / tau0).ln() + beta * (se / self.sigp0).ln() - self.eps_vp / self.c;
-            let y = lambert_w_exp(l);
-            dvp = self.c * y;
-            de += dvp;
-            dde += dvp * beta / (se * (1.0 + y));
-        }
-        Increment { de, dde_dse: dde, dvp }
+        let state = MaterialState { sig_eff: self.sig_eff, sigp0: self.sigp0, eps_vp: self.eps_vp };
+        self.material.increment(&state, se, dt, tau0)
     }
 
     fn kfac(&self, eps: f64) -> f64 {
@@ -375,7 +333,7 @@ impl Model {
         require(positive(dz), || format!("cell size dz must be positive, got {dz}"))?;
         require(non_negative(phreatic), || format!("depth of the water table must be >= 0, got {phreatic}"))?;
         for layer in layers {
-            layer.soil.validate()?;
+            layer.soil.validate(strain)?;
             require(positive(layer.thickness), || {
                 format!("layer '{}': thickness must be positive, got {}", layer.soil.name, layer.thickness)
             })?;
@@ -411,9 +369,7 @@ impl Model {
                     sig_tot0: sig,
                     u_hydro: uh,
                     sigp0: sigp,
-                    a: s.a,
-                    b: s.b,
-                    c: s.c,
+                    material: s.model,
                     kv: s.kv,
                     kh: s.kh,
                     ck: s.ck,
@@ -895,9 +851,7 @@ mod tests {
             name: "test".into(),
             gamma_unsat: 15.0,
             gamma_sat: 15.0,
-            a,
-            b,
-            c,
+            model: Material::abc(a, b, c),
             kv,
             kh,
             ck: None,
@@ -911,14 +865,6 @@ mod tests {
             c.sig_tot0 = se + c.u_hydro;
             c.sig_eff = se;
             c.sigp0 = 1e9;
-        }
-    }
-
-    #[test]
-    fn lambert() {
-        for l in [-50.0, -3.0, 0.0, 2.0, 40.0, 700.0] {
-            let y = lambert_w_exp(l);
-            assert!((y + y.ln() - l).abs() < 1e-9 * (1.0 + l.abs()));
         }
     }
 
@@ -1205,6 +1151,69 @@ mod tests {
                 assert!((cell.eps - exact).abs() < 0.02 * exact, "{} vs {exact}", cell.eps);
             }
         }
+    }
+
+    /// NEN-Bjerrum creep on log10: drained at s' = s'p the strain follows
+    ///   eps = C_alpha * log10(1 + t/tau0)
+    #[test]
+    fn nen_bjerrum_creep() {
+        let c_alpha = 0.02;
+        let mut s = soil(0.01, 0.1, 0.0, 1e3, 1e3, 1.0);
+        s.model = Material::nen_bjerrum(0.02, 0.25, c_alpha);
+        let layers = [Layer { thickness: 1.0, soil: s }];
+        let mut m = Model::new(&layers, 0.0, 0.25, StrainType::Linear, Bottom::Drained).unwrap();
+        m.run(1000.0, 1e-3, 1.05, 1e9).unwrap();
+        let exact = c_alpha * (1001.0f64).log10();
+        for cell in &m.cells {
+            assert!((cell.eps - exact).abs() < 0.02 * exact, "{} vs {exact}", cell.eps);
+        }
+    }
+
+    /// NEN-Bjerrum with RR, CR, C_alpha gives the same result as abc with
+    /// a = RR/ln 10, b = CR/ln 10, c = C_alpha/ln 10 in linear strain, in a
+    /// full calculation with consolidation, drains and two load stages.
+    #[test]
+    fn nen_bjerrum_matches_abc() {
+        let (rr, cr, c_alpha) = (0.04, 0.35, 0.015);
+        let ln10 = std::f64::consts::LN_10;
+        let run = |model: Material| {
+            let mut s = soil(0.01, 0.1, 0.0, 2e-4, 4e-4, 1.3);
+            s.model = model;
+            let layers = [Layer { thickness: 6.0, soil: s }];
+            let mut m = Model::new(&layers, 0.5, 0.2, StrainType::Linear, Bottom::Drained).unwrap();
+            m.pvd = Some(Pvd {
+                spacing: 1.5,
+                pattern: DrainPattern::Square,
+                dw: 0.066,
+                ds: 0.15,
+                kh_ks: 3.0,
+                qw: None,
+                length: 5.0,
+                t_install: 10.0,
+                vacuum: 0.0,
+            });
+            m.add_uniform_load(0.0, 40.0);
+            m.add_uniform_ramp(60.0, 90.0, 30.0);
+            m.run(2000.0, 0.01, 1.15, 100.0).unwrap()
+        };
+        let nen = run(Material::nen_bjerrum(rr, cr, c_alpha));
+        let abc = run(Material::abc(rr / ln10, cr / ln10, c_alpha / ln10));
+        assert!(nen.last().unwrap().settlement > 0.3, "the case must be a real one");
+        assert_eq!(nen.len(), abc.len());
+        for (x, y) in nen.iter().zip(&abc) {
+            assert!((x.settlement - y.settlement).abs() < 1e-12 && (x.u_avg - y.u_avg).abs() < 1e-9);
+        }
+    }
+
+    /// NEN-Bjerrum parameters do not exist in natural strain.
+    #[test]
+    fn nen_bjerrum_needs_linear_strain() {
+        let mut s = soil(0.01, 0.1, 0.0, 1e-3, 1e-3, 1.0);
+        s.model = Material::nen_bjerrum(0.04, 0.35, 0.015);
+        let layers = [Layer { thickness: 1.0, soil: s }];
+        let natural = Model::new(&layers, 0.0, 0.25, StrainType::Natural, Bottom::Drained);
+        assert!(matches!(natural, Err(Error::InvalidInput(msg)) if msg.contains("linear strain")));
+        assert!(Model::new(&layers, 0.0, 0.25, StrainType::Linear, Bottom::Drained).is_ok());
     }
 
     /// Natural strain can never compress a cell beyond its thickness.

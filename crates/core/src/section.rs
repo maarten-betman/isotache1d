@@ -95,7 +95,7 @@ impl Section {
         check_polyline("surface", &self.surface)?;
         require(!self.layers.is_empty(), || "section has no layers".into())?;
         for l in &self.layers {
-            l.soil.validate()?;
+            l.soil.validate(self.strain)?;
             check_polyline(&format!("base of layer '{}'", l.soil.name), &l.base)?;
         }
         require(self.phreatic_level.is_finite(), || "phreatic level must be a finite number".into())?;
@@ -221,15 +221,14 @@ fn check_polyline(what: &str, p: &[(f64, f64)]) -> Result<(), Error> {
 mod tests {
     use super::*;
     use crate::column::Precon;
+    use crate::material::Material;
 
     fn soil(b: f64, kv: f64) -> Soil {
         Soil {
             name: "t".into(),
             gamma_unsat: 15.0,
             gamma_sat: 15.0,
-            a: b / 10.0,
-            b,
-            c: b / 20.0,
+            model: Material::abc(b / 10.0, b, b / 20.0),
             kv,
             kh: kv,
             ck: None,

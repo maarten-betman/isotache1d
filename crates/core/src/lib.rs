@@ -1,6 +1,7 @@
 //! abc-isotache settlement with PVDs, natural strain and backward Euler.
 //!
 //! - `column`:  one vertical (multilayer 1D consolidation + creep)
+//! - `material`: constitutive models (abc-isotache, NEN-Bjerrum) behind a trait
 //! - `load`:    strip loads and their stress distribution with depth
 //! - `section`: 2D cross-section solved as a row of verticals
 //! - `error`:   the error type; nothing here panics on user input
@@ -12,9 +13,11 @@ pub mod column;
 pub mod error;
 pub mod examples;
 pub mod load;
+pub mod material;
 pub mod section;
 
 pub use column::*;
 pub use error::Error;
 pub use load::{Fill, StripLoad};
+pub use material::{AbcIsotache, Constitutive, Increment, Material, MaterialState, NenBjerrum};
 pub use section::{DrainZone, Section, SectionLayer, SectionResult};

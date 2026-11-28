@@ -20,7 +20,8 @@ cargo clippy --all-targets -- -D warnings
 Cargo workspace.
 
 - `crates/core` (`isotache1d`): the model, no third-party dependencies
-  - `src/column.rs`   one vertical: soil cells, constitutive update, Newton solver, time loop
+  - `src/column.rs`   one vertical: soil cells, Newton solver, time loop
+  - `src/material.rs` constitutive models behind `trait Constitutive`, held in the `Material` enum
   - `src/load.rs`     strip loads and stress distribution with depth
   - `src/section.rs`  cross-section geometry, builds and runs the verticals
   - `src/error.rs`    `Error::{InvalidInput, NoConvergence}` and the validation helpers
@@ -60,7 +61,9 @@ upwards. Compression and settlement are positive.
 5. **Natural strain** uses the exact volume change of the step
    (`h_old - h_old*exp(-de)`) and deformed thickness in the flow terms.
    **Linear strain** keeps the geometry fixed. a, b, c belong to the chosen
-   strain measure and are never converted implicitly.
+   strain measure and are never converted implicitly. NEN-Bjerrum (RR, CR,
+   C_alpha on log10) is abc in linear strain divided by ln 10 and is
+   rejected with natural strain.
 6. **Drain sink** per cell is `8*kh/(gamma_w*mu*De^2) * h * (u - u_drain)`
    (Hansbo, equal strain), with `mu` including smear and optional well
    resistance.
@@ -83,8 +86,8 @@ upwards. Compression and settlement are positive.
 
 - Every new feature needs a test against a closed-form solution or an
   independent numerical check, not only a regression number.
-- The verification tests (`terzaghi`, `olson_ramp`, `submerged_fill`, `submerged_crust`, `hansbo`,
-  `creep`, the `load` tests, `wide_load_matches_1d`) keep their tolerances. If one fails, the change is
+- The verification tests (`terzaghi`, `terzaghi_profile`, `olson_ramp`, `submerged_fill`,
+  `submerged_crust`, `hansbo`, `creep`, `nen_bjerrum_creep`, the `load` tests, `wide_load_matches_1d`) keep their tolerances. If one fails, the change is
   wrong; do not loosen the tolerance.
 - The solver core (`column.rs`, `load.rs`) stays free of third-party
   dependencies. Dependencies are allowed in I/O, CLI and binding crates.

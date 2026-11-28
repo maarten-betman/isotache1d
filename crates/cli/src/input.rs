@@ -5,7 +5,7 @@
 
 use crate::CliError;
 use isotache1d::{
-    Bottom, DrainPattern, DrainZone, Error, Fill, Precon, Pvd, Section, SectionLayer, SectionResult, Soil,
+    Bottom, DrainPattern, DrainZone, Error, Fill, Material, Precon, Pvd, Section, SectionLayer, SectionResult, Soil,
     StrainType, StripLoad,
 };
 use serde::Deserialize;
@@ -81,9 +81,14 @@ struct SoilIn {
     name: String,
     gamma_unsat: f64,
     gamma_sat: f64,
-    a: f64,
-    b: f64,
-    c: f64,
+    // abc-isotache, in the strain measure of the calculation
+    a: Option<f64>,
+    b: Option<f64>,
+    c: Option<f64>,
+    // or NEN-Bjerrum on log10 (linear strain only)
+    rr: Option<f64>,
+    cr: Option<f64>,
+    c_alpha: Option<f64>,
     kv: f64,
     kh: f64,
     ck: Option<f64>,
@@ -163,13 +168,21 @@ impl SoilIn {
             (None, Some(ocr)) => Precon::Ocr(ocr),
             _ => return Err(invalid(format!("soil '{}': give either pop or ocr, not both or neither", self.name))),
         };
+        let model = match (self.a, self.b, self.c, self.rr, self.cr, self.c_alpha) {
+            (Some(a), Some(b), Some(c), None, None, None) => Material::abc(a, b, c),
+            (None, None, None, Some(rr), Some(cr), Some(c_alpha)) => Material::nen_bjerrum(rr, cr, c_alpha),
+            _ => {
+                return Err(invalid(format!(
+                    "soil '{}': give either a, b, c (abc-isotache) or rr, cr, c_alpha (NEN-Bjerrum)",
+                    self.name
+                )))
+            }
+        };
         Ok(Soil {
             name: self.name,
             gamma_unsat: self.gamma_unsat,
             gamma_sat: self.gamma_sat,
-            a: self.a,
-            b: self.b,
-            c: self.c,
+            model,
             kv: self.kv,
             kh: self.kh,
             ck: self.ck,
