@@ -435,7 +435,7 @@ New tests in `crates/core/tests/msettle_benchmarks.rs`, rows in
 | 3-14 a, Table 3.48 | same, `bottom = impervious` | 2.62, 8.08, 25.77, 72.08 % | equal |
 | 3-9 A, Table 3.23 | Terzaghi model, head in mid-layer, `cv = 17.28 m2/day` | 18.40, 13.83, 11.75 m | within 1 %: the closed form without water compressibility gives 18.56, 13.90, 11.79 |
 | 4-1, Table 4.1 | Terzaghi model, settlement of the 3-9 case | 0.0088, 0.0166, 0.0190, 0.0191 m | equal at the table's precision (soil nearly linear) |
-| 4-12 | oedometer, eight doubling steps, a/b/c = 0.02/0.4/0.05, equivalent age 3000 days | 0.32 to 16.69 mm | **try** with the sample of 3-1 (initial load 1 kPa); keep only if all eight values come out without tuning, otherwise leave it in the not-reproduced table |
+| 3-4 F, Table 3.6 | abc, drained clay, Darcy, submergence on, soil and loads from `bm3-4f.sli` | 0.412, 0.641, 0.654 m at 100, 2000, 10000 days | within the 0.01 m stop criterion of the reference; D-Settlement extrapolates the settled surface from two earlier steps, this model solves it in the step |
 
 The settlements of 3-8 b and 3-14 a (7.66 mm; 1.41, 3.21, 5.31 mm) are
 not a test: the two Terzaghi models differ by design. Add them to the
@@ -493,13 +493,13 @@ manual shows only in a screenshot are named as read from a figure.
 
 | Tutorial | Content | Printed results | Needs |
 |---|---|---|---|
-| 1c, 1d | Site preparation: 6 m clay in three layers, NEN-Bjerrum, 1 m sand plus 1 m temporary load until day 200; Terzaghi and drained | 0.416 m final, 0.290 m at 600 days | runs now without the 0.5 m artesian head; with step 2.4 for the full case |
-| 1b, 1a | Same with Darcy; with submerging | 0.381 m; 0.352 m final and 0.262 m at 600 days | step 2.5; submergence exists |
-| 1e | Same, equivalent age 200 days | curve only (figure) | step 2.2 |
-| 2c | A2 embankment at Vinkeveen: 0.3 m clay on 5.45 m peat, abc and NEN-Bjerrum sets printed, strip drains at 2 m triangular, eight stages in 140 days | residual settlement after 900 days 0.301 m | soil and consolidation model and the drain depth are in screenshots; step 2.5 if it was Darcy |
-| 3a | Same site, fourteen measured load stages (Table 10.1), dewatering | 3.747 m final, about 0.14 m residual after 1000 days | step 2.3 |
-| 3b | Fit on the settlement plate | fit factors, 3.484 m | the plate file `Tutorial-3.txt` is not printed: **ASK** the owner |
-| 4 | Ground improvement, abc with Darcy | to be assessed when 1 and 2 are done | excavation and replacement of soil |
+| 1c, 1d | Site preparation: 6 m clay in three layers, NEN-Bjerrum, 1 m sand plus 1 m temporary load until day 200; Terzaghi and drained | 0.416 m final, 0.290 m at 600 days; full curve in the `.sld` | runs now without the 0.5 m artesian head; with step 2.4 for the full case |
+| 1b, 1a | Same with Darcy from `cv`; with submerging | 0.381 m; 0.352 m final and 0.262 m at 600 days; full curves and head profiles | step 2.5; submergence exists |
+| 1e | Same, equivalent age 200 days | full curve | steps 2.2 and 2.5 |
+| 2c | A2 embankment at Vinkeveen: 0.3 m clay on 5.45 m peat, NEN-Bjerrum, Darcy from `cv`, submerging, strip drains, eight stages in 140 days | residual settlement after 900 days 0.301 m; full curves at seven verticals | step 2.5 |
+| 3a | Same site, fourteen measured load stages (Table 10.1), dewatering | 3.747 m final, about 0.14 m residual after 1000 days; full curves | steps 2.3 and 2.5 |
+| 3b | Fit on the settlement plate (`Tutorial-3.txt`, 43 readings) with `isotache fit` | fit factors, 3.484 m | as 3a; the fit parameters of the two programs differ, compare the fitted curve |
+| 4 | Ground improvement, abc with natural strain, Darcy from `cv` | full curves | to be assessed when 1 and 2 are done: excavation and replacement of soil |
 | 5, 6, 7 | Sand screens, drainage of a deep layer, water loads | - | not planned (sand wall, water loads) |
 
 Tutorial 1 comes first: it is fully specified in a table and exercises
@@ -520,14 +520,46 @@ to match.
   D-Settlement are now compared; what is still open.
 - References of the pages, then `merge_references.py`.
 
-### Waiting for the owner
+### Input files of D-Settlement 23.2 (received)
 
-The owner will supply the benchmark and tutorial input files that are
-installed with D-Settlement (`bm*.sli`, `Tutorial-*.sli`,
-`Tutorial-3.txt`). They are text files and close the "not printed" gaps
-(3-4 F, 4-8, 4-12, tutorial 2, the plate fit of tutorial 3). Until they
-are there, these items wait; values are not read from screenshots in
-their place.
+The owner supplied the files that are installed with D-Settlement
+23.2.1: 231 input files (`.sli`) of the benchmarks and tutorials, the
+plate file `Tutorial-3.txt`, the measurement files of benchmark 4-4 and,
+for the 24 tutorial variants only, the output dumps (`.sld`, 60 MB). All
+are plain text. They are **not in the repository**: the repository is
+public and the files carry no licence. **ASK** the owner whether the raw
+input files may be committed; until then only what is derived from them
+goes in (our own TOML case, and reference numbers as CSV that name the
+file they come from, as in `validation/<id>/`).
+
+An `.sld` holds the settlement per time step and vertical and, per time
+step, a profile over depth of settlement, stresses and head. That is the
+full D-Settlement curve that WP8 still had open, for every tutorial.
+
+What the files settle:
+
+- **Tutorials 1, 2 and 3 are all NEN-Bjerrum with linear strain and Darcy
+  with `cv`** (1c and 1d: Terzaghi). Submerging is on in 1a and in all of 2
+  and 3. So the helper of step 2.5 is needed for almost every tutorial
+  comparison, and tutorial 1c is the one that runs without it.
+- Tutorial 1: the load has unit weights 17 and 19 kN/m3; the bottom sandy
+  clay and the sand have the second piezometric line (level 0) at top and
+  bottom, the organic clay goes from line 1 to line 2.
+- Tutorial 2c: strip drains 0.1 m by 0.003 m to RL -7.5 m between x = 0
+  and 103 m, water level in the drain RL -2.2 m.
+- Tutorial 4 is abc with natural strain and Darcy with `cv`; tutorials 5
+  to 7 use sand walls, strain dependent permeability or water loads.
+- Benchmark 3-4 F: a drained clay with abc, OCR 1.2, three loads 120 m
+  wide. This is the only printed settlement result for the accurate
+  submerging model (0.412, 0.641, 0.654 m), so it moves to step 1.
+- Benchmark 4-12 is Darcy with `cv` and equivalent age, initial load
+  1 kPa, then steps of 1, 2, 4 ... 128 kPa. It needs steps 2.2 and 2.5 and
+  leaves step 1.
+- Benchmark 4-8 a and b use a sand wall: stays not reproduced.
+- Benchmarks 3-8, 3-11 and 3-14 have reference time 4 days, as 3-2.
+- Still to read from the files when their turn comes: 3-11 J (heads and
+  `a = b`, which this model rejects), 4-2 c, 1-5 and 2-4 (Koppejan soils
+  made elastic), 2-1 and 2-2 (load position).
 
 Order: step 1, then the documentation of step 1, then 2.1 and 2.2,
 tutorial 1, then the rest of step 2 as decided, tutorials 2 and 3.
