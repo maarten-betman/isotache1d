@@ -584,10 +584,26 @@ exactly). D-Settlement's head from day 2000 on (0.009, 0.005, 0.003 m)
 equals that of the default law (0.012, 0.006, 0.003), not of the option
 (0.129, 0.064, 0.037). So D-Settlement's permeability at large strain
 is the default one, and its slow dissipation during construction has
-another cause. Candidate, not tested: a larger storage term in its pore
-pressure equation (for example b instead of a). **ASK** the owner
-whether to keep the option as it is, and whether to test the storage
-candidate.
+another cause. The owner chose to keep the option.
+
+Storage candidate, tested in a scratch copy and rejected. An extra
+storage term `beta*h*(u - u_old)/dt` in the Darcy residual, as for
+compressible water (equation 17.12 of the manual has such a term,
+`n*gamma_w/Kw`):
+- the physical value (4e-7 1/kPa) and 1e-4 change nothing;
+- `(b - a)/sigma'` ("b instead of a") moves the head at day 288 from
+  -2.77 to -2.57 m (D-Settlement +0.53) and the settlement by 0.01 m;
+- 1e-2 1/kPa (25 000 times water) slows the decay but flattens the
+  peaks: -1.26 m at day 245.9 where D-Settlement has +1.08.
+D-Settlement's head jumps by 83 to 97 % of each stage load, so it has no
+large extra storage. What the data ask for: the conductance of the
+option between days 150 and 1200 (same recovery time after day 940,
+about 125 days) and the default conductance from day 2000 on (creep
+head). Not explained. Ideas not tested: a creep term that is only
+partly in D-Settlement's storage equation; its time integration (two
+sub-steps, Fourier interpolation along the vertical). Asking Deltares
+or running D-Settlement with constant permeability (StorageType 1)
+would settle more than further guessing.
 
 **Next:** assess tutorial 4 (ground improvement). Tutorials 5 to 7 are
 not planned.

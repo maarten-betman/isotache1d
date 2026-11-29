@@ -394,9 +394,17 @@ probably not what makes D-Settlement slow. The setting reproduces the
 settlement curve and the heads during construction, but for a reason
 that this check does not support, and it gives a creep head afterwards
 that D-Settlement does not have. What does make D-Settlement slower at
-large strain is still open. One candidate that fits both observations
-is a larger storage in its pore pressure equation; that has not been
-tested.
+large strain is still open.
+
+A larger storage in the pore pressure equation of D-Settlement was
+tried as an explanation, in a scratch copy of the code, and does not
+hold. Extra storage makes the head jump less when a stage is placed.
+In D-Settlement the head jumps by 83 to 97 % of the load of the stage
+(days 246, 288 and 379 in `dsettlement_3a_head.csv`), which is nearly
+the undrained response, so there is no room for a large extra storage.
+The two observations together ask for a low conductance between days
+150 and 1200 and the default one from day 2000 on. No single change
+tried so far gives both.
 
 **Four parameters.** Without the setting the fit reaches the readings
 as closely as D-Settlement does (0.041 m), but with a POP of 79 kPa and
