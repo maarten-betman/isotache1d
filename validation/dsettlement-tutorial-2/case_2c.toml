@@ -1,0 +1,112 @@
+# D-Settlement tutorial 2, variant 2c: staged construction, strip drains in a triangular grid of 1 m
+# Written by make_cases.py; change that script, not this file.
+
+surface = [[-25.0, -1.9], [35.0, -1.9], [50.0, -1.86], [67.0, -1.83], [128.0, -1.83]]
+phreatic_level = -2.2
+
+[settings]
+strain = "linear"
+bottom = "drained"
+dz = 0.05
+submergence = true
+
+[[soil]]
+name = "clay"
+gamma_unsat = 13.94
+gamma_sat = 13.94
+rr = 0.132
+cr = 0.237
+c_alpha = 0.0262
+pop = 5.12
+kv = 0.0006186
+kh = 0.0006186
+ck = 0.237
+
+[[soil]]
+name = "peat"
+gamma_unsat = 10.15
+gamma_sat = 10.15
+rr = 0.186
+cr = 0.409
+c_alpha = 0.0312
+pop = 7.88
+kv = 0.005168
+kh = 0.005168
+ck = 0.409
+
+[[soil]]
+name = "sand"
+gamma_unsat = 17.0
+gamma_sat = 20.0
+rr = 0.0001
+cr = 0.0023
+c_alpha = 0.0
+pop = 0.0
+kv = 10.0
+kh = 10.0
+
+[[layer]]
+soil = "clay"
+base = [[-25.0, -2.15], [128.0, -2.15]]
+
+[[layer]]
+soil = "peat"
+base = [[-25.0, -7.6], [128.0, -7.6]]
+
+[[layer]]
+soil = "sand"
+base = [[-25.0, -15.0], [128.0, -15.0]]
+
+[drains]
+x_min = 0.0
+x_max = 103.0
+spacing = 1.0
+pattern = "triangular"
+dw = 0.06557
+ds = 0.06557
+kh_ks = 1.0
+length = 5.64
+
+[[load]]
+time = 0.0
+points = [[0.0, 0.0], [3.004, 18.0], [35.0, 18.0], [50.0, 17.28], [67.0, 16.74], [100.109, 16.74], [103.0, 0.0]]
+fill = { gamma_unsat = 18.0, gamma_sat = 20.0 }
+
+[[load]]
+time = 14.0
+points = [[3.004, 0.0], [7.511, 27.0], [95.446, 27.0], [100.109, 0.0]]
+fill = { gamma_unsat = 18.0, gamma_sat = 20.0 }
+
+[[load]]
+time = 35.0
+points = [[7.511, 0.0], [12.017, 27.0], [90.782, 27.0], [95.446, 0.0]]
+fill = { gamma_unsat = 18.0, gamma_sat = 20.0 }
+
+[[load]]
+time = 56.0
+points = [[12.017, 0.0], [16.524, 27.0], [86.119, 27.0], [90.782, 0.0]]
+fill = { gamma_unsat = 18.0, gamma_sat = 20.0 }
+
+[[load]]
+time = 77.0
+points = [[16.524, 0.0], [21.931, 32.4], [80.523, 32.4], [86.119, 0.0]]
+fill = { gamma_unsat = 18.0, gamma_sat = 20.0 }
+
+[[load]]
+time = 98.0
+points = [[21.931, 0.0], [27.039, 30.6], [75.238, 30.6], [80.523, 0.0]]
+fill = { gamma_unsat = 18.0, gamma_sat = 20.0 }
+
+[[load]]
+time = 119.0
+points = [[27.039, 0.0], [31.245, 25.2], [70.886, 25.2], [75.238, 0.0]]
+fill = { gamma_unsat = 18.0, gamma_sat = 20.0 }
+
+[[load]]
+time = 140.0
+points = [[31.245, 0.0], [35.0, 22.5], [67.0, 22.5], [70.886, 0.0]]
+fill = { gamma_unsat = 18.0, gamma_sat = 20.0 }
+
+[output]
+xs = [-25.0, 0.0, 35.0, 50.0, 67.0, 103.0, 128.0]
+times = [14.0, 140.0, 200.0, 438.0, 900.0, 1000.0, 10000.0]

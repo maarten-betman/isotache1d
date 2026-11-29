@@ -250,12 +250,19 @@ What has not been checked:
   23.2 verification report are reproduced at the precision of the tables.
   Settlements during consolidation are not comparable in general:
   D-Settlement's Terzaghi model is a different method.
-- **Comparison with D-Settlement on a full case: one tutorial without
-  drains.** Tutorial 1 of the D-Settlement manual agrees within 0.004 m
-  at the end for the drained and Darcy variants, see
-  [D-Settlement tutorial 1](../validation/dsettlement-tutorial-1.md). An
-  embankment with vertical drains and load spreading has not been
-  compared. The drain
+- **Comparison with D-Settlement on full cases: two tutorials.** Tutorial
+  1 of the D-Settlement manual (no drains) agrees within 0.004 m at the
+  end for the drained and Darcy variants, see
+  [D-Settlement tutorial 1](../validation/dsettlement-tutorial-1.md).
+  Tutorial 2 (an embankment on peat with drains) agrees within 0.012 m
+  from day 900 on, but during construction this model consolidates
+  faster, with 8 to 10 % more settlement and a quarter of the excess pore
+  pressure at the end of construction, see
+  [D-Settlement tutorial 2](../validation/dsettlement-tutorial-2.md).
+  That difference grows with strain and is not resolved: with a
+  permeability from a consolidation coefficient and strains of tens of
+  percent, treat the pore pressures during construction with care. The
+  drain
   term of D-Settlement (a leakage length) is the sink of this model
   without smear, and the head in a drain during dewatering follows the
   same rule; both are checked on benchmark 3-10 only.

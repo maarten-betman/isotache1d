@@ -38,7 +38,8 @@ after day 600. The calculation runs to 10 000 days.
 The soil model is NEN-Bjerrum with linear strain. The water table lies
 0.5 m below the surface. The sand has a piezometric level at the surface,
 0.5 m higher; over the organic clay the level rises linearly from the one
-to the other. The loads have no spreading with depth.
+to the other. The loads are 100 m wide and the vertical is in the middle,
+so spreading of the load with depth plays no part.
 
 The table is Table 8.1 of the manual. Two things that the manual shows
 only in screenshots were read from the input files that are installed
@@ -79,7 +80,7 @@ The case files are `validation/dsettlement-tutorial-1/case_1a.toml` to
 - **Piezometric level.** `head_base = 0.0` at the base of the organic
   clay.
 - **Loads.** Two loads of 17 kPa at t = 0 and one of -17 kPa at day 200,
-  each 2000 km wide so that there is no spreading, with a `fill` table of
+  each made very wide so that there is no spreading, with a `fill` table of
   17 and 19 kN/m3 for the submergence of variant 1a.
 - **Drained (1d).** All soils have a permeability of 10 m/day.
 - **Terzaghi (1c).** `cv` of the table, in m2/day.
@@ -267,7 +268,8 @@ Three differences follow:
 - It is a comparison with another program, on a tutorial case with
   illustrative parameters. It says nothing about how either program
   performs on a real site.
-- There are no vertical drains and no load spreading in this tutorial.
+- There are no vertical drains in this tutorial, and load spreading plays
+  no part in it.
 - The early difference in the Darcy variants is described, not resolved.
 
 ## Reproduce

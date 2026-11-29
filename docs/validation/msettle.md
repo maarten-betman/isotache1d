@@ -547,8 +547,9 @@ the drain factor. They do not cover:
 
 Full settlement curves are compared with D-Settlement on the first
 tutorial of its user manual, see
-[D-Settlement tutorial 1](dsettlement-tutorial-1.md). An embankment case
-with drains has not been compared yet.
+[D-Settlement tutorial 1](dsettlement-tutorial-1.md), and on an
+embankment with drains in
+[D-Settlement tutorial 2](dsettlement-tutorial-2.md).
 
 ## References
 

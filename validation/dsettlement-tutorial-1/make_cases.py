@@ -24,7 +24,7 @@ import isotache_settlement as iso
 
 HERE = pathlib.Path(__file__).resolve().parent
 DAY = 86400.0
-WIDE = 1e6   # the tutorial has no load spreading: the loads are made very wide
+WIDE = 1e6   # the loads of the tutorial are 100 m wide, the vertical in the middle: no spreading
 SUB = 0.5    # thickness of the soils the clay is split into for the Darcy variants [m]
 TIMES = [1.0, 10.0, 100.0, 200.0, 300.0, 600.0, 1500.0, 10000.0]
 

@@ -63,6 +63,16 @@ differs by up to 0.09 m, because the two programs use different methods
 under that name. See
 [D-Settlement tutorial 1](dsettlement-tutorial-1.md).
 
+**Tutorial 2 of D-Settlement.** An embankment of almost 12 m on peat with
+strip drains, built in eight stages, with a preload and with an
+underpressure in the drains. From day 900 on the settlement under the
+centre agrees within 0.012 m on 3.6 to 3.8 m, and the residual settlement
+within 0.014 m. During construction this model consolidates faster: it is
+8 to 10 % ahead in settlement at day 140, and its excess pore pressure in
+the peat is a quarter of that of D-Settlement. The difference grows with
+strain and is not resolved. See
+[D-Settlement tutorial 2](dsettlement-tutorial-2.md).
+
 ## Published cases
 
 Each case has a first run with parameters taken from the publication and

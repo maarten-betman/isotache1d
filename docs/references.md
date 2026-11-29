@@ -58,7 +58,7 @@ that cite an entry are listed after it.
   Cited in: [Bloemendalerpolder test embankments](validation/bloemendalerpolder.md)
 
 - Deltares (2023). *D-Settlement. Embankment design and soil settlement prediction. Verification Report*, version 23.2. Deltares, Delft.  
-  Cited in: [Consolidation and vertical drains](theory/consolidation.md), [D-Settlement tutorial 1: building site preparation](validation/dsettlement-tutorial-1.md), [MSettle manual benchmarks](validation/msettle.md)
+  Cited in: [Consolidation and vertical drains](theory/consolidation.md), [D-Settlement tutorial 1: building site preparation](validation/dsettlement-tutorial-1.md), [D-Settlement tutorial 2: embankment with vertical drains](validation/dsettlement-tutorial-2.md), [MSettle manual benchmarks](validation/msettle.md)
 
 - Den Haan, E.J. (1992). The formulation of virgin compression of soils. Géotechnique 42(3), 465-483.  
   Cited in: [Compression and creep](theory/constitutive.md)

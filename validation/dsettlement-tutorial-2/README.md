@@ -1,0 +1,3 @@
+D-Settlement tutorial 2 (embankment with vertical drains, user manual 23.2, chapter 9): this model against D-Settlement on variants 2c (drains), 2d (preload) and 2e (underpressure in the drains).
+`case_2c.toml` to `case_2e.toml` are written by `make_cases.py`; `dsettlement_2*.csv` are curves computed by D-Settlement 23.2.1, taken from the output files of the tutorial that are installed with the program (not in this repository), see the header of each file and `docs/validation/dsettlement-tutorial-2.md`.
+Rerun from the repository root with `python3 validation/dsettlement-tutorial-2/plot.py` (figures to `docs/assets/figures/dsettlement_tutorial2_*.png`, numbers to the terminal).

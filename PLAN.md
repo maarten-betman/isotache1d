@@ -512,7 +512,7 @@ FOSM, horizontal displacements, rectangular and circular loads, the
 approximate submerging model. Benchmarks that need these stay in the
 not-reproduced table.
 
-### Step 3: tutorials of the user manual as example cases (tutorial 1 done)
+### Step 3: tutorials of the user manual as example cases (tutorials 1 and 2 done)
 
 Changed from the first plan to the convention of the other validation
 cases: one folder `validation/dsettlement-tutorial-<n>/` per tutorial with
@@ -528,29 +528,29 @@ per soil of 0.5 m, no `ck` in the top 0.5 m, excess pore pressure above
 the water table). Terzaghi: up to 0.09 m, a difference of method. Open:
 0.002 m in the drained variant that the cell size does not explain.
 
-**Next: tutorial 2** (A2 embankment at Vinkeveen: NEN-Bjerrum, Darcy from
-`cv`, submergence, strip drains, staged loading, load spreading; variants
-2c, 2d and 2e with dewatering), then tutorial 3 (measured load stages,
-plate fit). Tutorial 2a and 2b use Maintain Profile, which this model
-does not have. The raw D-Settlement files are needed again for these: if
-the session's scratch copy is gone, the owner uploads the zip again.
+**Tutorial 2 (done: 2c, 2d, 2e).** A2 embankment at Vinkeveen, against
+the full curves of D-Settlement at seven verticals. From day 900 on the
+centre agrees within 0.012 m on 3.6 to 3.8 m and the residual settlement
+within 0.014 m. During construction this model is faster: +0.24 to
++0.29 m at day 140, and a quarter of the excess head of D-Settlement in
+mid-peat (1.05 against 4.42 m at day 139). Tutorials 2a and 2b use
+Maintain Profile, 2f horizontal displacements, 2g FOSM: not done.
 
-| Tutorial | Content | Printed results | Needs |
-|---|---|---|---|
-| 1c, 1d | Site preparation: 6 m clay in three layers, NEN-Bjerrum, 1 m sand plus 1 m temporary load until day 200; Terzaghi and drained | 0.416 m final, 0.290 m at 600 days; full curve in the `.sld` | runs now without the 0.5 m artesian head; with step 2.4 for the full case |
-| 1b, 1a | Same with Darcy from `cv`; with submerging | 0.381 m; 0.352 m final and 0.262 m at 600 days; full curves and head profiles | step 2.5; submergence exists |
-| 1e | Same, equivalent age 200 days | full curve | steps 2.2 and 2.5 |
-| 2c | A2 embankment at Vinkeveen: 0.3 m clay on 5.45 m peat, NEN-Bjerrum, Darcy from `cv`, submerging, strip drains, eight stages in 140 days | residual settlement after 900 days 0.301 m; full curves at seven verticals | step 2.5 |
-| 3a | Same site, fourteen measured load stages (Table 10.1), dewatering | 3.747 m final, about 0.14 m residual after 1000 days; full curves | steps 2.3 and 2.5 |
-| 3b | Fit on the settlement plate (`Tutorial-3.txt`, 43 readings) with `isotache fit` | fit factors, 3.484 m | as 3a; the fit parameters of the two programs differ, compare the fitted curve |
-| 4 | Ground improvement, abc with natural strain, Darcy from `cv` | full curves | to be assessed when 1 and 2 are done: excavation and replacement of soil |
-| 5, 6, 7 | Sand screens, drainage of a deep layer, water loads | - | not planned (sand wall, water loads) |
+Open finding from tutorial 2: the difference grows with strain. A `ck`
+of 0.6 to 0.75 times CR reproduces D-Settlement. In a scratch copy of
+the code (not in the repository), using natural strain `-ln(1 - eps)` in
+`10^(-eps/ck)` while the calculation stays in linear strain gave 3.57 m
+of head at day 139 (D-Settlement 4.42, the model 1.05) and 2.98 m of
+settlement (2.91; 3.14). So D-Settlement probably evaluates the
+permeability law with a strain that grows faster than linear strain. Not
+established from its documentation. **ASK** the owner whether the
+permeability law should get an option for this; it would touch
+convention 5 and `ck`.
 
-Tutorial 1 comes first: it is fully specified in a table and exercises
-loading, unloading, submergence and both consolidation models. A
-difference with the manual is explained before it is recorded
-(Terzaghi variant, hydraulic head, load spreading); the code is not tuned
-to match.
+**Next: tutorial 3** (the same site with fourteen measured load stages
+and dewatering, then the plate fit with `Tutorial-3.txt`). The raw
+D-Settlement files are needed again: if the session's scratch copy is
+gone, the owner uploads the zip again.
 
 ### Step 4: documentation
 
