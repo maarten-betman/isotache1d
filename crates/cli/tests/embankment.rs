@@ -242,6 +242,32 @@ fn reference_time_and_equivalent_age() {
     expect_invalid(&text.replace("dz = 0.1", "dz = 0.1\ntau0 = 0.0"), "tau0 must be positive");
 }
 
+/// `settings.ck_natural_strain` reaches the model: in a linear-strain case
+/// with `ck` the permeability falls faster, so the settlement is behind
+/// during consolidation and the same at the end. Rejected with Terzaghi.
+#[test]
+fn ck_natural_strain_key() {
+    let text = example_text()
+        .replace("strain = \"natural\"", "strain = \"linear\"")
+        .replace("dz = 0.1", "dz = 0.5")
+        .replace("# ck = 0.5", "ck = 0.5");
+    assert!(text.contains("\nck = 0.5"), "the example changed; adapt this test");
+    let run = |text: &str| {
+        let mut case = Case::from_toml(text).unwrap();
+        case.xs = vec![0.0];
+        case.times = vec![100.0, case.t_end];
+        (case.section.ck_natural_strain, case.run().unwrap().settlement[0].clone())
+    };
+    let (off, base) = run(&text);
+    let (on, slow) = run(&text.replace("dz = 0.5", "dz = 0.5\nck_natural_strain = true"));
+    assert!(!off && on);
+    assert!(slow[0] < base[0] - 0.005, "day 100: {} against {}", slow[0], base[0]);
+    assert!((slow[1] - base[1]).abs() < 0.05 * base[1], "end: {} against {}", slow[1], base[1]);
+
+    let terzaghi = terzaghi_text().replace("consolidation = \"terzaghi\"", "consolidation = \"terzaghi\"\nck_natural_strain = true");
+    expect_invalid(&terzaghi, "ck_natural_strain cannot be used with Terzaghi");
+}
+
 /// Dewatering of the drains: `water_level`, `t_vacuum_start` and
 /// `t_vacuum_end` reach the model.
 #[test]

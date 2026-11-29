@@ -437,8 +437,13 @@ impl Cell {
         self.material.increment(&state, se, dt, tau0)
     }
 
-    fn kfac(&self, eps: f64) -> f64 {
+    /// Factor on the permeability at strain `eps`: `10^(-eps/ck)`. With
+    /// `natural_of_linear` the linear strain `eps` is first turned into
+    /// natural strain, `-ln(1 - eps)`, so the factor is
+    /// `(1 - eps)^(ln 10 / ck)`.
+    fn kfac(&self, eps: f64, natural_of_linear: bool) -> f64 {
         match self.ck {
+            Some(ck) if natural_of_linear => 10f64.powf((1.0 - eps).max(CK_MIN_HEIGHT).ln() / ck),
             Some(ck) => 10f64.powf(-eps / ck),
             None => 1.0,
         }
@@ -641,6 +646,10 @@ fn newton_with_relief(
     (du.iter().chain(&dr).all(|v| v.is_finite())).then_some((du, dr))
 }
 
+/// Smallest relative thickness `1 - eps` used by the permeability law with
+/// `ck_natural_strain`; keeps the logarithm finite when a cell is squeezed flat.
+const CK_MIN_HEIGHT: f64 = 1e-9;
+
 /// Upper bound on the number of cells in one vertical.
 const MAX_CELLS: f64 = 1e6;
 
@@ -671,6 +680,11 @@ pub struct Model {
     /// Account for fill and soil that settle below the water table.
     /// Off by default.
     pub submergence: bool,
+    /// Evaluate the permeability law of `ck` with natural strain,
+    /// `-ln(1 - eps)`, while the calculation is in linear strain. Off by
+    /// default. No effect with natural strain (the strain is natural
+    /// already) or without `ck`. Darcy only.
+    pub ck_natural_strain: bool,
     /// Consolidation model. Set by `new` (Darcy) or `with_consolidation`;
     /// the soils are checked for it there, so do not change it afterwards.
     pub consolidation: Consolidation,
@@ -841,6 +855,7 @@ impl Model {
             age_tau0: layers.iter().any(|l| matches!(l.soil.precon, Precon::Age(_))).then_some(tau0),
             phreatic,
             submergence: false,
+            ck_natural_strain: false,
             consolidation,
         })
     }
@@ -871,6 +886,9 @@ impl Model {
                 })?;
             }
             Consolidation::Terzaghi => {
+                require(!self.ck_natural_strain, || {
+                    "ck_natural_strain cannot be used with Terzaghi consolidation (there is no ck)".into()
+                })?;
                 require(self.cells.iter().all(|c| c.cv.is_some() && c.ck.is_none() && positive(c.mv)), || {
                     "Terzaghi consolidation needs cv for every soil and no ck; build the column with \
                      Model::with_consolidation"
@@ -1076,6 +1094,8 @@ impl Model {
         let n = self.cells.len();
         let load = self.load_at(t_new);
         let natural = self.strain == StrainType::Natural;
+        // with natural strain the strain of the law is natural already
+        let ck_natural = self.ck_natural_strain && !natural;
         // Net stress change: load minus submergence relief. The relief is a
         // second unknown next to u: Newton solves both together, see
         // `newton_with_relief`.
@@ -1112,7 +1132,7 @@ impl Model {
                 dvp[i] = inc.dvp;
                 let eps_new = c.eps + inc.de;
                 thick[i] = self.thickness(c.h0, eps_new);
-                let kf = c.kfac(eps_new);
+                let kf = c.kfac(eps_new, ck_natural);
                 // `validate` makes sure that kv and kh are there; without it
                 // the step fails instead of using a made-up value
                 kv[i] = c.kv.unwrap_or(f64::NAN) * kf;
@@ -1545,6 +1565,55 @@ mod tests {
             let got = recs.last().unwrap().u_avg;
             assert!((got - exact).abs() < 0.01, "Tv={tv}: {got} vs {exact}");
         }
+    }
+
+    /// `ck_natural_strain`: late in the consolidation of an elastic layer
+    /// under a large load the strain is the final one, `eps = a ln(s1/s0)`,
+    /// and the excess pore pressure decays as `exp(-pi^2 cv t / (4 H^2))`
+    /// with `cv = k s1 / (gamma_w a)`. With the option the permeability is
+    /// `k0 (1 - eps)^(ln 10 / ck)`, without it `k0 10^(-eps/ck)`.
+    #[test]
+    fn ck_on_natural_strain_sets_the_late_decay_rate() {
+        let (a, kv, se, hd, q, ck): (f64, f64, f64, f64, f64, f64) = (0.2, 1e-4, 10.0, 5.0, 90.0, 0.5);
+        let mut s = soil(a, 0.3, 0.0, kv, kv, 1.0);
+        s.ck = Some(ck);
+        s.precon = Precon::Pop(0.0); // `uniform` sets the stresses
+        let layers = [Layer { thickness: hd, soil: s }];
+        let eps = a * ((se + q) / se).ln();
+        let factors = [(false, 10f64.powf(-eps / ck)), (true, (1.0 - eps).powf(std::f64::consts::LN_10 / ck))];
+        assert!(factors[1].1 < 0.6 * factors[0].1, "the two laws must differ clearly in this test");
+        for (on, factor) in factors {
+            let cv = kv * factor * (se + q) / (GAMMA_W * a);
+            let rate = std::f64::consts::PI.powi(2) * cv / (4.0 * hd * hd);
+            let (t1, t2) = (3.0 * hd * hd / cv, 4.0 * hd * hd / cv);
+            let mut u = [0.0; 2];
+            for (k, t) in [t1, t2].into_iter().enumerate() {
+                let mut m = Model::new(&layers, 0.0, 0.05, StrainType::Linear, Bottom::Impervious).unwrap();
+                uniform(&mut m, se);
+                m.ck_natural_strain = on;
+                m.add_uniform_load(0.0, q);
+                u[k] = m.run(t, 1e-4, 1.02, 0.002 * hd * hd / cv).unwrap().last().unwrap().u_avg;
+            }
+            let got = (u[0] / u[1]).ln() / (t2 - t1);
+            assert!((got / rate - 1.0).abs() < 0.01, "option {on}: decay rate {got} vs {rate}");
+        }
+    }
+
+    /// With natural strain the strain of the permeability law is natural
+    /// already, so the option changes nothing, bit for bit.
+    #[test]
+    fn ck_natural_strain_changes_nothing_with_natural_strain() {
+        let mut s = soil(0.02, 0.2, 0.01, 1e-4, 1e-4, 1.2);
+        s.precon = Precon::Pop(10.0);
+        s.ck = Some(0.5);
+        let layers = [Layer { thickness: 5.0, soil: s }];
+        let run = |on: bool| {
+            let mut m = Model::new(&layers, 0.0, 0.25, StrainType::Natural, Bottom::Drained).unwrap();
+            m.ck_natural_strain = on;
+            m.add_uniform_load(0.0, 50.0);
+            m.run(200.0, 0.01, 1.2, 1e9).unwrap().last().unwrap().settlement
+        };
+        assert_eq!(run(false).to_bits(), run(true).to_bits());
     }
 
     /// Olson (1977): Terzaghi consolidation under a load that increases

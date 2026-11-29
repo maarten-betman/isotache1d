@@ -103,6 +103,7 @@ fn section_reports_darcy_parameters_per_layer() {
         drains: None,
         loads: Vec::new(),
         submergence: false,
+        ck_natural_strain: false,
         dz: 0.5,
         tau0: 1.0,
     };

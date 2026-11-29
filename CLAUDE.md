@@ -115,7 +115,13 @@ upwards. Compression and settlement are positive.
    **Linear strain** keeps the geometry fixed. a, b, c belong to the chosen
    strain measure and are never converted implicitly. NEN-Bjerrum (RR, CR,
    C_alpha on log10) is abc in linear strain divided by ln 10 and is
-   rejected with natural strain.
+   rejected with natural strain. The permeability law of `ck` is
+   `k0*10^(-eps/ck)` with the strain of the calculation. The one
+   exception is `ck_natural_strain` (`Model`, `Section`, `settings`, off
+   by default): with linear strain the law then uses `-ln(1 - eps)`, with
+   `1 - eps` kept above 1e-9. It is not differentiated (see 7), changes
+   nothing with natural strain, and is rejected with Terzaghi. Without it
+   results are bit-for-bit as before.
 6. **Drain sink** per cell is `8*kh/(gamma_w*mu*De^2) * h * (u - u_drain)`
    (Hansbo, equal strain), with `mu` including smear and optional well
    resistance. `mu` is the full expression of Hansbo (1981), not the short
@@ -188,7 +194,7 @@ upwards. Compression and settlement are positive.
 - Every new feature needs a test against a closed-form solution or an
   independent numerical check, not only a regression number.
 - The verification tests (`terzaghi`, `terzaghi_profile`, `olson_ramp`, `submerged_fill`,
-  `submerged_crust`, `hansbo`, `mu_is_the_mean_of_the_radial_solution`, `creep`, `nen_bjerrum_creep`, the `bm*` tests in `msettle_benchmarks.rs`, the `load` tests, `wide_load_matches_1d`,
+  `submerged_crust`, `hansbo`, `mu_is_the_mean_of_the_radial_solution`, `ck_on_natural_strain_sets_the_late_decay_rate`, `creep`, `nen_bjerrum_creep`, the `bm*` tests in `msettle_benchmarks.rs`, the `load` tests, `wide_load_matches_1d`,
   the tests in `terzaghi_model.rs`, `reference_time.rs`, `darcy_from_cv.rs` and `piezometric_head.rs`) keep their tolerances. If one fails, the change is
   wrong; do not loosen the tolerance.
 - The solver core (`column.rs`, `load.rs`) stays free of third-party

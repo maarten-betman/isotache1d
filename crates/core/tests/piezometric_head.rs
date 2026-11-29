@@ -57,6 +57,7 @@ fn section(artesian: f64) -> Section {
         drains: None,
         loads: Vec::new(),
         submergence: false,
+        ck_natural_strain: false,
         dz: 0.25,
         tau0: 1.0,
     }

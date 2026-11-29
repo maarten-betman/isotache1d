@@ -6,7 +6,7 @@ Stop and ask the owner at the points marked **ASK**.
 
 ## Current state
 
-Working and tested (168 Rust tests, 11 Python tests):
+Working and tested (172 Rust tests, 11 Python tests):
 
 - Multilayer 1D consolidation with abc-isotache creep, natural or linear strain
 - NEN-Bjerrum parameters (linear strain) through `trait Constitutive` (WP4)
@@ -543,9 +543,8 @@ the code (not in the repository), using natural strain `-ln(1 - eps)` in
 of head at day 139 (D-Settlement 4.42, the model 1.05) and 2.98 m of
 settlement (2.91; 3.14). So D-Settlement probably evaluates the
 permeability law with a strain that grows faster than linear strain. Not
-established from its documentation. **ASK** the owner whether the
-permeability law should get an option for this; it would touch
-convention 5 and `ck`.
+established from its documentation. The option was added after tutorial
+3, see below.
 
 **Tutorial 3 (done: 3a, 3b; 3c not).** Fourteen stages of Table 10.1,
 drains from day 20, underpressure from day 154 to 538. From day 1000 on
@@ -568,7 +567,11 @@ minutes and was stopped; not investigated.
 The scratch experiment of tutorial 2 (natural strain in the permeability
 law) repeated on tutorial 3: the lead at day 288 falls from 0.22 to
 0.06 m in 3a, and the imperfection of 3b from 0.140 to 0.072 m. Two
-cases now point the same way; the **ASK** above stands.
+cases now point the same way. The owner chose to add the option:
+`settings.ck_natural_strain` (off by default), with a closed-form test of
+the late decay rate. The case files of the tutorials keep it off; the
+pages give the numbers with it on. Still not established from
+D-Settlement's documentation (equation 17.7 says "the strain").
 
 **Next:** assess tutorial 4 (ground improvement). Tutorials 5 to 7 are
 not planned.

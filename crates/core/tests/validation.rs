@@ -170,6 +170,22 @@ fn terzaghi_rejects_ck() {
     terzaghi_rejected("ck cannot be used with Terzaghi", |s| s.layers[0].soil.ck = Some(0.5));
 }
 
+/// The permeability law on natural strain belongs to `ck`, which the
+/// Terzaghi model does not have. With Darcy it is accepted, also with
+/// natural strain (where it changes nothing).
+#[test]
+fn terzaghi_rejects_ck_natural_strain() {
+    terzaghi_rejected("ck_natural_strain cannot be used with Terzaghi", |s| s.ck_natural_strain = true);
+    let mut s = example_section();
+    s.ck_natural_strain = true;
+    assert_eq!(s.validate(), Ok(()));
+    // the same rule for a column whose consolidation model was changed after it was built
+    let mut m = s.column(0.0).unwrap();
+    m.consolidation = Consolidation::Terzaghi;
+    let err = m.validate().unwrap_err();
+    assert!(matches!(&err, Error::InvalidInput(msg) if msg.contains("ck_natural_strain")), "{err}");
+}
+
 /// kv sets the storage ratio between layers: for every soil or for none.
 #[test]
 fn terzaghi_kv_for_all_soils_or_none() {

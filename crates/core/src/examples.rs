@@ -74,6 +74,7 @@ pub fn example_section() -> Section {
             StripLoad::trapezoid(90.0, -14.0, -5.0, 5.0, 14.0, 36.0),
         ],
         submergence: false,
+        ck_natural_strain: false,
         consolidation: Consolidation::Darcy,
         dz: 0.1,
         tau0: 1.0,

@@ -97,6 +97,9 @@ pub struct Section {
     pub loads: Vec<StripLoad>,
     /// account for fill and soil that settle below the water table
     pub submergence: bool,
+    /// permeability law of `ck` on natural strain while the calculation is
+    /// in linear strain, see `Model::ck_natural_strain`
+    pub ck_natural_strain: bool,
     /// target cell size [m]
     pub dz: f64,
     /// reference time of the creep law [day], 1 unless the parameters were
@@ -160,6 +163,9 @@ impl Section {
     /// Check the whole section: geometry, soils, drains and loads.
     pub fn validate(&self) -> Result<(), Error> {
         require(positive(self.tau0), || format!("tau0 must be positive, got {}", self.tau0))?;
+        require(!(self.ck_natural_strain && self.consolidation == Consolidation::Terzaghi), || {
+            "ck_natural_strain cannot be used with Terzaghi consolidation (there is no ck)".into()
+        })?;
         check_polyline("surface", &self.surface)?;
         require(!self.layers.is_empty(), || "section has no layers".into())?;
         for l in &self.layers {
@@ -333,6 +339,7 @@ impl Section {
         )?;
         m.x = x;
         m.submergence = self.submergence;
+        m.ck_natural_strain = self.ck_natural_strain;
         if let Some(d) = &self.drains {
             if x >= d.x_min && x <= d.x_max {
                 let mut pvd = d.pvd.clone();
@@ -480,6 +487,7 @@ mod tests {
             drains: None,
             loads: vec![load],
             submergence: false,
+            ck_natural_strain: false,
             consolidation: Consolidation::Darcy,
             dz: 0.25,
             tau0: 1.0,

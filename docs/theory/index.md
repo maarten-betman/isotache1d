@@ -130,7 +130,7 @@ column gives the name in the code or in the case file.
 | \( \tau \) | | day | intrinsic time; the creep rate is \( c/\tau \) |
 | RR, CR, \( C_\alpha \) | `rr`, `cr`, `c_alpha` | - | NEN-Bjerrum parameters on log10, linear strain |
 | \( k_v \), \( k_h \) | `kv`, `kh` | m/day | vertical and horizontal permeability |
-| \( c_k \) | `ck` | - | permeability-strain modulus, \( k = k_0\,10^{-\varepsilon/c_k} \) |
+| \( c_k \) | `ck` | - | permeability-strain modulus, \( k = k_0\,10^{-\varepsilon/c_k} \); with `ck_natural_strain` the natural strain is used in a linear-strain calculation |
 | \( c_v \), \( c_h \) | `cv`, `ch` | m2/day | coefficients of vertical and horizontal consolidation; Terzaghi consolidation only |
 | \( m_v \) | `mv` | - | storage of a cell relative to the other soils of the vertical; Terzaghi consolidation only |
 | \( \gamma_w \) | `GAMMA_W` | kN/m3 | unit weight of water, 9.81 |

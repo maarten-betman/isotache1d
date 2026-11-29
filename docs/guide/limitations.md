@@ -166,6 +166,14 @@ spread of the strip loads with depth. Everything else is one-dimensional.
   small strain. At the 35 to 40 % strain of the peat at
   [Bloemendalerpolder](../validation/bloemendalerpolder.md) the difference
   changes the settlement at half a year by more than 0.1 m.
+- **`ck_natural_strain` is an empirical option.** It makes the
+  permeability law use natural strain in a linear-strain calculation. It
+  was added because it brings the model closer to D-Settlement on two
+  tutorials of one site (the lead during construction falls from about
+  0.22 m to 0.06 to 0.08 m). It is not established that D-Settlement
+  works this way, there is no laboratory basis given for it here, and
+  after construction it is slightly further from D-Settlement (0.03 m at
+  day 900 to 1000). It is off by default.
 - **Vacuum does not act on the surface.** The top boundary stays at zero
   excess pore pressure while the drain is at underpressure, so part of the
   vacuum is lost through the top: 1 kPa of vacuum gives 0.88 kPa on
@@ -262,6 +270,8 @@ What has not been checked:
   Tutorial 3 (the same embankment with fourteen stages and a plate fit)
   shows the same on both counts, see
   [D-Settlement tutorial 3](../validation/dsettlement-tutorial-3.md).
+  With `ck_natural_strain = true` the difference during construction
+  falls to about a third.
   That difference grows with strain and is not resolved: with a
   permeability from a consolidation coefficient and strains of tens of
   percent, treat the pore pressures during construction with care. The

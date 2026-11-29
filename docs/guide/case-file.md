@@ -79,6 +79,7 @@ of the soil.
 | `growth` | float | - | 1.15 | >= 1 |
 | `dt_max` | float | day | 250.0 | positive |
 | `submergence` | bool | | `false` | |
+| `ck_natural_strain` | bool | | `false` | `consolidation = "darcy"` only |
 | `tau0` | float | day | 1.0 | positive |
 
 - **`strain`**. With `"natural"` the strain is \( \ln(h_0/h) \) and the
@@ -191,6 +192,17 @@ k = k_0 \cdot 10^{-\varepsilon / c_k}
 
 for both `kv` and `kh`, with \( \varepsilon \) the strain in the strain
 measure of the case. Without `ck` the permeability is constant.
+
+With `settings.ck_natural_strain = true` in a case with
+`strain = "linear"`, the law uses the natural strain
+\( -\ln(1-\varepsilon) \) instead, so the permeability falls faster at
+large strain: \( k = k_0 (1-\varepsilon)^{\ln 10/c_k} \). The rest of
+the calculation stays in linear strain. The setting applies to every soil
+with `ck`. It changes nothing with `strain = "natural"` and is rejected
+with `consolidation = "terzaghi"`. Use it for a permeability that was
+derived from a consolidation coefficient (`darcy-from-cv`) when strains
+reach tens of percent and the result is to be compared with D-Settlement,
+see [Consolidation and vertical drains](../theory/consolidation.md#strain-dependent-permeability).
 
 `ck` is rejected for a soil with `ocr` in a layer that lies at the surface.
 With `ocr` the preconsolidation stress goes to zero at the surface, the top

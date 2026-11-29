@@ -213,6 +213,44 @@ relation in the code is then linear in \( \ln(1+e) \) and not in \( e \).
 The two agree for small strain. For large strain `ck` is a parameter of
 the natural-strain calculation and, like a, b and c, is not converted.
 
+**The law on natural strain in a linear-strain calculation.** With
+`settings.ck_natural_strain = true` and `strain = "linear"` the factor is
+evaluated with the natural strain \( -\ln(1-\varepsilon) \) of the cell,
+while everything else stays in linear strain:
+
+\[
+k = k_0 \cdot 10^{\ln(1-\varepsilon) / c_k}
+  = k_0 \,(1-\varepsilon)^{\ln 10 / c_k}
+  = k_0 \left( \frac{h}{h_0} \right)^{\ln 10 / c_k}
+\]
+
+- At small strain the two forms are the same. At 50 % strain and
+  \( c_k = 0.4 \) the factor is 0.018 instead of 0.056.
+- The permeability goes to zero when a cell is squeezed flat, which the
+  default law does not do. \( 1-\varepsilon \) is kept above
+  \( 10^{-9} \) in the law.
+- The option is off by default. With `strain = "natural"` it changes
+  nothing, because the strain is natural already. It is rejected with
+  Terzaghi consolidation.
+- The reason for the option is empirical. With a permeability derived
+  from \( c_v \) and strains of tens of percent, it brings this model
+  much closer to D-Settlement during construction, see
+  [D-Settlement tutorial 2](../validation/dsettlement-tutorial-2.md) and
+  [tutorial 3](../validation/dsettlement-tutorial-3.md). The D-Settlement
+  manual gives the law as \( 10^{-\varepsilon/c_k} \) with "the strain"
+  and does not say which strain, so it is not established that
+  D-Settlement works this way.
+- With the option a permeability from `darcy_from_cv` no longer gives a
+  constant \( c_v \) on the virgin line: \( c_v \) falls as the strain
+  grows.
+
+The unit test `ck_on_natural_strain_sets_the_late_decay_rate` checks both
+forms: an elastic layer under a load of nine times its stress ends at a
+uniform strain of 46 %, and late in the consolidation the excess pore
+pressure decays at the rate \( \pi^2 c_v/(4H^2) \) with the permeability
+of that strain. The model gives that rate within 1 % with and without
+the option; the two rates differ by a factor of two.
+
 !!! note "Source not opened"
     The correlation \( C_k \approx 0.5\, e_0 \) is attributed to Tavenas et
     al. (1983) in later papers. The 1983 paper was not opened for this
@@ -264,8 +302,9 @@ fill that start above the water table need the submergence option, see
 
 !!! note "What is not verified"
     The test set has no closed-form check of the rate of consolidation
-    with natural strain or with `ck`. The verification tests on this page
-    all use linear strain and constant permeability.
+    with natural strain. For `ck` there are two: the late decay rate at a
+    known final strain (above) and the solution of Davis and Raymond
+    (below), both with linear strain.
 
 ### Ramp loading
 

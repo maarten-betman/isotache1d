@@ -247,6 +247,7 @@ shows what `ck` does:
 | the case file | 3.147 | 3.375 | 3.581 | 3.777 | 1.05 |
 | ck times 0.75 | 3.006 | 3.284 | 3.568 | 3.776 | 3.20 |
 | ck times 0.6 | 2.782 | 3.082 | 3.524 | 3.771 | 6.20 |
+| `ck_natural_strain = true` | 2.987 | 3.241 | 3.552 | 3.773 | 3.58 |
 | constant permeability (no ck) | 3.223 | 3.411 | 3.586 | 3.778 | 0.03 |
 | submergence off | 3.283 | 3.501 | 3.713 | 3.917 | 1.17 |
 | cell size 0.02 m | 3.147 | 3.375 | 3.581 | 3.778 | 1.05 |
@@ -257,6 +258,14 @@ of the tutorial, so the case file keeps `ck` = CR. One reading is that
 D-Settlement evaluates the law with a strain measure that grows faster
 than the linear strain at large compression. This has not been
 established from its documentation, and the case is not tuned to it.
+
+The setting `ck_natural_strain = true` does this: the permeability law
+then uses natural strain while the calculation stays in linear strain.
+With it the lead at day 140 falls from 0.24 m to 0.08 m and the excess
+head at day 139 rises from 1.05 m to 3.58 m, against 4.42 m in
+D-Settlement. At day 900 the settlement is 0.017 m below D-Settlement
+instead of 0.012 m above it. The case files do not use the setting; see
+[Consolidation and vertical drains](../theory/consolidation.md#strain-dependent-permeability).
 
 Splitting the peat into thinner soils for the conversion does not matter
 here: the stress in the peat hardly changes with depth, and the drains

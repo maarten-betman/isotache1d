@@ -217,9 +217,35 @@ def own_fit():
     finish(ax, "time [day]", "settlement at x = 50 m [m]", "fit", invert=True, xlim=(15, 1e4))
 
 
+def natural_strain_option():
+    """The cases with `ck_natural_strain = true`: the permeability law on natural strain."""
+    plates = reference("plates.csv")
+    rows, fitrows = [], []
+    when = (176.0, 288.0, 538.0, 1000.0, 10000.0)
+    for name in ("3a", "3b"):
+        ref, ref_head = reference(f"dsettlement_{name}.csv"), reference(f"dsettlement_{name}_head.csv")
+        excess = ref_head["head_m"] - ref_head["head_m"][0]
+        d = [float(np.interp(x, ref["t_day"], ref["s_x50_m"])) for x in when]
+        rows.append((name, "D-Settlement", *[f"{v:.3f}" for v in d], f"{float(np.interp(287.9, ref_head['t_day'], excess)):.2f}"))
+        imp = [f"{imperfection(ref['t_day'], ref['s_x50_m'], plates):.3f}"]
+        for label, on in (("this model, the case file", False), ("this model, ck_natural_strain = true", True)):
+            case = load_case(name)
+            case["settings"]["ck_natural_strain"] = on
+            t, s = centre(run(case, xs=[50.0]))
+            head = head_at(run(case, xs=[50.0], times=[287.9]), 0)
+            rows.append((name, label, *[f"{float(np.interp(x, t, s)):.3f}" for x in when], f"{head:.2f}"))
+            imp.append(f"{imperfection(t, s, plates):.3f}")
+        fitrows.append((name, *imp))
+    table("With the permeability law on natural strain, x = 50 m: settlement [m] and excess head at day 287.9 [m]",
+          ["variant", "curve", "176 d", "288 d", "538 d", "1000 d", "10 000 d", "head"], rows)
+    table("Difference with the plate readings [m]",
+          ["variant", "D-Settlement", "this model, the case file", "this model, ck_natural_strain = true"], fitrows)
+
+
 if __name__ == "__main__":
     settlement()
     verticals()
     head()
+    natural_strain_option()
     if "--no-fit" not in __import__("sys").argv:
         own_fit()

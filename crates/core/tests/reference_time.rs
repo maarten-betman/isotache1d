@@ -37,6 +37,7 @@ fn layer(precon: Precon, tau0: f64) -> Section {
         drains: None,
         loads: Vec::new(),
         submergence: false,
+        ck_natural_strain: false,
         dz: 0.25,
         tau0,
     }

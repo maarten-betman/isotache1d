@@ -207,16 +207,42 @@ This is the pattern of tutorial 2: the difference grows with the strain,
 so it lies in how the permeability falls with strain. See the discussion
 on [that page](dsettlement-tutorial-2.md#discussion).
 
+### With the permeability law on natural strain
+
+The case files use the default permeability law. With
+`ck_natural_strain = true` the law uses natural strain while the
+calculation stays in linear strain. Settlement at x = 50 m, and the
+excess head in the middle of the peat at day 287.9:
+
+| Variant | Curve | 176 days [m] | 288 days [m] | 538 days [m] | 1000 days [m] | 10 000 days [m] | Head [m] |
+|---|---|---|---|---|---|---|---|
+| 3a | D-Settlement | 1.996 | 3.017 | 3.570 | 3.610 | 3.747 | 0.53 |
+| 3a | this model, the case file | 2.211 | 3.234 | 3.657 | 3.610 | 3.752 | -2.77 |
+| 3a | this model, `ck_natural_strain = true` | 2.107 | 3.079 | 3.558 | 3.584 | 3.745 | -0.17 |
+| 3b | D-Settlement | 1.932 | 2.846 | 3.333 | 3.355 | 3.484 | -0.01 |
+| 3b | this model, the case file | 2.139 | 3.025 | 3.397 | 3.350 | 3.487 | -3.02 |
+| 3b | this model, `ck_natural_strain = true` | 2.053 | 2.923 | 3.343 | 3.339 | 3.483 | -1.14 |
+
+- The lead at day 288 falls from 0.22 m to 0.06 m in 3a and from 0.18 m
+  to 0.08 m in 3b. At day 176 about half of the lead remains.
+- At day 1000 the setting gives 0.016 to 0.026 m less than D-Settlement,
+  where the case file is within 0.005 m.
+- The head moves towards D-Settlement but stays 0.7 to 1.1 m below it.
+
+The setting was not fitted to this case: it has no parameter. It is
+described in
+[Consolidation and vertical drains](../theory/consolidation.md#strain-dependent-permeability).
+
 ### Against the plate readings
 
 The tutorial measures a fit by the root of the sum of squared
 differences with the readings divided by n − 1, which it calls the
 imperfection:
 
-| Variant | D-Settlement [m] | this model [m] |
-|---|---|---|
-| 3a, initial prediction | 0.191 | 0.322 |
-| 3b, with the fit factors of D-Settlement | 0.038 | 0.140 |
+| Variant | D-Settlement [m] | this model [m] | this model, `ck_natural_strain = true` [m] |
+|---|---|---|---|
+| 3a, initial prediction | 0.191 | 0.322 | 0.213 |
+| 3b, with the fit factors of D-Settlement | 0.038 | 0.140 | 0.072 |
 
 The manual quotes 0.19 m and 0.04 m for D-Settlement. The readings lie
 on the side of D-Settlement during construction. The factors of 3b were

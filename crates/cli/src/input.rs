@@ -111,6 +111,9 @@ struct SettingsIn {
     dt_max: f64,
     #[serde(default)]
     submergence: bool,
+    // permeability law of ck on natural strain in a linear-strain calculation
+    #[serde(default)]
+    ck_natural_strain: bool,
     #[serde(default)]
     consolidation: ConsolidationIn,
     // reference time of the creep law [day]
@@ -352,6 +355,7 @@ impl Case {
             drains,
             loads,
             submergence: set.submergence,
+            ck_natural_strain: set.ck_natural_strain,
             dz: set.dz,
             tau0: set.tau0,
         };

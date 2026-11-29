@@ -176,6 +176,9 @@ def sensitivity():
                 s["ck"] *= factor
         row(f"ck times {factor:g}", case)
     case = copy.deepcopy(base)
+    case["settings"]["ck_natural_strain"] = True
+    row("ck_natural_strain = true", case)
+    case = copy.deepcopy(base)
     for s in case["soil"]:
         s.pop("ck", None)
     row("constant permeability (no ck)", case)
