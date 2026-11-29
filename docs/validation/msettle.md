@@ -549,7 +549,8 @@ Full settlement curves are compared with D-Settlement on the first
 tutorial of its user manual, see
 [D-Settlement tutorial 1](dsettlement-tutorial-1.md), and on an
 embankment with drains in
-[D-Settlement tutorial 2](dsettlement-tutorial-2.md).
+[D-Settlement tutorial 2](dsettlement-tutorial-2.md) and
+[D-Settlement tutorial 3](dsettlement-tutorial-3.md).
 
 ## References
 

@@ -44,6 +44,7 @@ nav = [
     { "MSettle manual benchmarks" = "validation/msettle.md" },
     { "D-Settlement tutorial 1 (site preparation)" = "validation/dsettlement-tutorial-1.md" },
     { "D-Settlement tutorial 2 (embankment with drains)" = "validation/dsettlement-tutorial-2.md" },
+    { "D-Settlement tutorial 3 (settlement plate fit)" = "validation/dsettlement-tutorial-3.md" },
     { "Laboratory: Osaka Bay clay, specimen thickness" = "validation/osaka-thickness.md" },
     { "Field: Bloemendalerpolder (peat, with and without drains)" = "validation/bloemendalerpolder.md" },
     { "Field: Ballina (soft clay with drains)" = "validation/ballina.md" },

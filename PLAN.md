@@ -512,7 +512,7 @@ FOSM, horizontal displacements, rectangular and circular loads, the
 approximate submerging model. Benchmarks that need these stay in the
 not-reproduced table.
 
-### Step 3: tutorials of the user manual as example cases (tutorials 1 and 2 done)
+### Step 3: tutorials of the user manual as example cases (tutorials 1, 2 and 3 done)
 
 Changed from the first plan to the convention of the other validation
 cases: one folder `validation/dsettlement-tutorial-<n>/` per tutorial with
@@ -547,10 +547,31 @@ established from its documentation. **ASK** the owner whether the
 permeability law should get an option for this; it would touch
 convention 5 and `ck`.
 
-**Next: tutorial 3** (the same site with fourteen measured load stages
-and dewatering, then the plate fit with `Tutorial-3.txt`). The raw
-D-Settlement files are needed again: if the session's scratch copy is
-gone, the owner uploads the zip again.
+**Tutorial 3 (done: 3a, 3b; 3c not).** Fourteen stages of Table 10.1,
+drains from day 20, underpressure from day 154 to 538. From day 1000 on
+the centre agrees within 0.005 m and the residual settlement within
+0.009 m, for 3a and for 3b (D-Settlement's fit factors applied to the
+soils). During construction this model is up to 0.22 m (11 %) ahead and
+the heads differ by metres, as in tutorial 2. The order of the five fit
+factors in the `.sli` file is not documented; it was taken from their
+default weights (ratios 10, CR 4, POP 3, cv 1) and confirmed by the end
+value (3.487 against 3.484 m). 3c (reliability with a Bayesian update
+after the fit) has no counterpart here.
+
+Fit of this model on the 43 readings: `k` and `b` of the peat give
+k × 0.47, CR × 0.87, imperfection 0.072 m (D-Settlement 0.038), 3.43 m
+at 10 000 days (3.48). Four parameters reach 0.041 m with POP +71 kPa
+and c × 2.8: no prior weights. A fit of `k`, `b`, `c`, `pop` of clay and
+peat together (eight parameters, clay 0.3 m thick) ran more than ten
+minutes and was stopped; not investigated.
+
+The scratch experiment of tutorial 2 (natural strain in the permeability
+law) repeated on tutorial 3: the lead at day 288 falls from 0.22 to
+0.06 m in 3a, and the imperfection of 3b from 0.140 to 0.072 m. Two
+cases now point the same way; the **ASK** above stands.
+
+**Next:** assess tutorial 4 (ground improvement). Tutorials 5 to 7 are
+not planned.
 
 ### Step 4: documentation
 

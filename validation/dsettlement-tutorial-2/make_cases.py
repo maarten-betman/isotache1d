@@ -78,15 +78,27 @@ def loads(preload=None):
     return out
 
 
-def case(preload=None, pattern="triangular", vacuum=None):
+def case(preload=None, pattern="triangular", vacuum=None, load=None, t_install=None, fit=None, times=None):
+    """`load`, `t_install`, `fit` and `times` are for tutorial 3: other load stages, a
+    start of drainage, D-Settlement's fit factors on the soil parameters, other output times."""
     clay = dict(name="clay", gamma_unsat=13.94, gamma_sat=13.94, rr=0.132, cr=0.237, c_alpha=0.0262, pop=5.12,
                 cv=2.47e-8 * DAY)
     peat = dict(name="peat", gamma_unsat=10.15, gamma_sat=10.15, rr=0.186, cr=0.409, c_alpha=0.0312, pop=7.88,
                 cv=3.05e-7 * DAY)
     sand = dict(name="sand", gamma_unsat=17.0, gamma_sat=20.0, rr=1e-4, cr=0.0023, c_alpha=0.0, pop=0.0, cv=1e4)
+    if fit:   # the factors act before the permeability is derived from cv
+        for s in (clay, peat):
+            cr = s["cr"]
+            s["cv"] *= fit["cv"]
+            s["pop"] = round(s["pop"] * fit["pop"], 4)
+            s["cr"] = round(cr * fit["cr"], 5)
+            s["rr"] = round(s["rr"] / cr * fit["rr_over_cr"] * s["cr"], 5)
+            s["c_alpha"] = round(s["c_alpha"] / cr * fit["ca_over_cr"] * s["cr"], 6)
     dw = round(2 * (0.1 + 0.003) / np.pi, 5)   # strip of 100 x 3 mm
     # the drains go to -7.5 m; `length` is below the surface, here that of x = 50 m
     drains = dict(x_min=0.0, x_max=103.0, spacing=1.0, pattern=pattern, dw=dw, ds=dw, kh_ks=1.0, length=5.64)
+    if t_install:
+        drains["t_install"] = t_install
     if vacuum:
         drains.update(vacuum=vacuum[0], t_vacuum_start=vacuum[1], t_vacuum_end=vacuum[2])
     terzaghi = dict(
@@ -94,7 +106,7 @@ def case(preload=None, pattern="triangular", vacuum=None):
         settings=dict(strain="linear", bottom="drained", dz=0.05, consolidation="terzaghi"),
         soil=[clay, peat, sand],
         layer=[dict(soil="clay", base=flat(-2.15)), dict(soil="peat", base=flat(-7.6)), dict(soil="sand", base=flat(-15.0))],
-        drains=drains, load=loads(preload), output=dict(xs=XS, times=TIMES),
+        drains=drains, load=load if load is not None else loads(preload), output=dict(xs=XS, times=times or TIMES),
     )
     rows = iso.darcy_from_cv(terzaghi, x=50.0)
     darcy = copy.deepcopy(terzaghi)

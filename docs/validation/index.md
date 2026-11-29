@@ -73,6 +73,15 @@ the peat is a quarter of that of D-Settlement. The difference grows with
 strain and is not resolved. See
 [D-Settlement tutorial 2](dsettlement-tutorial-2.md).
 
+**Tutorial 3 of D-Settlement.** The same embankment with fourteen load
+stages, removal of fill and an underpressure, and a fit on 43 settlement
+plate readings. From day 1000 on the two programs agree within 0.005 m
+under the centre, also with the fit factors of D-Settlement applied.
+During construction this model is again faster, by up to 11 %. A fit of
+this model on the readings (permeability and CR of the peat) predicts
+3.43 m at 10 000 days, against 3.48 m from the fit of D-Settlement. See
+[D-Settlement tutorial 3](dsettlement-tutorial-3.md).
+
 ## Published cases
 
 Each case has a first run with parameters taken from the publication and

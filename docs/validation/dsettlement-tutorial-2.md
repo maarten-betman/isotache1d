@@ -133,7 +133,6 @@ limit of 0.15 m:
 | 2e | 35 | 0.148 | 0.151 | +0.003 |
 | 2e | 50 | 0.141 | 0.141 | +0.001 |
 | 2e | 67 | 0.149 | 0.152 | +0.003 |
-[figure] dsettlement_tutorial2_settlement.png
 
 Both programs find that variant 2c does not meet the limit at the centre
 and that variant 2e does. For variant 2d D-Settlement has 0.146 m at the
@@ -180,9 +179,6 @@ centre, just under the limit, and this model 0.158 m, just over it.
 | 2e | 10 000 | 67 | 3.670 | 3.721 | +0.051 |
 | 2e | 10 000 | 103 | 1.021 | 1.072 | +0.051 |
 | 2e | 10 000 | 128 | 0.114 | 0.111 | -0.003 |
-[figure] dsettlement_tutorial2_trough.png
-2c: largest excess head, D-Settlement 6.48 m at day 140, this model 4.10 m at day 98
-2e: largest excess head, D-Settlement 4.87 m at day 140, this model 3.39 m at day 35
 
 At the end the centre agrees within 0.008 m. Under the edges of the crest
 (x = 35 and 67 m) this model gives 0.05 m more, and at the toes (x = 0
@@ -219,7 +215,6 @@ Excess hydraulic head at x = 50 m, at the point that the tutorial uses
 | 2e | 200 | 1.51 | -2.85 | -4.36 |
 | 2e | 400 | -2.43 | -3.37 | -0.95 |
 | 2e | 900 | -0.58 | 0.01 | +0.59 |
-[figure] dsettlement_tutorial2_head.png
 
 In the first two stages the two programs agree within 0.12 m of head.
 After that D-Settlement dissipates the pore pressure more and more

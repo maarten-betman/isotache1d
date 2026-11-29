@@ -250,7 +250,7 @@ What has not been checked:
   23.2 verification report are reproduced at the precision of the tables.
   Settlements during consolidation are not comparable in general:
   D-Settlement's Terzaghi model is a different method.
-- **Comparison with D-Settlement on full cases: two tutorials.** Tutorial
+- **Comparison with D-Settlement on full cases: three tutorials.** Tutorial
   1 of the D-Settlement manual (no drains) agrees within 0.004 m at the
   end for the drained and Darcy variants, see
   [D-Settlement tutorial 1](../validation/dsettlement-tutorial-1.md).
@@ -259,6 +259,9 @@ What has not been checked:
   faster, with 8 to 10 % more settlement and a quarter of the excess pore
   pressure at the end of construction, see
   [D-Settlement tutorial 2](../validation/dsettlement-tutorial-2.md).
+  Tutorial 3 (the same embankment with fourteen stages and a plate fit)
+  shows the same on both counts, see
+  [D-Settlement tutorial 3](../validation/dsettlement-tutorial-3.md).
   That difference grows with strain and is not resolved: with a
   permeability from a consolidation coefficient and strains of tens of
   percent, treat the pore pressures during construction with care. The
