@@ -7,9 +7,10 @@ written for: natural strain, strains of 35 to 40 %.
 Summary of the result. With the laboratory parameters of the publication and no
 adjustment (blind run):
 
-- Embankment 2 (drains): computed settlement stays within 0.10 m of the two
-  centre gauges at all 22 readings up to day 1171; RMS difference 0.05 m and
-  0.04 m on a settlement of 2.2 m.
+- Embankment 2 (drains): from day 93 to day 1171 the computed settlement
+  stays within 0.04 m of the two centre gauges, on a settlement of 2.2 m.
+  During the first stages it is up to 0.19 m too large. RMS difference over
+  all 22 readings: 0.05 m and 0.04 m.
 - Embankment 1 (no drains): the settlement after three years is right
   (1.52 m computed, 1.53 m measured at day 1171, gauge T1-8), but the
   computed consolidation is far too slow (0.93 m against 1.32 m at day 183;
@@ -288,7 +289,7 @@ because it was fitted to the readings times 0.9.
 ## Discussion
 
 **Compression.** With the laboratory a, b, c and POP the model gives the
-measured settlement of Embankment 2 from day 93 on (within 0.03 m) and of
+measured settlement of Embankment 2 from day 93 on (within 0.04 m) and of
 Embankment 1 at day 1171 (-0.02 m at T1-8, +0.05 m at T1-7). The readings
 are used as measured. Hoefsloot (2015b) concludes that b had to be 30 % lower
 and c 2.1 times higher. That conclusion rests on the factor 0.9 for
@@ -299,7 +300,7 @@ Embankment 2. In this model the lower b and higher c make Embankment 2 worse
 may do so for the wrong reason.
 
 **Creep rate at the end of the record.** From day 822 to day 1171 gauge T2-8
-settles 0.024 m and the blind run 0.018 m; gauge T1-8 settles 0.026 m, the
+settles 0.027 m and the blind run 0.021 m; gauge T1-8 settles 0.026 m, the
 blind run 0.06 m (still consolidating) and the calibrated run 0.03 m. The
 record is too short to test c separately from the consolidation.
 
