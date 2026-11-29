@@ -17,8 +17,9 @@ are in the [results](#results).
 
 The Swedish Geotechnical Institute (SGI) built the Skå-Edeby test field in
 1957, on an island about 25 km west of Stockholm, to study the consolidation
-of soft clay with and without vertical sand drains (Hansbo 1960). The field
-has been observed ever since.
+of soft clay with and without vertical sand drains (Mesri and Huvaj-Sarihan
+2009; Gündüz 2008). The original report is Hansbo (1960). The field was
+still observed in 2002.
 
 The ground is about 12 m of soft clay over rock or till: a thin dry crust,
 grey-green slightly organic clay to about 3 m, and grey and grey-brown varved
@@ -294,7 +295,7 @@ Root mean square difference: 0.19 m (I, 0.9 m), 0.11 m (I, 1.5 m), 0.12 m
 
 The settlement after 2000 days is now within 3 % for the sectors at 1.5 m
 and 2.2 m. During consolidation the model is ahead of the observations at
-these two spacings by 0.13 to 0.20 m at 500 days.
+these two spacings, by 0.19 m and 0.20 m at 500 days.
 
 **Step B, smear.** One more number was fitted to the three sectors of area I
 together: the ratio `kh_ks`, with the smear zone diameter kept at
@@ -337,30 +338,32 @@ the sources that were opened cannot separate them:
   of ±2 kPa. The calibration asks for about 16 kPa, an overconsolidation
   ratio of about 1.4 at 6 m depth instead of 1.04. That is not what the
   published profile shows. In an isotache model the preconsolidation
-  pressure belongs to the reference time of 1 day, and a value from
-  constant-rate-of-strain tests (the SGI standard) is not the same quantity.
-  The shift therefore also absorbs this difference and any error in b.
-- b. The compression indices are the estimates of a secondary source. A
-  lower b with the original POP fits area IV about as well: the fit of two
-  numbers on one curve is not unique.
-- c. The ratio c/b = 0.04 is assumed. Between 1500 and 9000 days the sector
-  at 0.9 m settled 0.13 m; the calibrated model gives 0.16 m over the same
-  interval (1.00 m to 1.16 m), so c is of the right order.
+  pressure belongs to the reference time of 1 day. The type of test behind
+  the published profile is not known here, so the two need not be the same
+  quantity. The shift also absorbs this difference and any error in b.
+- b. The compression indices are the estimates of a secondary source. The
+  fit of two numbers on one curve is not unique: a, b and c multiplied by
+  0.7, with POP and permeability as in the blind run, give a root mean
+  square difference of 0.025 m for area IV (1.11 m in 2002) and 0.08 to
+  0.16 m for the drained areas without smear.
+- c. The ratio c/b = 0.04 is assumed. Between 1460 and 9040 days the sector
+  at 0.9 m settled 0.13 m; the calibrated model gives 0.17 m over the same
+  interval (0.98 m to 1.16 m), so c is of the right order and somewhat
+  high.
 
 The calibrated POP is therefore a fitting number, not an estimate of the
 preconsolidation pressure at Skå-Edeby.
 
 **Permeability.** The multiplier of 1.76 gives \(k_v\) between 9.5e-5 and
 1.4e-4 m/day. This is within a factor of two of the values quoted by
-Gündüz (2008). Mesri and Huvaj-Sarihan (2009) likewise find a field
-coefficient of consolidation for area IV above their value from the drained
-sectors' laboratory-based analysis is not stated; they report 0.93 to
-1.04 m2/year for area IV.
+Gündüz (2008). The multiplier depends on the POP shift, because a higher
+POP makes the clay stiffer during the first part of the loading; it is not
+an independent estimate of the permeability.
 
 **The drain formulation.** With soil parameters from the undrained area and
 no smear, the model reaches the observed settlement at 2000 days and later
-for the spacings 1.5 m and 2.2 m, but consolidates too fast: +30 % and
-+45 % at 500 days. One smear ratio of 3.1 for all spacings brings both
+for the spacings 1.5 m and 2.2 m, but consolidates too fast: +0.19 m
+(+30 %) and +0.20 m (+45 %) at 500 days. One smear ratio of 3.1 for all spacings brings both
 sectors within 0.08 m at all tabulated times and the root mean square
 difference to 0.05 m. The order of the three spacings and the ratio of their
 consolidation times are reproduced with one set of parameters. A smear zone
