@@ -512,7 +512,7 @@ FOSM, horizontal displacements, rectangular and circular loads, the
 approximate submerging model. Benchmarks that need these stay in the
 not-reproduced table.
 
-### Step 3: tutorials of the user manual as example cases (tutorials 1, 2 and 3 done)
+### Step 3: tutorials of the user manual as example cases (tutorials 1 to 4 done)
 
 Changed from the first plan to the convention of the other validation
 cases: one folder `validation/dsettlement-tutorial-<n>/` per tutorial with
@@ -605,8 +605,23 @@ sub-steps, Fourier interpolation along the vertical). Asking Deltares
 or running D-Settlement with constant permeability (StorageType 1)
 would settle more than further guessing.
 
-**Next:** assess tutorial 4 (ground improvement). Tutorials 5 to 7 are
-not planned.
+**Tutorial 4 (done: method 2; method 1 as reference only).** 10 m
+embankment on 15 m of peat with a sand replacement, abc with natural
+strain, Darcy from cv, no drains. Settlement 2 to 4 % below
+D-Settlement over 10 000 days (1.810 against 1.854 m), excess head
+within 0.5 m at every depth on up to 21 m. The peat is split into
+twenty soils of 1 m for `darcy_from_cv`; as one soil the settlement at
+1000 days is 12 % low. Not explained: the 2 to 4 % (0.01 m of 0.044 m
+is the weight of the submerged sand). Method 1 needs an initial load on
+an imaginary surface, which the model does not have.
+
+For the open question of tutorials 2 and 3: with vertical flow and
+natural strain up to 22 % the two programs agree on the heads, with
+`ck` = b ln 10. The disagreement there is at linear strain above 60 %
+with drains.
+
+**Next:** nothing planned. Tutorials 5 to 7 (sand screens, reliability,
+horizontal displacements) need features the model does not have.
 
 ### Step 4: documentation
 

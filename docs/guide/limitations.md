@@ -261,7 +261,7 @@ What has not been checked:
   23.2 verification report are reproduced at the precision of the tables.
   Settlements during consolidation are not comparable in general:
   D-Settlement's Terzaghi model is a different method.
-- **Comparison with D-Settlement on full cases: three tutorials.** Tutorial
+- **Comparison with D-Settlement on full cases: four tutorials.** Tutorial
   1 of the D-Settlement manual (no drains) agrees within 0.004 m at the
   end for the drained and Darcy variants, see
   [D-Settlement tutorial 1](../validation/dsettlement-tutorial-1.md).
@@ -275,6 +275,11 @@ What has not been checked:
   [D-Settlement tutorial 3](../validation/dsettlement-tutorial-3.md).
   With `ck_natural_strain = true` the difference during construction
   falls to about a third.
+  Tutorial 4 (natural strain, vertical flow, strains up to 22 %) agrees
+  within 4 % in settlement and 5 % in pore pressure, see
+  [D-Settlement tutorial 4](../validation/dsettlement-tutorial-4.md); a
+  permeability from a consolidation coefficient must then be given per
+  depth, by splitting a thick layer into soils.
   That difference grows with strain and is not resolved: with a
   permeability from a consolidation coefficient and strains of tens of
   percent, treat the pore pressures during construction with care. The

@@ -84,6 +84,14 @@ this model on the readings (permeability and CR of the peat) predicts
 with `ck_natural_strain` it predicts 3.50 m. See
 [D-Settlement tutorial 3](dsettlement-tutorial-3.md).
 
+**Tutorial 4 of D-Settlement.** An embankment of 10 m on 15 m of peat
+with a sand replacement, a/b/c model with natural strain, no drains. The
+settlement is 2 to 4 % below that of D-Settlement over 10 000 days, and
+the excess head agrees within 0.5 m at every depth on heads of up to
+21 m. Here this model is not faster than D-Settlement: the flow is
+vertical and the strain stays below 22 %. See
+[D-Settlement tutorial 4](dsettlement-tutorial-4.md).
+
 ## Published cases
 
 Each case has a first run with parameters taken from the publication and
