@@ -7,7 +7,8 @@ The input is that of the tutorial (D-Settlement user manual 23.2, chapter 8,
 Table 8.1) and of the input files Tutorial-1a.sli to 1e.sli that are
 installed with D-Settlement 23.2.1, for what the manual shows only in
 screenshots: the unit weights of the load (17 and 19 kN/m3) and the
-piezometric lines per layer.
+piezometric lines per layer. One value differs from the tutorial: C_alpha of
+the sand is 1e-5 in place of 0, see soils().
 
 D-Settlement's Darcy model takes the consolidation coefficient of the
 tutorial and turns it into a permeability that falls with strain, at every
@@ -26,6 +27,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 DAY = 86400.0
 WIDE = 1e6   # the loads of the tutorial are 100 m wide, the vertical in the middle: no spreading
 SUB = 0.5    # thickness of the soils the clay is split into for the Darcy variants [m]
+SAND_C_ALPHA = 1e-5   # in place of the 0 of the tutorial, see soils()
 TIMES = [1.0, 10.0, 100.0, 200.0, 300.0, 600.0, 1500.0, 10000.0]
 
 
@@ -36,7 +38,10 @@ def flat(y):
 def soils(kind, t_age=None):
     organic = dict(name="clay organic", gamma_unsat=14.0, gamma_sat=14.0, rr=0.03, cr=0.23, c_alpha=0.02)
     sandy = dict(name="clay sandy", gamma_unsat=16.0, gamma_sat=16.0, rr=0.0125, cr=0.15, c_alpha=0.007)
-    sand = dict(name="sand", gamma_unsat=18.0, gamma_sat=20.0, rr=1e-4, cr=0.0023, c_alpha=0.0, ocr=1.0)
+    # The tutorial gives the sand C_alpha = 0. In this model all strain on the virgin line comes from
+    # the creep term, so with 0 only RR would act (0.1 mm). D-Settlement compresses the sand with CR
+    # (2.5 mm). A very small C_alpha gives that here: the virgin strain then comes at once.
+    sand = dict(name="sand", gamma_unsat=18.0, gamma_sat=20.0, rr=1e-4, cr=0.0023, c_alpha=SAND_C_ALPHA, ocr=1.0)
     if t_age is None:
         organic["ocr"], sandy["ocr"] = 2.69, 1.66
     else:

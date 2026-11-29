@@ -2,8 +2,8 @@
 
 Run from the repository root:  python3 validation/dsettlement-tutorial-1/plot.py
 Needs numpy, matplotlib and isotache_settlement. Writes
-docs/assets/figures/dsettlement_tutorial1_settlement.png and
-dsettlement_tutorial1_head.png and prints the numbers used in
+docs/assets/figures/dsettlement_tutorial1_settlement.png,
+dsettlement_tutorial1_terzaghi.png and dsettlement_tutorial1_head.png and prints the numbers used in
 docs/validation/dsettlement-tutorial-1.md.
 
 The curves of D-Settlement are in dsettlement_1*.csv; their headers say
@@ -35,6 +35,7 @@ LABELS = {"1a": "1a Darcy, submergence", "1b": "1b Darcy", "1c": "1c Terzaghi", 
           "1e": "1e Darcy, equivalent age 200 days"}
 TIMES = [1.0, 10.0, 100.0, 200.0, 300.0, 600.0, 1500.0, 10000.0]
 HEAD_DEPTH = 3.5
+SAND_TOP = 6.0
 
 
 def load_case(name):
@@ -66,6 +67,107 @@ def table(title, header, rows):
     print("|" + "---|" * len(header))
     for r in rows:
         print("| " + " | ".join(str(v) for v in r) + " |")
+
+
+def degree_of_consolidation(t, cv, d, terms=400):
+    """Terzaghi's average degree of consolidation of a layer with drainage length d."""
+    tv = cv * np.maximum(np.asarray(t, float), 0.0) / d**2
+    m = (2 * np.arange(terms) + 1) * np.pi / 2
+    return np.where(tv > 0, 1 - np.sum(2 / m**2 * np.exp(-np.outer(tv, m**2)), axis=1), 0.0)
+
+
+def dsettlement_rule(t, drained):
+    """D-Settlement's Terzaghi model, from a drained calculation.
+
+    `drained(unloading)` gives the settlement of the drained calculation at
+    the times t, of the clay and of the sand, with or without the unloading
+    at day 200. The clay between the surface and the sand is one layer,
+    drained on both sides, with the equivalent coefficient of
+    sum(h/sqrt(cv)); each load has its own degree of consolidation, counted
+    from the time it is placed; the sand follows the drained calculation.
+    Returns the settlement and the degree of consolidation of the first load.
+    """
+    case = load_case("1c")
+    cv = {s["name"]: s["cv"] for s in case["soil"]}
+    tops = [0.0] + [-lay["base"][0][1] for lay in case["layer"]]
+    clay = [(tops[i + 1] - tops[i], cv[lay["soil"]]) for i, lay in enumerate(case["layer"]) if lay["soil"] != "sand"]
+    h = sum(th for th, _ in clay)
+    cv_eq = (h / sum(th / np.sqrt(c) for th, c in clay)) ** 2
+    t_unload = case["load"][-1]["time"]
+    u_load = degree_of_consolidation(t, cv_eq, h / 2)
+    u_unload = degree_of_consolidation(np.asarray(t) - t_unload, cv_eq, h / 2)
+    (clay_stay, sand_stay), (clay_all, sand_all) = drained(False), drained(True)
+    s = sand_all + u_load * clay_stay + u_unload * (clay_all - clay_stay)
+    return s, u_load, cv_eq, h / 2
+
+
+def drained_this_model(t):
+    """The drained calculation of this model (variant 1d), split into clay and sand."""
+    def drained(unloading):
+        case = load_case("1d")
+        if not unloading:
+            case["load"] = case["load"][:-1]
+        res = run(case, t)
+        dz = case["settings"]["dz"]
+        sand = []
+        for i in range(len(t)):
+            p = res.profile(0, i)
+            sand.append(dz * float(np.asarray(p["eps"])[np.asarray(p["z0"]) > SAND_TOP].sum()))
+        total = np.asarray(res.settlement[0])
+        return total - np.array(sand), np.array(sand)
+    return drained
+
+
+def drained_dsettlement(t):
+    """The drained calculation of D-Settlement (its variant 1d); the sand is the part of its
+    Terzaghi curve that is there from the first step."""
+    c, d = reference("1c"), reference("1d")
+    case = load_case("1c")
+    early = (c["t_day"] > 0) & (c["t_day"] < 50)
+    u = dsettlement_rule(c["t_day"][early], lambda unloading: (np.zeros(early.sum()), np.zeros(early.sum())))[1]
+    sand = float(np.median((c["no_unloading_m"][early] - u * d["no_unloading_m"][early]) / (1 - u)))
+    print(f"sand in D-Settlement, from its curves 1c and 1d: {1000 * sand:.2f} mm")
+
+    def drained(unloading):
+        total = np.interp(t, d["t_day"], d["settlement_m" if unloading else "no_unloading_m"])
+        return total - sand, np.full(len(t), sand)
+    return drained
+
+
+def terzaghi_rule():
+    """Variant 1c of D-Settlement rebuilt from a drained calculation."""
+    ref = reference("1c")
+    t = ref["t_day"][1:]
+    own, u, cv_eq, d = dsettlement_rule(t, drained_dsettlement(t))
+    here = dsettlement_rule(t, drained_this_model(t))[0]
+    t_model, s_model = series(load_case("1c"))
+    print(f"equivalent cv {cv_eq:.5f} m2/day, drainage length {d:g} m")
+    for label, s in (("rule on D-Settlement's drained curve", own), ("rule on this model's drained run", here)):
+        e = s - ref["settlement_m"][1:]
+        print(f"{label} against D-Settlement 1c: largest difference {1000 * np.abs(e).max():.1f} mm "
+              f"at day {t[np.abs(e).argmax()]:.0f}")
+    rows = []
+    for x in TIMES:
+        at = lambda v: float(np.interp(x, t, v))
+        rows.append((f"{x:g}", f"{at(u):.3f}", f"{at(ref['settlement_m'][1:]):.3f}", f"{at(own):.3f}", f"{at(here):.3f}",
+                     f"{float(np.interp(x, t_model, s_model)):.3f}"))
+    table("Variant 1c: D-Settlement's rule [m]",
+          ["t [day]", "U", "D-Settlement 1c", "rule on D-Settlement 1d", "rule on this model 1d", "this model 1c"], rows)
+
+    fig, ax = plt.subplots(figsize=(8, 4.5))
+    ax.plot(t_model[1:], s_model[1:], color=COLORS["1c"], label="this model, Terzaghi (pore pressure per depth)")
+    ax.plot(t, here, color="#e8590c", label="D-Settlement's rule on the drained run of this model")
+    ax.plot(t, ref["settlement_m"][1:], color="#343a40", linestyle=(0, (4, 2)), linewidth=1.2, label="D-Settlement 1c")
+    ax.set_xscale("log")
+    ax.set_xlim(0.1, 1e4)
+    ax.invert_yaxis()
+    ax.set_xlabel("time [day]")
+    ax.set_ylabel("settlement [m]")
+    ax.grid(True, which="both", alpha=0.3)
+    ax.legend(fontsize=8)
+    fig.tight_layout()
+    fig.savefig(FIG / "dsettlement_tutorial1_terzaghi.png", dpi=150)
+    print("[figure] dsettlement_tutorial1_terzaghi.png")
 
 
 def settlement():
@@ -161,10 +263,16 @@ def sensitivity():
         case = load_case("1d")
         case["settings"]["dz"] = dz
         rows.append((f"dz = {dz:g} m", *[f"{v:.4f}" for v in run(case, [1.0, 10000.0]).settlement[0]]))
+    case = load_case("1d")
+    for s in case["soil"]:
+        if s["name"] == "sand":
+            s["c_alpha"] = 0.0
+    rows.append(("dz = 0.05 m, sand with C_alpha = 0", *[f"{v:.4f}" for v in run(case, [1.0, 10000.0]).settlement[0]]))
     table("Variant 1d: settlement [m] against the cell size", ["case", "1 d", "10 000 d"], rows)
 
 
 if __name__ == "__main__":
     settlement()
+    terzaghi_rule()
     head()
     sensitivity()

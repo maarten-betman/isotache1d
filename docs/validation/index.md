@@ -57,10 +57,11 @@ along a drain with dewatering. See
 **Tutorial 1 of D-Settlement.** A clay site with loading and partial
 unloading, in five variants, against the curves that D-Settlement 23.2
 computes for it. With drained layers or Darcy consolidation the settlement
-agrees within 0.004 m at 10 000 days and within 0.010 m from day 100 on;
-in the first days this model is up to 0.02 m ahead. The Terzaghi variant
+agrees within 0.002 m at 10 000 days and within 0.008 m from day 100 on;
+in the first days this model is up to 0.025 m ahead. The Terzaghi variant
 differs by up to 0.09 m, because the two programs use different methods
-under that name. See
+under that name: D-Settlement's method applied to the drained result of
+this model gives its curve within 0.001 m. See
 [D-Settlement tutorial 1](dsettlement-tutorial-1.md).
 
 **Tutorial 2 of D-Settlement.** An embankment of almost 12 m on peat with

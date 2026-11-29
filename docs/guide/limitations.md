@@ -73,7 +73,10 @@ spread of the strip loads with depth. Everything else is one-dimensional.
 - **`c = 0` gives a purely elastic soil.** All plastic strain comes from
   the creep term. With `c = 0` only `a` acts, and `b`, OCR and POP have no
   effect. A rate-independent parameter set therefore still needs a small
-  positive `c`.
+  positive `c`. D-Settlement does compress a soil with
+  \( C_\alpha = 0 \) along CR, so a case taken over from it needs that
+  small value too, see
+  [D-Settlement tutorial 1](../validation/dsettlement-tutorial-1.md).
 - **One reference time for all soils.** The reference time
   \( \tau_0 \) of the creep law is a setting of the case
   (`settings.tau0`, 1 day unless given), not a soil parameter.
@@ -262,7 +265,7 @@ What has not been checked:
   Settlements during consolidation are not comparable in general:
   D-Settlement's Terzaghi model is a different method.
 - **Comparison with D-Settlement on full cases: four tutorials.** Tutorial
-  1 of the D-Settlement manual (no drains) agrees within 0.004 m at the
+  1 of the D-Settlement manual (no drains) agrees within 0.002 m at the
   end for the drained and Darcy variants, see
   [D-Settlement tutorial 1](../validation/dsettlement-tutorial-1.md).
   Tutorial 2 (an embankment on peat with drains) agrees within 0.012 m
