@@ -1,0 +1,85 @@
+# Sand bund on soft marine clay, seabed at -5 m CD, water at +1 m CD.
+# Written by make_case.py; change that script, not this file. Soil parameters are illustrative, not site data.
+# The model has no free water: the water table is at the seabed and the
+# loads are the effective weight of the fill (buoyant below +1 m CD).
+#
+# Run with:  cargo run --release -- run examples/reclamation/case.toml -o out/reclamation
+surface = [[-100.0, -5.0], [100.0, -5.0]]
+phreatic_level = 1.0
+
+[settings]
+strain = "natural"
+bottom = "drained"
+dz = 0.2
+
+[[soil]]
+name = "upper marine clay"
+gamma_unsat = 14.5
+gamma_sat = 14.5
+a = 0.020
+b = 0.180
+c = 0.008
+kv = 8.64e-5    # 1e-9 m/s
+kh = 1.728e-4
+ck = 0.5
+pop = 5.0
+
+[[soil]]
+name = "lower marine clay"
+gamma_unsat = 16.0
+gamma_sat = 16.0
+a = 0.012
+b = 0.120
+c = 0.005
+kv = 4.32e-5    # 5e-10 m/s
+kh = 8.64e-5
+ck = 0.5
+pop = 15.0
+
+[[layer]]
+soil = "upper marine clay"
+base = [[-100.0, -9.0], [100.0, -9.0]]
+
+[[layer]]
+soil = "lower marine clay"
+base = [[-100.0, -17.0], [100.0, -17.0]]
+
+# PVD from the working platform at +2.5 m CD, to the base of the clay
+[drains]
+x_min = -35.0
+x_max = 35.0
+spacing = 1.2
+pattern = "triangular"
+dw = 0.066
+ds = 0.132
+kh_ks = 2.0
+length = 12.0
+t_install = 120.0
+
+# fill to -1.0 m CD
+[[load]]
+time = 0.0
+t_end = 30.0
+points = [[-63.00, 0.000], [-47.00, 40.760], [-39.00, 40.760], [-33.00, 40.760], [-23.00, 40.760], [-15.00, 40.760], [0.00, 40.760], [15.00, 40.760], [23.00, 40.760], [33.00, 40.760], [39.00, 40.760], [47.00, 40.760], [63.00, 0.000]]
+
+# fill to +2.5 m CD
+[[load]]
+time = 60.0
+t_end = 90.0
+points = [[-63.00, 0.000], [-47.00, 0.000], [-39.00, 20.380], [-33.00, 47.380], [-23.00, 47.380], [-15.00, 47.380], [0.00, 47.380], [15.00, 47.380], [23.00, 47.380], [33.00, 47.380], [39.00, 20.380], [47.00, 0.000], [63.00, 0.000]]
+
+# fill to +5.0 m CD
+[[load]]
+time = 180.0
+t_end = 210.0
+points = [[-63.00, 0.000], [-47.00, 0.000], [-39.00, 0.000], [-33.00, 0.000], [-23.00, 45.000], [-15.00, 45.000], [0.00, 45.000], [15.00, 45.000], [23.00, 45.000], [33.00, 0.000], [39.00, 0.000], [47.00, 0.000], [63.00, 0.000]]
+
+# fill to +7.0 m CD
+[[load]]
+time = 330.0
+t_end = 360.0
+points = [[-63.00, 0.000], [-47.00, 0.000], [-39.00, 0.000], [-33.00, 0.000], [-23.00, 0.000], [-15.00, 36.000], [0.00, 36.000], [15.00, 36.000], [23.00, 0.000], [33.00, 0.000], [39.00, 0.000], [47.00, 0.000], [63.00, 0.000]]
+
+[output]
+xs = [-80.0, -77.5, -75.0, -72.5, -70.0, -67.5, -65.0, -62.5, -60.0, -57.5, -55.0, -52.5, -50.0, -47.5, -45.0, -42.5, -40.0, -37.5, -35.0, -32.5, -30.0, -27.5, -25.0, -22.5, -20.0, -17.5, -15.0, -12.5, -10.0, -7.5, -5.0, -2.5, 0.0, 2.5, 5.0, 7.5, 10.0, 12.5, 15.0, 17.5, 20.0, 22.5, 25.0, 27.5, 30.0, 32.5, 35.0, 37.5, 40.0, 42.5, 45.0, 47.5, 50.0, 52.5, 55.0, 57.5, 60.0, 62.5, 65.0, 67.5, 70.0, 72.5, 75.0, 77.5, 80.0]
+times = [30.0, 210.0, 360.0, 10950.0]

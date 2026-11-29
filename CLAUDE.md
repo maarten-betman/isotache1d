@@ -79,6 +79,11 @@ Cargo workspace.
   listing in `docs/guide/case-file.md` must stay equal to it (a CLI test
   checks this)
 
+- `examples/reclamation/`: staged sand bund on soft marine clay with the
+  seabed below water; `make_case.py` writes `case.toml`, `plot.py` draws
+  the deformed cross-section (`deformed.png`) from the files of
+  `isotache run` and prints the numbers of its README
+
 ## Units
 
 m, day, kPa, kN/m3. Permeability in m/day. `GAMMA_W = 9.81`. Depth `z` is
