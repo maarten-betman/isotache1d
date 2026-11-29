@@ -98,7 +98,7 @@ def figure(fname, title, emb, runs, note):
     t, s, _ = column(runs[0][1], -6.0)
     ax.plot(t, s, color=MODEL, lw=1.0, ls="-", alpha=0.5, label=f"model, {runs[0][0]}, at gauge 7")
     td, sd = dsettlement(emb, 8)
-    ax.plot(td, sd, color=REF, ls="--", lw=1.3, label="D-Settlement postdiction, Hoefsloot (2015b)" + note)
+    ax.plot(td, sd, color=REF, ls=(0, (4, 2)), lw=1.2, label="D-Settlement postdiction, Hoefsloot (2015b)" + note)
     for gauge, mk, fc in ((f"T{emb}-8", "o", MEAS), (f"T{emb}-7", "s", "white")):
         t_o, s_o, _, _ = observed(gauge)
         ax.plot(t_o, s_o, mk, color=MEAS, mfc=fc, ms=4.5, label=f"measured, gauge {gauge}")

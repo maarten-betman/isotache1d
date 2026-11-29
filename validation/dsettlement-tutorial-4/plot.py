@@ -31,6 +31,7 @@ XS = [0.0, 10.0, 20.0, 30.0, 40.0, 50.0, 60.0]
 TIMES = [50.0, 100.0, 300.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0]
 HEAD_Y = -12.5                  # the middle of the peat
 DASH = (0, (4, 2))
+DASH_A = (3, (4, 2))   # the same dashes shifted by half a period: 4a stays visible where it lies on 4b
 
 
 def load_case():
@@ -78,15 +79,16 @@ def settlement():
     res = run(load_case())
     fig, ax = plt.subplots(figsize=(8, 5))
     rows = []
-    for ix, (x, style) in enumerate(((0.0, "-"), (50.0, "--"))):
+    # solid: this model, dashed: D-Settlement; the two verticals differ in colour
+    for ix, (x, model, ds_b) in enumerate(((0.0, MODEL, DS_B), (50.0, "#66d9e8", "#ffa94d"))):
         k = XS.index(x)
         ts = res.timeseries(k)
         t, s = np.asarray(ts["t"]), np.asarray(ts["settlement"])
-        ax.plot(t, s, color=MODEL, linestyle=style, label=f"this model, x = {x:g} m")
-        ax.plot(ref_b["t_day"], ref_b[f"s_x{x:g}_m"], color=DS_B, linestyle=style, linewidth=1.2,
+        ax.plot(t, s, color=model, label=f"this model, x = {x:g} m")
+        ax.plot(ref_b["t_day"], ref_b[f"s_x{x:g}_m"], color=ds_b, linestyle=DASH, linewidth=1.2,
                 label=f"D-Settlement 4b, x = {x:g} m")
         if ix == 0:
-            ax.plot(ref_a["t_day"], ref_a["s_x0_m"], color=DS_A, linestyle=":", linewidth=1.5, label="D-Settlement 4a, x = 0 m")
+            ax.plot(ref_a["t_day"], ref_a["s_x0_m"], color=DS_A, linestyle=DASH_A, linewidth=1.2, label="D-Settlement 4a, x = 0 m")
     k = 0
     ts = res.timeseries(k)
     t, s = np.asarray(ts["t"]), np.asarray(ts["settlement"])
@@ -123,7 +125,7 @@ def head():
     fig, ax = plt.subplots(figsize=(8, 4.5))
     ax.plot(t, got, color=MODEL, label="this model")
     ax.plot(ref_b["t_day"], ref_b["head_m"] - ref_b["head_m"][0], color=DS_B, linestyle=DASH, linewidth=1.2, label="D-Settlement 4b")
-    ax.plot(ref_a["t_day"], ref_a["head_m"] - ref_a["head_m"][0], color=DS_A, linestyle=":", linewidth=1.5, label="D-Settlement 4a")
+    ax.plot(ref_a["t_day"], ref_a["head_m"] - ref_a["head_m"][0], color=DS_A, linestyle=DASH_A, linewidth=1.2, label="D-Settlement 4a")
     rows = []
     for x in (50.0, 99.9, 300.0, 499.9, 600.0, 999.9, 1100.0, 2000.0, 5000.0, 10000.0):
         a, b = (float(np.interp(x, r["t_day"], r["head_m"] - r["head_m"][0])) for r in (ref_a, ref_b))

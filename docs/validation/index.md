@@ -41,6 +41,21 @@ These differences belong to the fine time grid of the tests. With the default
 time grid the error is larger; see
 [Numerical method](../theory/numerics.md) for the convergence study.
 
+## How the figures are drawn
+
+In the figures of these pages the line type says where a curve comes
+from:
+
+- a solid line is this model;
+- a dashed line is a closed form, a hand method or another program
+  (D-Settlement, PLAXIS);
+- markers are measurements or values from a table;
+- a dash-dot line is this model after a calibration or with an option
+  changed, in the colour of the run it belongs to;
+- a thin dotted line is a guide, not a result.
+
+Several curves of one kind differ in colour.
+
 ## MSettle and D-Settlement
 
 **Manual benchmarks.** Ten benchmarks from the MSettle manual were

@@ -130,9 +130,10 @@ def main():
         print(f"largest difference in settlement, B - A stress: {ds[j]:+.4f} m at {tm[keep][j]:.3g} day")
         print(f"largest difference in settlement, B - A U x drained: {dd[k]:+.4f} m at {tm[keep][k]:.3g} day")
 
-        ax.semilogx(th[1:], sa[1:], color=REFERENCE, lw=2.5, alpha=0.6, label="A by hand, U on the stress")
-        ax.semilogx(th[1:], sd[1:], ":", color=REFERENCE, lw=1.5, label="A by hand, U x drained")
-        ax.semilogx(tm[keep], sm[keep], color=MODEL, lw=1, label="B, the model")
+        # the model solid, the hand methods dashed, as in the validation figures
+        ax.semilogx(tm[keep], sm[keep], color=MODEL, label="B, the model")
+        ax.semilogx(th[1:], sa[1:], "--", color=REFERENCE, label="A by hand, U on the stress")
+        ax.semilogx(th[1:], sd[1:], "--", color="#f08c00", label="A by hand, U x drained")
         ax.set_title(name, fontsize=9)
         ax.set_xlim(0.1, T_END)
         ax.set_xlabel("time [day]")

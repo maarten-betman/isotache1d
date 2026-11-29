@@ -217,7 +217,7 @@ def own_fit():
     t, s = fitted[(False, *FITS[0])]
     ax.plot(t, s, color=COLORS["fit"], label="this model, after its fit (k and b of the peat)")
     t, s = fitted[(True, *FITS[0])]
-    ax.plot(t, s, color=COLORS["fit"], linestyle=":", label="the same with ck_natural_strain = true")
+    ax.plot(t, s, color=COLORS["fit"], linestyle="-.", label="the same with ck_natural_strain = true")
     ax.plot(ref_b["t_day"], ref_b["s_x50_m"], color=COLORS["3b"], linestyle=DASH, linewidth=1.2,
             label="D-Settlement, after its fit (3b)")
     ax.plot(plates["t_day"], plates["settlement_m"], "k.", markersize=5, label="plate readings of the tutorial")

@@ -35,6 +35,7 @@ LABELS = {"1a": "1a Darcy, submergence", "1b": "1b Darcy", "1c": "1c Terzaghi", 
           "1e": "1e Darcy, equivalent age 200 days"}
 TIMES = [1.0, 10.0, 100.0, 200.0, 300.0, 600.0, 1500.0, 10000.0]
 HEAD_DEPTH = 3.5
+DASH = (0, (4, 2))   # curves of D-Settlement; this model is drawn solid, see docs/validation/index.md
 SAND_TOP = 6.0
 
 
@@ -155,9 +156,10 @@ def terzaghi_rule():
           ["t [day]", "U", "D-Settlement 1c", "rule on D-Settlement 1d", "rule on this model 1d", "this model 1c"], rows)
 
     fig, ax = plt.subplots(figsize=(8, 4.5))
-    ax.plot(t_model[1:], s_model[1:], color=COLORS["1c"], label="this model, Terzaghi (pore pressure per depth)")
-    ax.plot(t, here, color="#e8590c", label="D-Settlement's rule on the drained run of this model")
-    ax.plot(t, ref["settlement_m"][1:], color="#343a40", linestyle=(0, (4, 2)), linewidth=1.2, label="D-Settlement 1c")
+    ax.plot(t_model[1:], s_model[1:], color=COLORS["1c"], label="this model, 1c Terzaghi (pore pressure per depth)")
+    # wide and light, so that the curve of D-Settlement that lies on it stays visible
+    ax.plot(t, here, color=COLORS["1d"], linewidth=3.5, alpha=0.35, label="this model, 1d drained, with D-Settlement's rule")
+    ax.plot(t, ref["settlement_m"][1:], color=COLORS["1c"], linestyle=DASH, linewidth=1.2, label="D-Settlement, 1c Terzaghi")
     ax.set_xscale("log")
     ax.set_xlim(0.1, 1e4)
     ax.invert_yaxis()
@@ -177,7 +179,7 @@ def settlement():
         ref = reference(name)
         t, s = series(load_case(name))
         ax.plot(t[1:], s[1:], color=COLORS[name], label=f"this model, {LABELS[name]}")
-        ax.plot(ref["t_day"][1:], ref["settlement_m"][1:], color=COLORS[name], linestyle=(0, (4, 2)), linewidth=1.2,
+        ax.plot(ref["t_day"][1:], ref["settlement_m"][1:], color=COLORS[name], linestyle=DASH, linewidth=1.2,
                 label="D-Settlement" if name == "1d" else None)
         at = lambda curve_t, curve_s, x: float(np.interp(x, curve_t, curve_s))
         for x in TIMES:
@@ -217,7 +219,7 @@ def head():
             got.append(float(np.interp(HEAD_DEPTH, np.asarray(p["z0"]), np.asarray(p["u"]))) / GAMMA_W)
         got = np.array(got)
         ax.plot(t[1:], got, color=COLORS[name], label=f"this model, {LABELS[name]}")
-        ax.plot(ref["t_day"][1:], excess_ref[1:], color=COLORS[name], linestyle=(0, (4, 2)), linewidth=1.2,
+        ax.plot(ref["t_day"][1:], excess_ref[1:], color=COLORS[name], linestyle=DASH, linewidth=1.2,
                 label="D-Settlement" if name == "1b" else None)
         for x in (1.0, 10.0, 100.0, 200.0, 300.0, 1000.0):
             d, g = float(np.interp(x, ref["t_day"], excess_ref)), float(np.interp(x, t[1:], got))
