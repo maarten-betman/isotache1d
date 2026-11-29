@@ -83,6 +83,23 @@ impl Precon {
     }
 }
 
+/// Permeability `(k0, ck)` with which the Darcy model has the consolidation
+/// coefficient `cv` during virgin compression, for a soil at effective
+/// stress `sig_eff` with preconsolidation stress `sigp` (D-Settlement user
+/// manual, equation 17.8):
+///
+///   k0 = b gamma_w cv / sigp * OCR^(a/b),   ck = b ln 10
+///
+/// On the virgin line the stiffness is `mv = b/s'`, so a constant
+/// `cv = k/(gamma_w mv)` needs `k = b gamma_w cv / s'`. With
+/// `eps = a ln OCR + b ln(s'/sigp)` that is `k0 * 10^(-eps/ck)`, the
+/// permeability law of `Soil::ck`. Below the preconsolidation stress the
+/// soil is stiffer and consolidates faster than `cv`.
+pub fn darcy_from_cv(material: &Material, cv: f64, sig_eff: f64, sigp: f64) -> (f64, f64) {
+    let (a, b) = material.ab();
+    (b * GAMMA_W * cv / sigp * (sigp / sig_eff).powf(a / b), b * std::f64::consts::LN_10)
+}
+
 /// An equivalent age below the reference time would be an OCR below 1.
 pub(crate) fn check_age(soil: &Soil, tau0: f64) -> Result<(), Error> {
     match soil.precon {

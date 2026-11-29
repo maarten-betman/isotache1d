@@ -23,4 +23,4 @@ pub use error::Error;
 pub use load::{Fill, StripLoad};
 pub use material::{AbcIsotache, Constitutive, Increment, Material, MaterialState, NenBjerrum};
 pub use montecarlo::{monte_carlo, McResult, MonteCarlo, Percentiles, Variation};
-pub use section::{DrainZone, Section, SectionLayer, SectionResult};
+pub use section::{DarcyFromCv, DrainZone, Section, SectionLayer, SectionResult};

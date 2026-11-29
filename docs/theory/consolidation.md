@@ -1025,7 +1025,18 @@ What follows from this for a comparison:
   to the D-Settlement 23.2 user manual (Deltares, 2023, equation 17.8)
   this is converted to a permeability that falls with strain, from the
   compression parameters and the preconsolidation stress. It is therefore
-  not a constant \( c_v \) and not the Terzaghi model of this page.
+  not a constant \( c_v \) and not the Terzaghi model of this page. The
+  same conversion is available here as a helper:
+  `isotache darcy-from-cv` and the Python function `darcy_from_cv` print
+  the `kv`, `kh` and `ck` for the Darcy model, see the
+  [command line reference](../guide/cli.md#darcy-from-cv). On the virgin
+  line the stiffness is \( m_v = b/\sigma' \), so a constant \( c_v \) needs
+  \( k = b\,\gamma_w c_v/\sigma' \), which is
+  \( k_0\,10^{-\varepsilon/c_k} \) with \( c_k = b \ln 10 \). For an
+  elastic soil this is the non-linear theory of Davis and Raymond (1965),
+  in which \( \ln(\sigma'_f/\sigma') \) follows Terzaghi's equation; the
+  test `constant_cv_gives_the_solution_of_davis_and_raymond` checks the
+  Darcy model with these parameters against it.
 - D-Settlement divides the consolidation coefficient by the creep rate
   reference time (verification report, section 4.12). With a reference
   time other than 1 day a \( c_v \) from a D-Settlement input must be
@@ -1342,6 +1353,9 @@ Notes on the table:
   not opened for this page.)
 - Deltares (2023). *D-Settlement. Embankment design and soil settlement
   prediction. Verification Report*, version 23.2. Deltares, Delft.
+- Davis, E.H. and Raymond, G.P. (1965). A non-linear theory of
+  consolidation. *Géotechnique*, 15(2), 161-173. (Cited for the closed
+  form of the test; not opened for this page.)
 - Deltares (2023). *D-Settlement. Embankment design and soil settlement
   prediction. User Manual*, version 23.2. Deltares, Delft.
 - Gibson, R.E., England, G.L. and Hussey, M.J.L. (1967). The theory of

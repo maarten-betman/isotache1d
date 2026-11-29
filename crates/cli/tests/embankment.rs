@@ -282,6 +282,23 @@ fn isotache(args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_isotache")).args(args).output().unwrap()
 }
 
+/// `darcy-from-cv` prints one row per layer for a Terzaghi case and
+/// refuses a Darcy case.
+#[test]
+fn binary_converts_cv_to_darcy_parameters() {
+    let terzaghi = example_path().with_file_name("terzaghi.toml");
+    let out = isotache(&["darcy-from-cv", terzaghi.to_str().unwrap(), "-x", "0"]);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("x = 0 m") && stdout.contains("peat") && stdout.contains("clay"), "{stdout}");
+    // ck = b ln 10 for the peat of the example (b = 0.3)
+    assert!(stdout.contains("0.6908"), "{stdout}");
+
+    let out = isotache(&["darcy-from-cv", example_path().to_str().unwrap()]);
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Terzaghi consolidation"));
+}
+
 #[test]
 fn binary_runs_the_example() {
     let dir = scratch("bin");

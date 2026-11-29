@@ -15,6 +15,7 @@ cargo run --release -- run examples/embankment.toml   # example case: settlement
 cargo run --release -- check <case.toml>          # validate a case file without solving
 cargo run --release -- fit <case.toml> <plates.csv>   # calibrate on settlement plates
 cargo run --release -- mc <case.toml>             # Monte Carlo: P5/P50/P95 of settlement
+cargo run --release -- darcy-from-cv <case.toml>  # kv, kh, ck that give the cv of a Terzaghi case
 cargo clippy --workspace --all-targets -- -D warnings
 
 # Python bindings (not part of plain `cargo test`; need Python and maturin)
@@ -35,13 +36,15 @@ Cargo workspace.
     consolidation model (`Consolidation::{Darcy, Terzaghi}`, `step_terzaghi`)
   - `src/material.rs` constitutive models behind `trait Constitutive`, held in the `Material` enum
   - `src/load.rs`     strip loads and stress distribution with depth
-  - `src/section.rs`  cross-section geometry, builds and runs the verticals
+  - `src/section.rs`  cross-section geometry, builds and runs the verticals;
+    `darcy_from_cv` (kv, kh, ck for a given cv, D-Settlement's rule)
   - `src/montecarlo.rs` seeded Monte Carlo over soil parameters (own xorshift generator)
   - `src/error.rs`    `Error::{InvalidInput, NoConvergence}` and the validation helpers
   - `src/examples.rs` example section shared by the tests
   - `tests/`          regression numbers, one test per validation rule, MSettle manual benchmarks,
     the Terzaghi consolidation model against closed forms (`terzaghi_model.rs`),
-    the reference time and the equivalent age (`reference_time.rs`)
+    the reference time and the equivalent age (`reference_time.rs`),
+    the conversion from cv to Darcy parameters (`darcy_from_cv.rs`)
 - `crates/fit` (`isotache-fit`): calibration on settlement plates, no third-party dependencies
   - `src/lm.rs`       Levenberg-Marquardt with bounds, finite-difference Jacobian
   - `src/lib.rs`      fit parameters per soil, residuals, `fit()`
@@ -176,7 +179,7 @@ upwards. Compression and settlement are positive.
   independent numerical check, not only a regression number.
 - The verification tests (`terzaghi`, `terzaghi_profile`, `olson_ramp`, `submerged_fill`,
   `submerged_crust`, `hansbo`, `mu_is_the_mean_of_the_radial_solution`, `creep`, `nen_bjerrum_creep`, the `bm*` tests in `msettle_benchmarks.rs`, the `load` tests, `wide_load_matches_1d`,
-  the tests in `terzaghi_model.rs` and `reference_time.rs`) keep their tolerances. If one fails, the change is
+  the tests in `terzaghi_model.rs`, `reference_time.rs` and `darcy_from_cv.rs`) keep their tolerances. If one fails, the change is
   wrong; do not loosen the tolerance.
 - The solver core (`column.rs`, `load.rs`) stays free of third-party
   dependencies. Dependencies are allowed in I/O, CLI and binding crates.

@@ -157,6 +157,18 @@ impl Material {
         Material::NenBjerrum(NenBjerrum { rr, cr, c_alpha })
     }
 
+    /// The reloading and compression index on the natural logarithm:
+    /// `(a, b)`, or `(RR, CR)/ln 10` for NEN-Bjerrum.
+    pub fn ab(&self) -> (f64, f64) {
+        match self {
+            Material::Abc(m) => (m.a, m.b),
+            Material::NenBjerrum(m) => {
+                let abc = m.abc();
+                (abc.a, abc.b)
+            }
+        }
+    }
+
     /// `c/(b - a)`, the exponent that links overconsolidation and
     /// equivalent age: `OCR = (t_age/tau0)^(c/(b-a))`. The same number for
     /// NEN-Bjerrum, `C_alpha/(CR - RR)`.

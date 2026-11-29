@@ -48,6 +48,9 @@ that cite an entry are listed after it.
 - Corless, R. M., Gonnet, G. H., Hare, D. E. G., Jeffrey, D. J. and Knuth, D. E. (1996). On the Lambert W function. *Advances in Computational Mathematics*, 5, 329-359.  
   Cited in: [Compression and creep](theory/constitutive.md), [Numerical method](theory/numerics.md)
 
+- Davis, E.H. and Raymond, G.P. (1965). A non-linear theory of consolidation. *Géotechnique*, 15(2), 161-173. (Cited for the closed form of the test; not opened for this page.)  
+  Cited in: [Consolidation and vertical drains](theory/consolidation.md)
+
 - Degago, S. A., Grimstad, G., Jostad, H. P., Nordal, S. and Olsson, M. (2011). Use and misuse of the isotache concept with respect to creep hypotheses A and B. Géotechnique 61(10), 897–908. (Not opened.)  
   Cited in: [Compression and creep](theory/constitutive.md), [Creep during consolidation: Osaka Bay clay in three thicknesses](validation/osaka-thickness.md)
 

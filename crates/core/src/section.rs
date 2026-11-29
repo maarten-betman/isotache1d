@@ -6,7 +6,7 @@
 //! interact only through the spread of the strip loads. There is no
 //! horizontal flow between verticals and no lateral deformation.
 
-use crate::column::{check_age, 
+use crate::column::{check_age, darcy_from_cv, Precon, 
     check_surface_layer, record_at, storage_from_kv, Bottom, Consolidation, Layer, Model, Profile, Pvd, Record, Soil,
     StrainType,
 };
@@ -48,6 +48,33 @@ pub struct DrainZone {
     /// Elevation of the water level in the drains during dewatering.
     /// `None`: the water table. Sets `pvd.water_depth` of every vertical.
     pub water_level: Option<f64>,
+}
+
+/// Darcy parameters for one layer of a vertical that give its
+/// consolidation coefficient during virgin compression, see
+/// `Section::darcy_from_cv`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DarcyFromCv {
+    pub soil: String,
+    /// depth of the top and the base of the layer below the surface [m]
+    pub z_top: f64,
+    pub z_base: f64,
+    /// initial effective stress and preconsolidation stress in the middle
+    /// of the layer [kPa]
+    pub sig_eff: f64,
+    pub sigp: f64,
+    /// permeabilities for the middle of the layer [m/day]
+    pub kv: f64,
+    pub kh: f64,
+    /// permeability strain modulus, the same over the layer
+    pub ck: f64,
+    /// `kv` for the top and the bottom cell of the layer: how far one
+    /// value per layer is from the value per depth
+    pub kv_top: f64,
+    pub kv_base: f64,
+    /// `ck` is not accepted for this layer: it lies at the surface and
+    /// the soil is defined with OCR or an equivalent age
+    pub ck_rejected: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -202,6 +229,48 @@ impl Section {
     pub fn column(&self, x: f64) -> Result<Model, Error> {
         self.validate()?;
         self.column_unchecked(x)
+    }
+
+    /// For a section with Terzaghi consolidation: per layer of the
+    /// vertical at `x`, the `kv`, `kh` and `ck` with which the Darcy model
+    /// has the layer's `cv` and `ch` during virgin compression
+    /// (`darcy_from_cv`, D-Settlement's "Darcy with a consolidation
+    /// coefficient"). D-Settlement applies the formula at every depth; a
+    /// case file has one value per soil, here that of the middle of the
+    /// layer.
+    pub fn darcy_from_cv(&self, x: f64) -> Result<Vec<DarcyFromCv>, Error> {
+        require(self.consolidation == Consolidation::Terzaghi, || {
+            "darcy_from_cv needs a case with Terzaghi consolidation (cv per soil)".to_string()
+        })?;
+        let m = self.column(x)?;
+        let mut out = Vec::new();
+        let mut z_top = 0.0;
+        for (i, layer) in self.profile(x).iter().enumerate() {
+            let z_base = z_top + layer.thickness;
+            let cells: Vec<_> = m.cells.iter().filter(|c| c.z0 > z_top && c.z0 < z_base).collect();
+            let kv_at = |c: &crate::column::Cell| darcy_from_cv(&c.material, c.cv.unwrap_or(f64::NAN), c.sig_eff, c.sigp0);
+            let mid = cells[cells.len() / 2];
+            // an odd number of cells has a cell in the middle; otherwise take the mean of the two next to it
+            let pair = if cells.len() % 2 == 1 { [mid, mid] } else { [cells[cells.len() / 2 - 1], mid] };
+            let mean = |f: &dyn Fn(&crate::column::Cell) -> f64| 0.5 * (f(pair[0]) + f(pair[1]));
+            let kv = mean(&|c| kv_at(c).0);
+            let cv = mid.cv.unwrap_or(f64::NAN);
+            out.push(DarcyFromCv {
+                soil: layer.soil.name.clone(),
+                z_top,
+                z_base,
+                sig_eff: mean(&|c| c.sig_eff),
+                sigp: mean(&|c| c.sigp0),
+                kv,
+                kh: kv * mid.ch.unwrap_or(cv) / cv,
+                ck: kv_at(mid).1,
+                kv_top: kv_at(cells[0]).0,
+                kv_base: kv_at(cells[cells.len() - 1]).0,
+                ck_rejected: i == 0 && matches!(layer.soil.precon, Precon::Ocr(_) | Precon::Age(_)),
+            });
+            z_top = z_base;
+        }
+        Ok(out)
     }
 
     /// `column` for a section that has been validated already.

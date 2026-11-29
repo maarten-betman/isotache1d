@@ -6,7 +6,7 @@ Stop and ask the owner at the points marked **ASK**.
 
 ## Current state
 
-Working and tested (159 Rust tests, 10 Python tests):
+Working and tested (162 Rust tests, 11 Python tests):
 
 - Multilayer 1D consolidation with abc-isotache creep, natural or linear strain
 - NEN-Bjerrum parameters (linear strain) through `trait Constitutive` (WP4)
@@ -493,13 +493,16 @@ test and the user guide. In order of value for the effort:
    table (initial head linear over the layer). Needed for tutorial 1
    (0.5 m difference), benchmark 3-11 J and K. Touches convention 1
    (`u_hydro`); results without the new key must stay bit-for-bit.
-5. **Darcy from `cv`** by equation 17.8. Decided: a helper only, a Python
-   function and a CLI subcommand that print `kv` and `ck` for a soil from
-   `cv`, the stiffness and the preconsolidation at a chosen depth. The
-   case file stays explicit, `cv` stays rejected with Darcy and the rule
-   on `ck` with OCR at the surface stays. Needed to compare with a
-   D-Settlement Darcy run that was entered with `cv` (3-9 A, 4-2,
-   tutorials 1 and 2).
+5. **Darcy from `cv`** by equation 17.8 (done, as a helper only):
+   `isotache darcy-from-cv` and the Python function `darcy_from_cv` print
+   `kv`, `kh` and `ck` per layer of one vertical of a Terzaghi case, for
+   the middle of the layer, with the range over the layer. The case file
+   stays explicit, `cv` stays rejected with Darcy and the rule on `ck`
+   with OCR at the surface stays. Closed-form test: Davis and Raymond
+   (1965). Needed to compare with a D-Settlement Darcy run that was
+   entered with `cv` (3-9 A, 4-2, 4-12, tutorials 1 and 2). D-Settlement
+   applies the formula per depth; for a comparison the layers may have to
+   be split into several soils.
 
 Not planned: NEN-Koppejan, Maintain Profile, sand walls, water loads,
 FOSM, horizontal displacements, rectangular and circular loads, the
