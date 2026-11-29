@@ -102,7 +102,9 @@ The steps of the algorithm, as coded:
    model run that fails at a trial point (for example `NoConvergence`) only
    rejects that trial.
 4. If \(\lambda\) reaches \(10^{12}\) without an accepted point, no direction
-   lowers \(S\) any further and the fit stops as converged.
+   lowers \(S\) any further and the fit stops as converged. If not one trial
+   point could be evaluated (the system could not be solved for any
+   \(\lambda\)), it stops as not converged.
 5. After an accepted step, recompute the Jacobian. Stop as converged when
 
     - every parameter changed by at most
@@ -115,6 +117,12 @@ The steps of the algorithm, as coded:
 The bounds are kept by projection only. There is no active-set logic: a
 parameter on its bound stays in the normal equations. The report marks a
 fitted value that lies on its bound.
+
+A parameter whose diagonal entry of \(J^T J\) is at most \(10^{-14}\) times
+the largest one has no effect on the readings. Its row and column would
+leave the damped system singular for every \(\lambda\), so it is taken out
+of the step (\(\delta_j = 0\)) and reported. This is checked again at every
+Jacobian. If it holds for all parameters the fit ends with an error.
 
 ### Finite-difference Jacobian
 

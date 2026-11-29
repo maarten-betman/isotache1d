@@ -120,6 +120,10 @@ pub struct FitResult {
     /// space), from `(J^T J)^-1`. `None` when the plates cannot tell the
     /// parameters apart.
     pub correlation: Option<Vec<Vec<f64>>>,
+    /// Per parameter: true when it has no effect on any reading, for
+    /// instance a soil that lies under no plate. Such a parameter keeps its
+    /// start value.
+    pub no_effect: Vec<bool>,
     pub iterations: usize,
     pub converged: bool,
     /// number of model runs
@@ -243,6 +247,13 @@ pub fn fit(
 
     let rms_start = rms(obs, &computed_at(&x0)?);
     let res = lm::minimize(residuals, &x0, &lower, &upper, opts)?;
+    if res.insensitive.iter().all(|&d| d) {
+        return invalid(
+            "fit: none of the parameters has an effect on the readings; \
+             check that the fitted soils lie under the plates"
+                .into(),
+        );
+    }
     let computed = computed_at(&res.x)?;
     Ok(FitResult {
         params: params.to_vec(),
@@ -251,6 +262,7 @@ pub fn fit(
         rms_start,
         computed,
         correlation: lm::correlation(&res.jacobian, params.len()),
+        no_effect: res.insensitive,
         iterations: res.iterations,
         converged: res.converged,
         evaluations: res.evaluations + 2,
