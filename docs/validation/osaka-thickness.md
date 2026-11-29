@@ -169,7 +169,7 @@ written by `validation/osaka-thickness/make_cases.py`.
 | e0 and preconsolidation stress, element runs | 1.2146 to 1.3165, 607 to 814 kPa | Wu et al. (2025), Table 3, one soil per element |
 | Preconsolidation stress, uniform runs | 720 kPa | Wu et al. (2025), Table 2 |
 | `pop` | preconsolidation stress − 489 kPa | derived; this model defines POP relative to the initial stress |
-| `kv` | 2.203e-5 m/day at e0 of each soil | Wu et al. (2025), Table 2, note 3. Chen et al. (2024) quote the same value at e = 1.3; taking it at e0 changes k by at most 16 % |
+| `kv` | 2.203e-5 m/day at e0 of each soil | Wu et al. (2025), Table 2, note 3. Chen et al. (2024) quote the same value at e = 1.3; taking it at e0 changes k by at most 19 % |
 | `ck` | 1.15/(1+e0) | derived from Ck = 1.15, Wu et al. (2025), Table 2 |
 | Order of the elements | No. 1 at the drained top | assumed; the paper does not say |
 | Unit weight of the clay | 16.9 to 17.2 kN/m3 | derived from Gs = 2.67 and e0, saturated. It adds at most 1.4 kPa at the base of H20. In the test the elements sit in separate rings |
@@ -342,7 +342,8 @@ same paper (MIT-SR model, their Fig. 7(b)) uses a preconsolidation stress
 of 700 kPa and lies between this model and the Soft Soil Creep curves.
 
 **The misfit of the thick specimens.** Measured H10 and H20 strain faster
-than computed and end with 1.1 to 1.3 % more strain than H2 at 20 000 min.
+than computed. At 20 000 min they have 1.0 and 0.5 % more strain than H2,
+and at the end of their own tests 1.3 and 1.1 % more than H2 at its end.
 In an isotache model with equal soil in all specimens the thick specimen
 is always behind the thin one, so no choice of a, b, c, k can give this.
 The difference has to come from the specimens. Table 3 of Wu et al. gives
@@ -387,7 +388,7 @@ package. It was left out.
   hypotheses A and B. Géotechnique 61(10), 897–908. (Not opened.)
 - Leroueil, S., Kabbaj, M., Tavenas, F. and Bouchard, R. (1985).
   Stress-strain-strain rate relation for the compressibility of sensitive
-  natural clays. Géotechnique 35(2), 159–180. (Not opened.)
+  natural clays. Géotechnique 35(2). (Not opened.)
 - Vermeer, P. A. and Neher, H. P. (1999). A soft soil model that accounts
   for creep. In: Beyond 2000 in Computational Geotechnics: 10 Years of
   Plaxis International (ed. R. B. J. Brinkgreve), 249–261. Balkema,
