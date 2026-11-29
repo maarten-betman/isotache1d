@@ -250,10 +250,15 @@ What has not been checked:
   23.2 verification report are reproduced at the precision of the tables.
   Settlements during consolidation are not comparable in general:
   D-Settlement's Terzaghi model is a different method.
-- **No comparison with D-Settlement on a full embankment case.** The drain
+- **Comparison with D-Settlement on a full case: one tutorial without
+  drains.** Tutorial 1 of the D-Settlement manual agrees within 0.004 m
+  at the end for the drained and Darcy variants, see
+  [D-Settlement tutorial 1](../validation/dsettlement-tutorial-1.md). An
+  embankment with vertical drains and load spreading has not been
+  compared. The drain
   term of D-Settlement (a leakage length) is the sink of this model
-  without smear; the head in the drain during dewatering is modelled
-  differently.
+  without smear, and the head in a drain during dewatering follows the
+  same rule; both are checked on benchmark 3-10 only.
 - **Prediction without calibration is not validated.** One laboratory
   series and four field cases from the literature were computed with
   published parameters. Only one of them, peat with wick drains at

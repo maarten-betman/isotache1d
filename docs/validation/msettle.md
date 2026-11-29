@@ -545,9 +545,10 @@ the drain factor. They do not cover:
   together;
 - dewatering with pressures that change in steps, and sand walls.
 
-A comparison of full settlement curves with D-Settlement on an embankment
-case has not been made. The tutorials of the D-Settlement user manual are
-the planned cases.
+Full settlement curves are compared with D-Settlement on the first
+tutorial of its user manual, see
+[D-Settlement tutorial 1](dsettlement-tutorial-1.md). An embankment case
+with drains has not been compared yet.
 
 ## References
 

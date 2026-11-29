@@ -42,6 +42,7 @@ nav = [
     { "Overview" = "validation/index.md" },
     { "Closed-form solutions" = "validation/analytical.md" },
     { "MSettle manual benchmarks" = "validation/msettle.md" },
+    { "D-Settlement tutorial 1 (site preparation)" = "validation/dsettlement-tutorial-1.md" },
     { "Laboratory: Osaka Bay clay, specimen thickness" = "validation/osaka-thickness.md" },
     { "Field: Bloemendalerpolder (peat, with and without drains)" = "validation/bloemendalerpolder.md" },
     { "Field: Ballina (soft clay with drains)" = "validation/ballina.md" },

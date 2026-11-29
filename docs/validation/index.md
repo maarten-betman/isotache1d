@@ -41,17 +41,27 @@ These differences belong to the fine time grid of the tests. With the default
 time grid the error is larger; see
 [Numerical method](../theory/numerics.md) for the convergence study.
 
-## MSettle manual benchmarks
+## MSettle and D-Settlement
 
-Ten benchmarks from the manual were rebuilt: four on stress distribution, two
-on the isotache and NEN-Bjerrum models in an oedometer test with unloading,
-one on submerging, two on Darcy consolidation and one on final settlement.
-All agree with the manual's tables to the precision printed there, except
-the hydraulic heads of benchmark 3-9, which differ by at most 0.8 %. See
+**Manual benchmarks.** Ten benchmarks from the MSettle manual were
+rebuilt: four on stress distribution, two on the isotache and NEN-Bjerrum
+models in an oedometer test with unloading, one on submerging, two on
+Darcy consolidation and one on final settlement. All agree with the
+manual's tables to the precision printed there, except the hydraulic heads
+of benchmark 3-9, which differ by at most 0.8 %. Seven more were added
+from the verification report of D-Settlement 23.2: settlement with
+submergence, Terzaghi consolidation, and the leakage length and the head
+along a drain with dewatering. See
 [MSettle manual benchmarks](msettle.md).
 
-No input or output files of D-Settlement itself were available. The
-comparison rests on the numbers printed in the manual.
+**Tutorial 1 of D-Settlement.** A clay site with loading and partial
+unloading, in five variants, against the curves that D-Settlement 23.2
+computes for it. With drained layers or Darcy consolidation the settlement
+agrees within 0.004 m at 10 000 days and within 0.010 m from day 100 on;
+in the first days this model is up to 0.02 m ahead. The Terzaghi variant
+differs by up to 0.09 m, because the two programs use different methods
+under that name. See
+[D-Settlement tutorial 1](dsettlement-tutorial-1.md).
 
 ## Published cases
 

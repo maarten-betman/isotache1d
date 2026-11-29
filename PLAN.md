@@ -512,13 +512,28 @@ FOSM, horizontal displacements, rectangular and circular loads, the
 approximate submerging model. Benchmarks that need these stay in the
 not-reproduced table.
 
-### Step 3: tutorials of the user manual as example cases
+### Step 3: tutorials of the user manual as example cases (tutorial 1 done)
 
-Under `examples/dsettlement/`, one TOML per tutorial variant, checked by
-`isotache check` in a CLI test. One page `docs/validation/dsettlement.md`
-with our curve, the values printed in the manual and the differences;
-numbers from `docs/scripts/validation_dsettlement.py`. Values that the
-manual shows only in a screenshot are named as read from a figure.
+Changed from the first plan to the convention of the other validation
+cases: one folder `validation/dsettlement-tutorial-<n>/` per tutorial with
+the case files (written by `make_cases.py`), the curves of D-Settlement as
+CSV with their origin, and `plot.py`; one page
+`docs/validation/dsettlement-tutorial-<n>.md`. The existing CLI test
+checks the case files.
+
+**Tutorial 1 (done).** Five variants against the full curves of
+D-Settlement. Drained and Darcy: within 0.004 m at 10 000 days and
+0.010 m from day 100 on; up to 0.02 m ahead in the first days (one `kv`
+per soil of 0.5 m, no `ck` in the top 0.5 m, excess pore pressure above
+the water table). Terzaghi: up to 0.09 m, a difference of method. Open:
+0.002 m in the drained variant that the cell size does not explain.
+
+**Next: tutorial 2** (A2 embankment at Vinkeveen: NEN-Bjerrum, Darcy from
+`cv`, submergence, strip drains, staged loading, load spreading; variants
+2c, 2d and 2e with dewatering), then tutorial 3 (measured load stages,
+plate fit). Tutorial 2a and 2b use Maintain Profile, which this model
+does not have. The raw D-Settlement files are needed again for these: if
+the session's scratch copy is gone, the owner uploads the zip again.
 
 | Tutorial | Content | Printed results | Needs |
 |---|---|---|---|

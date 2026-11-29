@@ -1,0 +1,79 @@
+# D-Settlement tutorial 1, variant 1d: NEN-Bjerrum, all layers drained (a large permeability)
+# Written by make_cases.py; change that script, not this file.
+
+surface = [[0.0, 0.0], [100.0, 0.0]]
+phreatic_level = -0.5
+
+[settings]
+strain = "linear"
+bottom = "drained"
+dz = 0.05
+
+[[soil]]
+name = "clay organic"
+gamma_unsat = 14.0
+gamma_sat = 14.0
+rr = 0.03
+cr = 0.23
+c_alpha = 0.02
+ocr = 2.69
+kv = 10.0
+kh = 10.0
+
+[[soil]]
+name = "clay sandy"
+gamma_unsat = 16.0
+gamma_sat = 16.0
+rr = 0.0125
+cr = 0.15
+c_alpha = 0.007
+ocr = 1.66
+kv = 10.0
+kh = 10.0
+
+[[soil]]
+name = "sand"
+gamma_unsat = 18.0
+gamma_sat = 20.0
+rr = 0.0001
+cr = 0.0023
+c_alpha = 0.0
+ocr = 1.0
+kv = 10.0
+kh = 10.0
+
+[[layer]]
+soil = "clay sandy"
+base = [[0.0, -1.5], [100.0, -1.5]]
+
+[[layer]]
+soil = "clay organic"
+base = [[0.0, -5.5], [100.0, -5.5]]
+head_base = 0.0
+
+[[layer]]
+soil = "clay sandy"
+base = [[0.0, -6.0], [100.0, -6.0]]
+
+[[layer]]
+soil = "sand"
+base = [[0.0, -11.0], [100.0, -11.0]]
+
+[[load]]
+time = 0.0
+points = [[-1000000.0, 17.0], [1000000.0, 17.0]]
+fill = { gamma_unsat = 17.0, gamma_sat = 19.0 }
+
+[[load]]
+time = 0.0
+points = [[-1000000.0, 17.0], [1000000.0, 17.0]]
+fill = { gamma_unsat = 17.0, gamma_sat = 19.0 }
+
+[[load]]
+time = 200.0
+points = [[-1000000.0, -17.0], [1000000.0, -17.0]]
+fill = { gamma_unsat = 17.0, gamma_sat = 19.0 }
+
+[output]
+xs = [50.0]
+times = [1.0, 10.0, 100.0, 200.0, 300.0, 600.0, 1500.0, 10000.0]
