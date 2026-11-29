@@ -141,7 +141,7 @@ One table per soil. A soil is used by naming it in a `[[layer]]`.
 | `kh` | float | m/day | see below | positive |
 | `cv` | float | m2/day | see below | positive; `consolidation = "terzaghi"` only |
 | `ch` | float | m2/day | `cv` | positive; `consolidation = "terzaghi"` only |
-| `ck` | float | - | none | positive; `consolidation = "darcy"` only |
+| `ck` | float | - | none | positive; `consolidation = "darcy"` only; not together with `ocr` in a layer at the surface |
 | `pop` | float | kPa | see below | not negative |
 | `ocr` | float | - | see below | >= 1 |
 | `variation` | table | | none | see below |
@@ -182,6 +182,12 @@ k = k_0 \cdot 10^{-\varepsilon / c_k}
 
 for both `kv` and `kh`, with \( \varepsilon \) the strain in the strain
 measure of the case. Without `ck` the permeability is constant.
+
+`ck` is rejected for a soil with `ocr` in a layer that lies at the surface.
+With `ocr` the preconsolidation stress goes to zero at the surface, the top
+cells strain without bound under a load, and with `ck` their permeability
+then falls so far that the result depends on `dz`. Give `pop` for such a
+soil, or leave `ck` out. Below another layer `ck` with `ocr` is accepted.
 
 **Coefficient of consolidation** (`"terzaghi"`). `cv` sets the rate of the
 vertical flow and `ch` the rate of the flow to the drains. Without `ch` the

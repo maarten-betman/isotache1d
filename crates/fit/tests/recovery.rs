@@ -188,3 +188,33 @@ fn bad_fit_input_is_rejected() {
     ocr.layers[0].soil.precon = Precon::Ocr(1.5);
     assert!(invalid(FitParam::new(&ocr, "peat", ParamKind::Pop).map(|_| ())));
 }
+
+/// A soil that lies under no plate (here a crust left of x = -5) does not
+/// freeze the fit: the peat is still recovered, and the crust is reported
+/// as without effect at its start value.
+#[test]
+fn soil_under_no_plate_is_left_out() {
+    let mut base = section();
+    let mut crust = base.layers[0].soil.clone();
+    crust.name = "crust".into();
+    let layer = isotache1d::SectionLayer { soil: crust, base: vec![(-40.0, -1.0), (-5.0, 0.0), (40.0, 0.0)] };
+    base.layers.insert(0, layer);
+    assert!(base.profile(0.0).len() == 2 && base.profile(-20.0).len() == 3);
+
+    let mut params = vec![FitParam::new(&base, "crust", ParamKind::Permeability).unwrap()];
+    params.extend(peat_params(&base));
+    let truth = apply(&base, &params, &[1.0, 2.0, 5.0]).unwrap();
+    let obs = readings(&truth);
+
+    let res = fit(&base, &obs, &params, &GRID, &LmOptions::default()).unwrap();
+    assert!(res.converged && res.iterations > 0, "{res:?}");
+    assert_eq!(res.no_effect, [true, false, false]);
+    assert_eq!(res.values[0], 1.0);
+    assert!((res.values[1] / 2.0 - 1.0).abs() < 0.02, "k multiplier {}", res.values[1]);
+    assert!((res.values[2] / 5.0 - 1.0).abs() < 0.02, "POP shift {}", res.values[2]);
+    assert!(res.rms < 1e-4, "rms {}", res.rms);
+
+    // with only the crust there is nothing to fit
+    let err = fit(&base, &obs, &params[..1], &GRID, &LmOptions::default()).unwrap_err();
+    assert!(matches!(&err, Error::InvalidInput(m) if m.contains("none of the parameters")), "{err}");
+}

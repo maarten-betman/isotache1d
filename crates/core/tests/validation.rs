@@ -430,3 +430,48 @@ fn error_messages_read_well() {
     assert_eq!(msg, "invalid input: soil 'peat': need 0 < a < b, got a = 0.5, b = 0.3");
     assert_eq!(Error::NoConvergence { t: 12.5 }.to_string(), "no convergence at t = 12.5 days");
 }
+
+/// `ck` with OCR is rejected in the layer at the surface only: below
+/// another layer it is fine, and so is `ck` with POP at the surface.
+#[test]
+fn ck_with_ocr_is_rejected_at_the_surface() {
+    use isotache1d::Precon;
+    let needle = "ck cannot be combined with OCR";
+    rejected(needle, |s| {
+        s.layers[0].soil.ck = Some(0.3);
+        s.layers[0].soil.precon = Precon::Ocr(1.3);
+    });
+    // the clay comes to the surface right of x = 20, away from the vertical that is run
+    rejected(needle, |s| {
+        s.layers[1].soil.ck = Some(0.3);
+        s.layers[1].soil.precon = Precon::Ocr(1.3);
+        s.layers[0].base = vec![(-40.0, -2.0), (20.0, 0.0), (40.0, 0.0)];
+    });
+
+    let mut s = example_section();
+    s.layers[0].soil.ck = Some(0.3);
+    s.layers[1].soil.ck = Some(0.3);
+    s.layers[1].soil.precon = Precon::Ocr(1.3);
+    assert_eq!(s.validate(), Ok(()));
+
+    // a column on its own applies the same rule
+    let mut top = s.layers[0].soil.clone();
+    top.precon = Precon::Ocr(1.3);
+    let column = Model::new(&[Layer { thickness: 2.0, soil: top }], 0.5, 0.1, StrainType::Natural, Bottom::Drained);
+    assert!(matches!(column, Err(Error::InvalidInput(msg)) if msg.contains(needle)));
+}
+
+/// What the rule above protects: with `ck` and POP in the layer at the
+/// surface the settlement converges with the cell size.
+#[test]
+fn ck_with_pop_converges_with_dz() {
+    let settlement = |dz: f64| {
+        let mut s = example_section();
+        s.layers[0].soil.ck = Some(0.3);
+        s.dz = dz;
+        s.run(&[0.0], &[10_000.0], EXAMPLE_DT0, EXAMPLE_GROWTH, EXAMPLE_DT_MAX).unwrap().settlement[0][0]
+    };
+    let (coarse, fine, finer) = (settlement(0.2), settlement(0.1), settlement(0.05));
+    assert!((fine / finer - 1.0).abs() < 0.01, "{coarse} {fine} {finer}");
+    assert!((fine - finer).abs() < (coarse - fine).abs().max(1e-4), "{coarse} {fine} {finer}");
+}

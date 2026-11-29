@@ -188,6 +188,13 @@ k = k_0 \cdot 10^{-\varepsilon / c_k}
 the calculation, at the current Newton iterate. `ck` must be positive.
 Without `ck` the permeability is constant.
 
+`ck` is not accepted together with OCR in the layer at the surface. There
+\( \sigma'_p = \mathrm{OCR}\,\sigma'_0 \to 0 \), so the strain of the top
+cell under a load grows without bound as the cell gets thinner, its
+permeability factor goes to zero and the drained surface seals itself. The
+settlement then does not converge with the cell size. With POP the strain
+at the surface stays bounded and the result converges.
+
 The background is the linear relation between void ratio and the logarithm
 of permeability, \( \Delta e = C_k \, \Delta \log_{10} k \), described by
 Taylor (1948) and examined for natural soft clays by Tavenas et al.

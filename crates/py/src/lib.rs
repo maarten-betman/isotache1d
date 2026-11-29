@@ -223,6 +223,13 @@ impl FitResult {
         self.inner.correlation.as_ref().map(|c| matrix(py, c)).transpose()
     }
 
+    /// Per parameter: True when it has no effect on any reading (a soil
+    /// under no plate). Such a parameter keeps its start value.
+    #[getter]
+    fn no_effect(&self) -> Vec<bool> {
+        self.inner.no_effect.clone()
+    }
+
     #[getter]
     fn converged(&self) -> bool {
         self.inner.converged

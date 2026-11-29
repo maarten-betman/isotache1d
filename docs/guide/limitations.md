@@ -150,6 +150,9 @@ spread of the strip loads with depth. Everything else is one-dimensional.
 - **Constant water table.** The water table is level and does not change
   in time. There is no free water above the surface and no dewatering
   stage.
+- **`ck` with OCR at the surface is rejected.** In a layer at the surface
+  that is defined with OCR, `ck` gives a settlement that keeps falling
+  with smaller `dz`, so the input is refused. Use POP there.
 - **Permeability change** (Darcy only) is only the log-linear `ck`
   relation with strain, \( k = k_0 \, 10^{-\varepsilon/c_k} \), with the strain of the
   chosen strain measure. With natural strain this is not the usual
