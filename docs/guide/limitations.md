@@ -1,0 +1,199 @@
+# Limitations
+
+This page lists what the model does not do and where its results should not
+be trusted. Read it before using a result for a decision.
+
+## Status
+
+isotache1d is version 0.1.0. The Python package is marked "Development
+Status :: 3 - Alpha". The model has been checked against closed-form
+solutions and against tables in the MSettle manual. It has not been
+compared with full settlement curves from another program. Comparisons
+with measured embankments are few. See
+[Validation status](#validation-status) below.
+
+The soil parameters in the examples, the tests and this documentation are
+illustrative. They are not site data. No result on this site is a
+prediction for a real embankment.
+
+## Quasi-2D: what the cross-section leaves out
+
+A cross-section is a row of 1D verticals. The verticals share only the
+spread of the strip loads with depth. Everything else is one-dimensional.
+
+- **No lateral deformation.** Soil moves only vertically. Under a real
+  embankment on soft soil the soil is also squeezed sideways. This adds
+  settlement under the embankment and heave beside it, mostly during and
+  shortly after loading and more so when the factor of safety is low. The
+  model has none of it. Close to failure it underestimates settlement.
+- **No stability.** The model does not check bearing capacity or slope
+  stability. It computes a settlement for any load, also for one that the
+  soil cannot carry. Check the stability of every load stage with other
+  tools.
+- **No horizontal displacements.** Lateral movement of the toe, loads on
+  piles and movement of nearby structures cannot be derived.
+- **No horizontal flow between verticals.** Excess pore pressure dissipates
+  vertically and to the drains of its own vertical. Flow from under the
+  embankment towards the sides is absent. Near the toe, and for an
+  embankment that is narrow compared with the layer thickness,
+  consolidation without drains is slower in the model than in reality.
+  At the edge of a drain zone a vertical is either fully drained or not
+  drained.
+- **Plane strain only.** Loads are strips of unlimited length. There are no
+  rectangular or circular loads and no end effects.
+- **Elastic load spreading.** The stress increase with depth follows
+  Flamant's solution for a homogeneous elastic half-space, on the original
+  geometry. Layering, a stiff base at shallow depth, yielding and arching
+  in the fill do not change it. The stress increase does not change with
+  time, except through submergence.
+- **Settlement beside the embankment** comes from this stress spread and
+  from creep of the unloaded column. Heave beside the embankment is not
+  modelled. Treat the computed trough beyond the toes as indicative only.
+
+## Constitutive models
+
+- **Two models only.** abc-isotache, and NEN-Bjerrum as the same model
+  with log10 parameters in linear strain. There is no NEN-Koppejan, no
+  Soft Soil Creep with a 3D stress state, and no model with destructuring
+  or strain-rate dependent parameters.
+- **Constant a, b and c.** Each soil has one set of parameters for all
+  stresses and strains. Soils whose compression index changes strongly
+  with stress, such as sensitive clays past yield, are not described.
+- **Creep runs from t = 0.** The creep rate at the start follows from OCR
+  or POP alone. An unloaded column settles from the first day; in the
+  example case this gives about 0.1 m in 10 000 days far from the
+  embankment. The model has no separate ageing state. A soil that is known
+  to creep slowly must get that through its OCR or POP.
+- **Reference time fixed at 1 day.** The creep law uses a reference time
+  \( \tau_0 \) of 1 day. It cannot be set in the case file or from Python.
+- **Unloading and reloading are simple.** On unloading, the direct strain
+  \( a \ln \sigma' \) is recovered, so the model gives heave. The creep
+  term stays in the same form and is never negative: it only slows down
+  when the effective stress drops. There is no viscoplastic swelling, no
+  hysteresis and no change of `a` on reloading. The preconsolidation
+  stress is not a separate state that is updated; the creep strain is the
+  only memory. Preloading with surcharge removal is computed, and
+  benchmarks 3-2 and 3-3 of the MSettle manual (an oedometer test with one
+  unloading and reloading) are reproduced, but the settlement after
+  unloading depends on a model feature that has had little checking
+  beyond those benchmarks. Treat residual settlement after surcharge
+  removal with care.
+- **Strain measures are not converted.** a, b and c belong to
+  `settings.strain`. Parameters determined in linear strain give other
+  results when used with natural strain, and the reverse. Strains are
+  large in peat, so the difference is large there.
+- **Effective stress floor.** The effective stress is not allowed below
+  0.001 kPa. Cells at the surface with the water table at the surface
+  start near this floor; their strains are very large and sensitive to
+  POP.
+
+## Flow and drains
+
+- **Darcy flow of saturated soil.** There is no Terzaghi consolidation
+  coefficient as input and no compressibility of pore water. Soil above
+  the water table follows the same flow equations as soil below it; there
+  is no unsaturated flow.
+- **The surface is always drained.** Only the bottom boundary can be
+  chosen.
+- **Hansbo's equal-strain sink.** The drain is a sink term per cell, not a
+  radial flow field. The pore pressure in a cell is the average over the
+  unit cell. Smear is one zone with one permeability ratio.
+- **One drain zone**, with one spacing, length and installation time. No
+  drain shortening or kinking with settlement. Vacuum is one constant
+  underpressure over the whole drain length, from installation to the end;
+  it cannot be switched off and has no loss with depth.
+- **Constant water table.** The water table is level and does not change
+  in time. There is no free water above the surface and no dewatering
+  stage.
+- **Permeability change** is only the log-linear `ck` relation with
+  strain.
+
+## Loads and geometry
+
+- **The fill is a load, not soil.** It has no stiffness, does not
+  consolidate and does not spread the load. Its top level is not tracked:
+  the model does not add fill to keep a design level. To keep a level, add
+  stages by hand.
+- **Submergence** is optional and local to the vertical. It needs the
+  unit weights of the fill. The approximate method of MSettle (from final
+  settlement) is not implemented.
+- **Large strains** are handled by natural strain with updated cell
+  thickness. This is not a full large-strain formulation with self-weight
+  consolidation. Fresh dredged fill and slurry are outside the scope.
+- **Initial state.** Hydrostatic pore pressure, no excess pore pressure
+  at t = 0, and no history other than OCR or POP. A site that is still
+  consolidating under an earlier load cannot be started in that state,
+  other than by modelling the earlier load as a stage.
+
+## Calibration and Monte Carlo
+
+- A fit compensates for everything the model lacks. Parameters fitted on
+  plates under a real embankment contain lateral deformation and errors in
+  the load history. See [Fitting to settlement plates](fitting.md).
+- The fit reports correlations, no standard deviations. Bounds and start
+  values cannot be set.
+- The Monte Carlo band reflects only the coefficients of variation that
+  were entered, for five parameters per soil, without correlation and
+  without spatial variability. It contains no model uncertainty. See
+  [Monte Carlo](monte-carlo.md).
+
+## Numerical
+
+- Backward Euler is first order in time. It underpredicts settlement
+  slightly right after a load step. Check a result by halving `dt0`,
+  `dt_max` and `dz`; see [Numerical method](../theory/numerics.md).
+- Results at output times are interpolated linearly between time steps.
+  With the default `dt_max` of 250 days this is visible only in very long
+  runs.
+- If Newton does not converge after halving the step 30 times, the run
+  stops with `no convergence at t = ... days`. There is no fallback.
+
+## Validation status
+
+What has been checked, with the numbers, is on the
+[validation pages](../validation/index.md). In short:
+
+- **Closed-form solutions**: Terzaghi consolidation, a ramp load, radial
+  consolidation to drains, creep at constant stress, submergence and the
+  strip load stresses. These are tests in the repository with fixed
+  tolerances.
+- **MSettle manual benchmarks**: the benchmarks that this model can
+  express were rebuilt from the tables printed in the manual (Visschedijk
+  and Trompille, 2009). According to `benchmarks/README.md` the strip load
+  stresses agree at the 0.01 kPa of the tables, the oedometer settlements
+  of benchmarks 3-2 and 3-3 within 0.005 mm, and the heads of the Darcy
+  consolidation benchmark 3-9 within 0.8 %. Benchmarks 3-2 and 3-3 need a
+  reference time of 4 days, which is set in the test code and is not
+  available in the case file. Most benchmarks of the manual could not be
+  reproduced, because they use models or load types this model does not
+  have, or because the manual does not print the full input.
+
+What has not been checked:
+
+- **No comparison with D-Settlement on a full embankment case.** No input
+  or output files of D-Settlement were available. The drain formulation is
+  the part most likely to differ: D-Settlement solves the drain as a
+  leakage term, this model uses Hansbo's sink.
+- **Field cases.** Any comparison with a measured embankment is reported
+  on the [validation pages](../validation/index.md), with the differences
+  found. A few cases do not validate the model for other soils, loads or
+  drain layouts.
+- **No comparison with a 2D finite element calculation**, so the size of
+  the error from the quasi-2D assumption is not quantified.
+- The worked examples for the fit and the Monte Carlo use synthetic data
+  from the model itself. They show that the tools work, not that the
+  model is right.
+
+## When not to use it
+
+- Embankments with a low factor of safety during construction.
+- Questions about horizontal deformation or about structures beside the
+  embankment.
+- Narrow loads on thick soft layers without drains, where horizontal flow
+  matters.
+- Final design without an independent check of the settlement.
+
+## References
+
+- Visschedijk, M.A.T. and Trompille, V. (eds.) (2009). *MSettle Version
+  8.2. Embankment Design and Soil Settlement Prediction*. Deltares, Delft.

@@ -1,0 +1,3 @@
+Osaka Bay clay Ma11, consolidation of specimens of 20, 100 and 200 mm under 489 -> 1078 kPa (tests of Watabe et al. 2008, input and curves from Wu et al. 2025): effect of thickness on strain and pore pressure with creep. Page: `docs/validation/osaka-thickness.md`.
+Rerun from the repository root: `python3 validation/osaka-thickness/make_cases.py` (rewrites the six `case_*.toml`), then `python3 validation/osaka-thickness/plot.py` (figures in `docs/assets/figures/osaka-thickness_*.png`, numbers on the terminal).
+`observed.csv` holds the measured strain read from Fig. 3(a) of Wu et al., `reference_ssc.csv` their Soft Soil Creep computation read from Fig. 7(b); a single case runs with `isotache run validation/osaka-thickness/case_uniform_h10.toml`.

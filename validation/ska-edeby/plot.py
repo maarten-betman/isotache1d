@@ -79,9 +79,10 @@ def equivalent_half_width(radius):
 
 # ------------------------------------------------------------------ variants
 
-def variant(base, series, half_width, fk=1.0, dpop=0.0, kh_ks=None, loaded=True):
+def variant(base, series, half_width, fk=1.0, dpop=0.0, kh_ks=None, loaded=True, fb=1.0):
     """The case of one series. `fk` multiplies kv and kh of all soils, `dpop`
-    is added to POP of all soils, `kh_ks` replaces the smear ratio."""
+    is added to POP of all soils, `kh_ks` replaces the smear ratio, `fb`
+    multiplies a, b and c of all soils."""
     spacing, area = AREAS[series]
     case = copy.deepcopy(base)
     if spacing is None:
@@ -101,6 +102,8 @@ def variant(base, series, half_width, fk=1.0, dpop=0.0, kh_ks=None, loaded=True)
         soil["kv"] *= fk
         soil["kh"] *= fk
         soil["pop"] += dpop
+        for key in ("a", "b", "c"):
+            soil[key] *= fb
     return case
 
 
@@ -253,6 +256,15 @@ def main():
     print("\nCalibrated soil parameters:")
     for soil in variant(base, "I-0.9", half_width, fk=fk, dpop=dpop)["soil"]:
         print(f"  {soil['name']:20s} kv = kh = {soil['kv']:.2e} m/day, POP = {soil['pop']:.1f} kPa")
+
+    # checks quoted in the discussion
+    t, s = cal["I-0.9"]
+    print("Calibrated, I-0.9: settlement at 1460 and 9040 d:", np.round(np.interp([1460.0, 9040.0], t, s), 3))
+    alt = solve(variant(base, "IV", half_width, fb=0.7))
+    print(f"Alternative (a, b, c x 0.7, POP and k as blind): rms area IV {rms(alt, obs['IV']):.3f} m, "
+          f"at 9130 d {np.interp(9130.0, *alt):.2f} m, at 16400 d {np.interp(16400.0, *alt):.2f} m")
+    for n in ("I-0.9", "I-1.5", "I-2.2", "II-1.5"):
+        print(f"  same alternative, {n}: rms {rms(solve(variant(base, n, half_width, fb=0.7)), obs[n]):.3f} m")
 
     # area IV in 2002 (text value in Gunduz 2008, after Larsson 2007)
     for label, curves in (("blind", blind), ("calibrated", cal)):
