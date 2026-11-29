@@ -79,6 +79,8 @@ of the soil.
 | `growth` | float | - | 1.15 | >= 1 |
 | `dt_max` | float | day | 250.0 | positive |
 | `submergence` | bool | | `false` | |
+| `ck_natural_strain` | bool | | `false` | `consolidation = "darcy"` only |
+| `tau0` | float | day | 1.0 | positive |
 
 - **`strain`**. With `"natural"` the strain is \( \ln(h_0/h) \) and the
   flow terms use the deformed cell thickness. With `"linear"` the strain is
@@ -114,6 +116,13 @@ of the soil.
   installation time. During a load ramp the step is at most 1/20 of the
   ramp duration. Output times do not change the grid. See
   [Numerical method](../theory/numerics.md).
+- **`tau0`** is the reference time of the creep law. Leave it at 1 day
+  unless the soil parameters were derived with another reference time: the
+  preconsolidation stress and `tau0` belong together. An `ocr` or `pop`
+  that was determined with a reference time of 4 days gives another creep
+  rate with 1 day. With a larger `tau0` and the same preconsolidation the
+  soil creeps more slowly. See
+  [Compression and creep](../theory/constitutive.md).
 - **`submergence`**. When `true`, fill and soil that started above the
   water table lose weight when they settle below it. Only loads with a
   `fill` table can submerge. See
@@ -141,9 +150,10 @@ One table per soil. A soil is used by naming it in a `[[layer]]`.
 | `kh` | float | m/day | see below | positive |
 | `cv` | float | m2/day | see below | positive; `consolidation = "terzaghi"` only |
 | `ch` | float | m2/day | `cv` | positive; `consolidation = "terzaghi"` only |
-| `ck` | float | - | none | positive; `consolidation = "darcy"` only; not together with `ocr` in a layer at the surface |
+| `ck` | float | - | none | positive; `consolidation = "darcy"` only; not together with `ocr` or `t_age` in a layer at the surface |
 | `pop` | float | kPa | see below | not negative |
 | `ocr` | float | - | see below | >= 1 |
+| `t_age` | float | day | see below | >= `settings.tau0`; needs `c` or `c_alpha` > 0 |
 | `variation` | table | | none | see below |
 
 **Unit weights.** `gamma_unsat` applies above the water table, `gamma_sat`
@@ -183,11 +193,23 @@ k = k_0 \cdot 10^{-\varepsilon / c_k}
 for both `kv` and `kh`, with \( \varepsilon \) the strain in the strain
 measure of the case. Without `ck` the permeability is constant.
 
+With `settings.ck_natural_strain = true` in a case with
+`strain = "linear"`, the law uses the natural strain
+\( -\ln(1-\varepsilon) \) instead, so the permeability falls faster at
+large strain: \( k = k_0 (1-\varepsilon)^{\ln 10/c_k} \). The rest of
+the calculation stays in linear strain. The setting applies to every soil
+with `ck`. It changes nothing with `strain = "natural"` and is rejected
+with `consolidation = "terzaghi"`. Use it for a permeability that was
+derived from a consolidation coefficient (`darcy-from-cv`) when strains
+reach tens of percent and the result is to be compared with D-Settlement,
+see [Consolidation and vertical drains](../theory/consolidation.md#strain-dependent-permeability).
+
 `ck` is rejected for a soil with `ocr` in a layer that lies at the surface.
 With `ocr` the preconsolidation stress goes to zero at the surface, the top
 cells strain without bound under a load, and with `ck` their permeability
 then falls so far that the result depends on `dz`. Give `pop` for such a
 soil, or leave `ck` out. Below another layer `ck` with `ocr` is accepted.
+The same holds for `t_age`, which is an `ocr`.
 
 **Coefficient of consolidation** (`"terzaghi"`). `cv` sets the rate of the
 vertical flow and `ch` the rate of the flow to the drains. Without `ch` the
@@ -226,10 +248,23 @@ A value that is entered in m2/year without conversion makes consolidation
 - **`kh` for well resistance.** A drain with `qw` needs `kh` for every
   soil that it crosses. Without `qw`, `kh` is not used.
 
-**Preconsolidation.** Give exactly one of `pop` and `ocr`. The initial
-preconsolidation stress of a cell is the initial vertical effective stress
-plus `pop`, or times `ocr`. Use `pop = 0.0` or `ocr = 1.0` for a normally
-consolidated soil.
+**Preconsolidation.** Give exactly one of `pop`, `ocr` and `t_age`. The
+initial preconsolidation stress of a cell is the initial vertical effective
+stress plus `pop`, or times `ocr`. Use `pop = 0.0` or `ocr = 1.0` for a
+normally consolidated soil.
+
+`t_age` is the equivalent age in days: the time the soil would have crept
+at its present stress to reach its present state. The creep rate at the
+start is then `c / t_age`, whatever `tau0` is. It is the same as
+
+\[
+\text{ocr} = \left( \frac{t_{age}}{\tau_0} \right)^{c/(b-a)}
+\]
+
+with `c_alpha`, `cr` and `rr` in place of `c`, `b` and `a` for NEN-Bjerrum.
+A soil without creep has no equivalent age. `isotache fit` cannot fit the
+POP of a soil with `ocr` or `t_age`, and the Monte Carlo variation of
+`pop` must be 0 for it.
 
 ```toml
 [[soil]]
@@ -269,7 +304,7 @@ Coefficients of variation for `isotache mc`. `isotache run` and
 | `kh` | float | 0 | not negative |
 | `b` | float | 0 | not negative |
 | `c` | float | 0 | not negative |
-| `pop` | float | 0 | not negative; must be 0 for a soil defined with `ocr` |
+| `pop` | float | 0 | not negative; must be 0 for a soil defined with `ocr` or `t_age` |
 
 The values of the soil are the means. `b` and `c` stand for `cr` and
 `c_alpha` in a NEN-Bjerrum soil. With `consolidation = "terzaghi"` the
@@ -291,6 +326,7 @@ Layers from top to bottom, in the order of the file.
 |---|---|---|---|
 | `soil` | string | | name of a `[[soil]]` |
 | `base` | polyline `[x, elevation]` | m | polyline rules |
+| `head_base` | float | m (elevation) | optional; finite; a value other than `phreatic_level` needs `bottom = "drained"` |
 
 ```toml
 [[layer]]
@@ -311,6 +347,47 @@ out of that vertical. A vertical without any soil is an error
 The model stops at the base of the lowest layer. What lies below is
 represented only by `settings.bottom`.
 
+**`head_base`** is for a site where the pore pressure is not hydrostatic
+at the start, for example a sand layer under the clay with a piezometric
+level above or below the water table. It is the elevation of the
+piezometric level at the base of the layer. The level at the top of a
+layer is that at the base of the layer above, and `phreatic_level` for the
+first layer. Inside a layer it varies linearly. A layer without
+`head_base` has the level of its top over its whole thickness.
+
+```toml
+phreatic_level = -0.5
+
+[[layer]]
+soil = "crust"
+base = [[-40.0, -1.5], [40.0, -1.5]]      # level -0.5 m over the whole layer
+
+[[layer]]
+soil = "clay"
+base = [[-40.0, -5.5], [40.0, -5.5]]
+head_base = 0.0                           # from -0.5 m at the top to 0.0 m at the base
+
+[[layer]]
+soil = "sand"
+base = [[-40.0, -11.0], [40.0, -11.0]]    # 0.0 m over the whole layer
+```
+
+The initial pore pressure below the water table is then
+\( \gamma_w \) times the height of the piezometric level above the point,
+and not below zero. It sets the initial effective stress and with it the
+preconsolidation stress. The calculation treats this state as a steady
+state: the excess pore pressure is counted from it, and the flow that
+belongs to it is not computed. This is how D-Settlement uses its
+piezometric lines per layer. Three consequences:
+
+- The bottom must be drained. With an impervious bottom there is no
+  steady flow, and a level other than the water table is rejected.
+- The water table itself does not move, and the pore pressure above it
+  stays zero.
+- Vertical drains are at the pressure of the water table. Where the
+  piezometric level is higher, the drains take that excess away, and the
+  soil settles for that reason alone.
+
 ## [drains]
 
 Optional. One zone of prefabricated vertical drains. Verticals with
@@ -329,6 +406,9 @@ Optional. One zone of prefabricated vertical drains. Verticals with
 | `length` | float | m | required | positive |
 | `t_install` | float | day | 0.0 | not negative |
 | `vacuum` | float | kPa | 0.0 | not negative |
+| `water_level` | float | m (elevation) | `phreatic_level` | finite |
+| `t_vacuum_start` | float | day | 0.0 | not negative |
+| `t_vacuum_end` | float | day | none (never ends) | later than `t_vacuum_start` |
 
 - **`spacing`, `pattern`**. The diameter of the unit cell is
   De = 1.05 × spacing for a triangular pattern and 1.13 × spacing for a
@@ -345,9 +425,31 @@ Optional. One zone of prefabricated vertical drains. Verticals with
 - **`length`** is the depth of the drain tip below the original surface.
   Cells with their centre above the tip drain to the drain.
 - **`t_install`**. The drains act in steps that end after `t_install`.
-- **`vacuum`** is the underpressure in the drain. The drain pressure is
-  `-vacuum` over the whole drain length, from `t_install` on. It is never
-  switched off.
+- **`vacuum`** is the underpressure in the drain. Without the keys below
+  the excess pore pressure in the drain is `-vacuum` over the whole drain
+  length, from `t_install` on.
+- **`water_level`** is the elevation of the water in the drain during
+  dewatering, for a system that pumps the drains down. Below this level
+  the pressure in the drain is hydrostatic from this level, minus
+  `vacuum`. Above it the drain holds no water and its pressure is
+  `-vacuum`. In terms of head this is
+  \( \max(y, y_{water}) - p_{vacuum}/\gamma_w \) at elevation \( y \), the
+  rule of D-Settlement. A level below the water table adds
+  \( \gamma_w \) times the difference to the suction on the soil below it.
+- **`t_vacuum_start`, `t_vacuum_end`**. `vacuum` and `water_level` act in
+  the steps that start at or after `t_vacuum_start` and end at or before
+  `t_vacuum_end`. Outside that period the drain is at the hydrostatic
+  pressure of the water table. Both times are break points of the time
+  grid.
+
+```toml
+[drains]
+# ... spacing, dw and so on
+vacuum = 35.0             # kPa
+water_level = -2.2        # the drains are pumped down to this elevation
+t_vacuum_start = 54.0
+t_vacuum_end = 438.0
+```
 
 The sink term and Hansbo's \( \mu \) are given in
 [Consolidation and vertical drains](../theory/consolidation.md).
@@ -497,7 +599,7 @@ error: cannot read case file: TOML parse error at line 8, column 1
   |
 8 | foo = 1
   | ^^^
-unknown field `foo`, expected one of `strain`, `bottom`, `dz`, `t_end`, `dt0`, `growth`, `dt_max`, `submergence`
+unknown field `foo`, expected one of `strain`, `bottom`, `dz`, `t_end`, `dt0`, `growth`, `dt_max`, `submergence`, `consolidation`, `tau0`
 ```
 
 A number that breaks a rule gives `invalid input` with the item and the
@@ -505,7 +607,7 @@ rule:
 
 ```
 error: invalid input: soil 'clay': NEN-Bjerrum parameters are defined for linear strain only
-error: invalid input: soil 'clay': give either pop or ocr, not both or neither
+error: invalid input: soil 'clay': give exactly one of pop, ocr and t_age
 error: invalid input: soil 'clay': OCR must be >= 1, got 0.9
 error: invalid input: drains: need 0 < dw <= ds < De, got dw = 0.066, ds = 2, De = 1.13
 error: invalid input: load: ramp ends at 5, before it starts at 10

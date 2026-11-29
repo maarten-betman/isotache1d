@@ -92,6 +92,9 @@ fn default_growth() -> f64 {
 fn default_dt_max() -> f64 {
     250.0
 }
+fn default_tau0() -> f64 {
+    1.0
+}
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -108,8 +111,14 @@ struct SettingsIn {
     dt_max: f64,
     #[serde(default)]
     submergence: bool,
+    // permeability law of ck on natural strain in a linear-strain calculation
+    #[serde(default)]
+    ck_natural_strain: bool,
     #[serde(default)]
     consolidation: ConsolidationIn,
+    // reference time of the creep law [day]
+    #[serde(default = "default_tau0")]
+    tau0: f64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -135,6 +144,8 @@ struct SoilIn {
     ck: Option<f64>,
     pop: Option<f64>,
     ocr: Option<f64>,
+    // equivalent age [day]
+    t_age: Option<f64>,
     variation: Option<VariationIn>,
 }
 
@@ -143,6 +154,8 @@ struct SoilIn {
 struct LayerIn {
     soil: String,
     base: Vec<Point>,
+    // elevation of the piezometric level at the base of the layer [m]
+    head_base: Option<f64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -161,6 +174,11 @@ struct DrainsIn {
     t_install: f64,
     #[serde(default)]
     vacuum: f64,
+    // elevation of the water level in the drain during dewatering [m]
+    water_level: Option<f64>,
+    #[serde(default)]
+    t_vacuum_start: f64,
+    t_vacuum_end: Option<f64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -208,10 +226,11 @@ fn invalid(msg: String) -> CliError {
 
 impl SoilIn {
     fn into_soil(self) -> Result<Soil, CliError> {
-        let precon = match (self.pop, self.ocr) {
-            (Some(pop), None) => Precon::Pop(pop),
-            (None, Some(ocr)) => Precon::Ocr(ocr),
-            _ => return Err(invalid(format!("soil '{}': give either pop or ocr, not both or neither", self.name))),
+        let precon = match (self.pop, self.ocr, self.t_age) {
+            (Some(pop), None, None) => Precon::Pop(pop),
+            (None, Some(ocr), None) => Precon::Ocr(ocr),
+            (None, None, Some(t_age)) => Precon::Age(t_age),
+            _ => return Err(invalid(format!("soil '{}': give exactly one of pop, ocr and t_age", self.name))),
         };
         let model = match (self.a, self.b, self.c, self.rr, self.cr, self.c_alpha) {
             (Some(a), Some(b), Some(c), None, None, None) => Material::abc(a, b, c),
@@ -279,7 +298,7 @@ impl Case {
                 .iter()
                 .find(|s| s.name == l.soil)
                 .ok_or_else(|| invalid(format!("layer refers to unknown soil '{}'", l.soil)))?;
-            layers.push(SectionLayer { soil: soil.clone(), base: l.base });
+            layers.push(SectionLayer { soil: soil.clone(), base: l.base, head_base: l.head_base });
         }
 
         let drains = file.drains.map(|d| DrainZone {
@@ -296,9 +315,13 @@ impl Case {
                 length: d.length,
                 t_install: d.t_install,
                 vacuum: d.vacuum,
+                water_depth: None,
+                t_vacuum_start: d.t_vacuum_start,
+                t_vacuum_end: d.t_vacuum_end.unwrap_or(f64::INFINITY),
             },
             x_min: d.x_min,
             x_max: d.x_max,
+            water_level: d.water_level,
         });
 
         let loads = file
@@ -332,7 +355,9 @@ impl Case {
             drains,
             loads,
             submergence: set.submergence,
+            ck_natural_strain: set.ck_natural_strain,
             dz: set.dz,
+            tau0: set.tau0,
         };
         section.validate()?;
         let mc = file.monte_carlo;

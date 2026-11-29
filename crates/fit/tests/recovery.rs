@@ -197,7 +197,7 @@ fn soil_under_no_plate_is_left_out() {
     let mut base = section();
     let mut crust = base.layers[0].soil.clone();
     crust.name = "crust".into();
-    let layer = isotache1d::SectionLayer { soil: crust, base: vec![(-40.0, -1.0), (-5.0, 0.0), (40.0, 0.0)] };
+    let layer = isotache1d::SectionLayer { soil: crust, base: vec![(-40.0, -1.0), (-5.0, 0.0), (40.0, 0.0)], head_base: None };
     base.layers.insert(0, layer);
     assert!(base.profile(0.0).len() == 2 && base.profile(-20.0).len() == 3);
 

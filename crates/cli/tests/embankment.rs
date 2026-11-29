@@ -159,7 +159,7 @@ fn case_file_mistakes_are_reported() {
     let text = example_text();
     expect_invalid(&text.replace("soil = \"clay\"", "soil = \"klei\""), "unknown soil 'klei'");
     expect_invalid(&text.replace("name = \"clay\"", "name = \"peat\""), "defined twice");
-    expect_invalid(&text.replace("pop = 10.0              #", "pop = 10.0\nocr = 1.2 #"), "either pop or ocr");
+    expect_invalid(&text.replace("pop = 10.0              #", "pop = 10.0\nocr = 1.2 #"), "exactly one of pop, ocr and t_age");
     expect_invalid(&text.replace("a = 0.012", "a = 0.5"), "0 < a < b");
     expect_invalid(&text.replace("time = 90.0", "time = -90.0"), "time must be >= 0");
     expect_parse_error(&text.replace("dz = 0.1", "dzz = 0.1"), "dzz");
@@ -217,8 +217,136 @@ fn optional_settings() {
     assert!(matches!(err, CliError::Model(Error::InvalidInput(_))), "{err}");
 }
 
+/// `settings.tau0` and `soil.t_age` reach the model: an equivalent age
+/// gives the same result as the OCR it stands for, (t_age/tau0)^(c/(b-a)).
+#[test]
+fn reference_time_and_equivalent_age() {
+    // without the variation of POP, which needs a soil defined with POP
+    let text = example_text().replace(", pop = 0.2 }", " }");
+    assert!(text.contains("pop = 10.0              #"), "the example changed; adapt this test");
+    let case = Case::from_toml(&text).unwrap();
+    assert_eq!(case.section.tau0, 1.0);
+
+    let with = |precon: &str| {
+        let t = text.replace("dz = 0.1", "dz = 0.5\ntau0 = 4.0").replacen("pop = 10.0              #", precon, 1);
+        let mut case = Case::from_toml(&t).unwrap();
+        assert_eq!(case.section.tau0, 4.0);
+        case.xs = vec![0.0];
+        case.run().unwrap().settlement[0].clone()
+    };
+    let peat = &case.section.layers[0].soil.model;
+    let ocr = (400.0f64 / 4.0).powf(peat.creep_ratio());
+    assert_eq!(with("t_age = 400.0 #"), with(&format!("ocr = {ocr:?} #")));
+
+    expect_invalid(&text.replacen("pop = 10.0              #", "t_age = 0.5 #", 1), "equivalent age must be >= tau0");
+    expect_invalid(&text.replace("dz = 0.1", "dz = 0.1\ntau0 = 0.0"), "tau0 must be positive");
+}
+
+/// `settings.ck_natural_strain` reaches the model: in a linear-strain case
+/// with `ck` the permeability falls faster, so the settlement is behind
+/// during consolidation and the same at the end. Rejected with Terzaghi.
+#[test]
+fn ck_natural_strain_key() {
+    let text = example_text()
+        .replace("strain = \"natural\"", "strain = \"linear\"")
+        .replace("dz = 0.1", "dz = 0.5")
+        .replace("# ck = 0.5", "ck = 0.5");
+    assert!(text.contains("\nck = 0.5"), "the example changed; adapt this test");
+    let run = |text: &str| {
+        let mut case = Case::from_toml(text).unwrap();
+        case.xs = vec![0.0];
+        case.times = vec![100.0, case.t_end];
+        (case.section.ck_natural_strain, case.run().unwrap().settlement[0].clone())
+    };
+    let (off, base) = run(&text);
+    let (on, slow) = run(&text.replace("dz = 0.5", "dz = 0.5\nck_natural_strain = true"));
+    assert!(!off && on);
+    assert!(slow[0] < base[0] - 0.005, "day 100: {} against {}", slow[0], base[0]);
+    assert!((slow[1] - base[1]).abs() < 0.05 * base[1], "end: {} against {}", slow[1], base[1]);
+
+    let terzaghi = terzaghi_text().replace("consolidation = \"terzaghi\"", "consolidation = \"terzaghi\"\nck_natural_strain = true");
+    expect_invalid(&terzaghi, "ck_natural_strain cannot be used with Terzaghi");
+}
+
+/// Dewatering of the drains: `water_level`, `t_vacuum_start` and
+/// `t_vacuum_end` reach the model.
+#[test]
+fn drain_dewatering_keys() {
+    let text = example_text();
+    assert!(text.contains("length = 10.0"), "the example changed; adapt this test");
+    let run = |keys: &str| {
+        let t = text.replace("dz = 0.1", "dz = 0.5").replacen("length = 10.0", &format!("length = 10.0\n{keys}"), 1);
+        let mut case = Case::from_toml(&t).unwrap();
+        case.xs = vec![0.0];
+        case.run().unwrap().settlement[0].clone()
+    };
+    let plain = run("");
+    let vacuum = run("vacuum = 40.0");
+    assert!(vacuum[0] > plain[0] + 0.05, "a vacuum speeds up the settlement: {vacuum:?} vs {plain:?}");
+
+    // a water level in the drain at the water table is no dewatering
+    let level = Case::from_toml(&text).unwrap().section.phreatic_level;
+    let same = run(&format!("vacuum = 40.0\nwater_level = {level:?}"));
+    for (a, b) in same.iter().zip(&vacuum) {
+        assert!((a - b).abs() < 1e-9, "{same:?} vs {vacuum:?}");
+    }
+    // a lower water level in the drain adds to the vacuum
+    let lowered = run(&format!("vacuum = 40.0\nwater_level = {:?}", level - 3.0));
+    assert!(lowered[0] > vacuum[0] + 0.01, "{lowered:?} vs {vacuum:?}");
+
+    // a vacuum that ends before the first output time leaves less settlement there than one that stays
+    let early = run("vacuum = 40.0\nt_vacuum_start = 10.0\nt_vacuum_end = 30.0");
+    assert!(early[0] > plain[0] && early[0] < vacuum[0], "{early:?} between {plain:?} and {vacuum:?}");
+
+    expect_invalid(
+        &text.replacen("length = 10.0", "length = 10.0\nt_vacuum_start = 5.0\nt_vacuum_end = 5.0", 1),
+        "t_vacuum_start < t_vacuum_end",
+    );
+}
+
 fn isotache(args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_isotache")).args(args).output().unwrap()
+}
+
+/// `head_base` of a layer reaches the model: a piezometric level above the
+/// water table at the base of the clay lowers the effective stress there.
+#[test]
+fn layer_head_base() {
+    let text = example_text();
+    let key = "base = [[-40.0, -10.0], [40.0, -10.0]]";
+    assert!(text.contains(key), "the example changed; adapt this test");
+    let plain = Case::from_toml(&text).unwrap().section.column(0.0).unwrap();
+    let raised = Case::from_toml(&text.replace(key, &format!("{key}\nhead_base = 1.5"))).unwrap();
+    assert_eq!(raised.section.layers[1].head_base, Some(1.5));
+    let raised = raised.section.column(0.0).unwrap();
+    let (a, b) = (plain.cells.last().unwrap(), raised.cells.last().unwrap());
+    // the level rises from -0.5 m to 1.5 m over the clay: almost 2 m of water more at its base
+    let more = b.u_hydro - a.u_hydro;
+    assert!(more > 1.9 * 9.81 && more < 2.0 * 9.81, "{more}");
+    assert!((a.sig_eff - b.sig_eff - more).abs() < 1e-9);
+    assert_eq!(plain.cells[0].u_hydro, raised.cells[0].u_hydro);
+
+    expect_invalid(
+        &text.replace(key, &format!("{key}\nhead_base = 1.5")).replace("bottom = \"drained\"", "bottom = \"impervious\""),
+        "needs a drained bottom",
+    );
+}
+
+/// `darcy-from-cv` prints one row per layer for a Terzaghi case and
+/// refuses a Darcy case.
+#[test]
+fn binary_converts_cv_to_darcy_parameters() {
+    let terzaghi = example_path().with_file_name("terzaghi.toml");
+    let out = isotache(&["darcy-from-cv", terzaghi.to_str().unwrap(), "-x", "0"]);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("x = 0 m") && stdout.contains("peat") && stdout.contains("clay"), "{stdout}");
+    // ck = b ln 10 for the peat of the example (b = 0.3)
+    assert!(stdout.contains("0.6908"), "{stdout}");
+
+    let out = isotache(&["darcy-from-cv", example_path().to_str().unwrap()]);
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Terzaghi consolidation"));
 }
 
 #[test]

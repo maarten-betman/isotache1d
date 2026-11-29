@@ -170,6 +170,22 @@ fn terzaghi_rejects_ck() {
     terzaghi_rejected("ck cannot be used with Terzaghi", |s| s.layers[0].soil.ck = Some(0.5));
 }
 
+/// The permeability law on natural strain belongs to `ck`, which the
+/// Terzaghi model does not have. With Darcy it is accepted, also with
+/// natural strain (where it changes nothing).
+#[test]
+fn terzaghi_rejects_ck_natural_strain() {
+    terzaghi_rejected("ck_natural_strain cannot be used with Terzaghi", |s| s.ck_natural_strain = true);
+    let mut s = example_section();
+    s.ck_natural_strain = true;
+    assert_eq!(s.validate(), Ok(()));
+    // the same rule for a column whose consolidation model was changed after it was built
+    let mut m = s.column(0.0).unwrap();
+    m.consolidation = Consolidation::Terzaghi;
+    let err = m.validate().unwrap_err();
+    assert!(matches!(&err, Error::InvalidInput(msg) if msg.contains("ck_natural_strain")), "{err}");
+}
+
 /// kv sets the storage ratio between layers: for every soil or for none.
 #[test]
 fn terzaghi_kv_for_all_soils_or_none() {
@@ -474,4 +490,85 @@ fn ck_with_pop_converges_with_dz() {
     let (coarse, fine, finer) = (settlement(0.2), settlement(0.1), settlement(0.05));
     assert!((fine / finer - 1.0).abs() < 0.01, "{coarse} {fine} {finer}");
     assert!((fine - finer).abs() < (coarse - fine).abs().max(1e-4), "{coarse} {fine} {finer}");
+}
+
+#[test]
+fn tau0_must_be_positive() {
+    rejected("tau0 must be positive", |s| s.tau0 = 0.0);
+    rejected("tau0 must be positive", |s| s.tau0 = f64::NAN);
+}
+
+/// An equivalent age must be positive, needs creep, and cannot be below
+/// the reference time (that would be an OCR below 1).
+#[test]
+fn equivalent_age_is_checked() {
+    use isotache1d::Precon;
+    rejected("equivalent age must be positive", |s| s.layers[0].soil.precon = Precon::Age(0.0));
+    rejected("needs creep", |s| {
+        abc(s, 0).c = 0.0;
+        s.layers[0].soil.precon = Precon::Age(100.0);
+    });
+    rejected("equivalent age must be >= tau0", |s| {
+        s.tau0 = 4.0;
+        s.layers[0].soil.precon = Precon::Age(2.0);
+    });
+    let mut s = example_section();
+    s.layers[0].soil.precon = Precon::Age(100.0);
+    assert_eq!(s.validate(), Ok(()));
+}
+
+/// An equivalent age is an OCR, so the rule for `ck` at the surface holds.
+#[test]
+fn ck_with_equivalent_age_is_rejected_at_the_surface() {
+    rejected("ck cannot be combined with OCR or an equivalent age", |s| {
+        s.layers[0].soil.ck = Some(0.3);
+        s.layers[0].soil.precon = isotache1d::Precon::Age(100.0);
+    });
+}
+
+/// The preconsolidation stress of a soil with an equivalent age is set
+/// from `tau0` when the column is built; changing `tau0` afterwards is
+/// refused. Without such a soil it may be changed.
+#[test]
+fn tau0_is_fixed_when_a_soil_has_an_equivalent_age() {
+    let mut s = example_section();
+    let mut m = s.column(0.0).unwrap();
+    m.tau0 = 4.0;
+    assert!(m.run(10.0, 0.01, 1.15, 250.0).is_ok());
+
+    s.layers[0].soil.precon = isotache1d::Precon::Age(100.0);
+    let mut m = s.column(0.0).unwrap();
+    m.tau0 = 4.0;
+    assert!(
+        matches!(m.run(10.0, 0.01, 1.15, 250.0), Err(Error::InvalidInput(msg)) if msg.contains("after the column was built"))
+    );
+}
+
+#[test]
+fn drain_dewatering_must_be_sensible() {
+    rejected("water level in the drain", |s| pvd(s).water_depth = Some(-1.0));
+    rejected("water_level must be a finite number", |s| s.drains.as_mut().unwrap().water_level = Some(f64::NAN));
+    rejected("t_vacuum_start < t_vacuum_end", |s| pvd(s).t_vacuum_start = -1.0);
+    rejected("t_vacuum_start < t_vacuum_end", |s| {
+        pvd(s).t_vacuum_start = 50.0;
+        pvd(s).t_vacuum_end = 50.0;
+    });
+    rejected("t_vacuum_start < t_vacuum_end", |s| pvd(s).t_vacuum_end = f64::NAN);
+}
+
+/// A piezometric level at a layer base must be a number, and one that
+/// differs from the water table needs a drained bottom.
+#[test]
+fn head_base_is_checked() {
+    rejected("head_base must be a finite number", |s| s.layers[0].head_base = Some(f64::NAN));
+    rejected("needs a drained bottom", |s| {
+        s.bottom = Bottom::Impervious;
+        s.layers[1].head_base = Some(s.phreatic_level + 1.0);
+    });
+    let mut s = example_section();
+    s.layers[1].head_base = Some(s.phreatic_level + 1.0);
+    assert_eq!(s.validate(), Ok(()));
+    s.bottom = Bottom::Impervious;
+    s.layers[1].head_base = Some(s.phreatic_level);
+    assert_eq!(s.validate(), Ok(()));
 }

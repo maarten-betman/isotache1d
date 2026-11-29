@@ -6,11 +6,12 @@ Stop and ask the owner at the points marked **ASK**.
 
 ## Current state
 
-Working and tested (142 Rust tests, 10 Python tests):
+Working and tested (172 Rust tests, 11 Python tests):
 
 - Multilayer 1D consolidation with abc-isotache creep, natural or linear strain
 - NEN-Bjerrum parameters (linear strain) through `trait Constitutive` (WP4)
-- PVDs: Hansbo sink with smear, well resistance, vacuum, installation time
+- PVDs: Hansbo sink (full expression for mu) with smear, well resistance,
+  vacuum, installation time
 - Backward Euler with Newton, adaptive step halving, geometric time grid
 - Load stages as instant steps or linear ramps (WP1)
 - Submergence of fill and of soil above the water table (WP2, optional)
@@ -21,7 +22,8 @@ Working and tested (142 Rust tests, 10 Python tests):
 - Python package `isotache-settlement` with `run`, `column`, `fit`,
   `monte_carlo` (WP6)
 - Monte Carlo over soil parameters, `isotache mc` (WP7)
-- Benchmarks from the MSettle 8.2 manual (WP8, see `benchmarks/README.md`)
+- Benchmarks from the MSettle 8.2 manual (WP8) and the D-Settlement 23.2
+  verification report (WP11 step 1), see `benchmarks/README.md`
 - Terzaghi consolidation with `cv` and `ch` as a second consolidation model
   (WP10, issue 46)
 
@@ -384,10 +386,303 @@ Findings and open points:
   time on their own; both are covered only by the comparison with the Darcy
   model at constant stiffness.
 
+## WP11 D-Settlement 23.2: benchmarks and tutorial examples (planned)
+
+Sources, both supplied by the owner as PDF (not in the repository, Deltares
+copyright): *D-Settlement Verification Report*, version 23.2, 14 August
+2023, and *D-Settlement User Manual*, version 23.2. WP8 used the
+verification part of the MSettle 8.2 manual.
+
+What reading them showed:
+
+- **Same benchmark set.** The report has the same benchmarks, 1-1 to 5-1,
+  with the same numbering as MSettle 8.2. The reference values that the
+  existing tests use are unchanged. The gaps that WP8 listed as "not
+  printed" (soil of 3-4, drain of 4-8, layer of 1-5 and 2-4) are still not
+  printed. New compared with WP8 is that this model now has Terzaghi
+  consolidation (WP10), and that the tutorials and theory chapters of the
+  user manual were not used before.
+- **The drain formulation is the same as ours for strip and column
+  drains.** The leakage length of the manual (17.15) is
+  `lambda^2 = (kv/kh) * De^2 * mu / 8` with the full
+  `mu = n^2/(n^2-1) ln n - 3/4 + 1/(4 n^2)`. This model had Hansbo's short
+  form `ln n - 3/4` (0.3 to 0.7 % shorter leakage length for n = 10.5 to
+  15); in step 1 `Pvd::mu` was changed to the full expression of Hansbo
+  (1981), with smear. Without smear,
+  `De = 1.05 D` (triangular) or `1.13 D` (rectangular) and
+  `dw = 2 (w + t) / pi` for a strip. Checked by hand: the seven values of
+  Table 3.27 that were tried agree to 0.001 m. The statement in
+  `benchmarks/README.md` that the drain formulation is the part most likely
+  to differ is too pessimistic. What does differ: the head in the drain
+  (a water level in the drain and an underpressure, with a schedule), the
+  sand wall, and verticals outside the drain zone.
+- **D-Settlement divides `cv` by the creep rate reference time.** Table
+  3.22 (benchmark 3-8) is reproduced by the closed form with `cv/t0`,
+  `t0 = 4`, not with `cv` (checked: 16.16, 51.47, 98.86 %; the first row
+  of the spreadsheet, 5.37 %, is 5.24 % in the closed form and 5.25 % in
+  D-Settlement). Table 3.48 (3-14, drained on one side) likewise.
+- **Terzaghi in D-Settlement is still a degree of consolidation times the
+  drained settlement** (equations 3.16, 3.17). Pore pressures and heads can
+  be compared with this model, settlements during consolidation only where
+  the soil is nearly linear.
+- **Darcy with `cv` as input** is a strain dependent permeability
+  (equation 17.8): `k0 = CR*gamma_w*cv/(ln10*sig_p) * OCR^(RR/CR)` and a
+  loss of one decade per `CR` of strain, so `kv` and `ck` per depth.
+
+### Step 1: benchmarks that need no new feature (done)
+
+Done: five tests in `msettle_benchmarks.rs` (3-4 F, 3-8 b, 3-14 a, 3-9 A
+with 4-1, 3-10), `benchmarks/README.md`, `docs/validation/msettle.md` with
+its script, and the comparison of settlements in
+`docs/theory/consolidation.md`. The settlement of 4-1 during consolidation
+did not come out at the table's precision (1.5 % above, a difference of
+method); it is recorded, not loosened.
+
+Benchmark 3-10 showed that `Pvd::mu` was Hansbo's short form. On the
+owner's decision it is now the full expression (convention 6), with a
+numerical check against the radial flow solution. Every result with
+drains moved: the example by 0.001 m at most, Ska-Edeby by up to 0.03 m,
+Ballina (wide smear zone) by up to 0.03 m, with its calibration redone.
+All scripts were rerun and the pages updated.
+
+New tests in `crates/core/tests/msettle_benchmarks.rs`, rows in
+`benchmarks/README.md` and `docs/validation/msettle.md`:
+
+| Benchmark | Test | Reference | Expected |
+|---|---|---|---|
+| 3-10, Table 3.27 | leakage length from `Pvd` (`mu`, `De`) for the column and strip cases inside the drain zone | 0.974, 1.141, 1.038, 1.481, 1.351, 1.271 m | equal at 0.001 m |
+| 3-8 b, Table 3.22 | Terzaghi model, 20 mm sample drained on both sides, degree of consolidation of the first load step, `cv/t0` | 16.16, 51.47, 98.86 % | equal at the table's precision; 0.1 day against the closed form |
+| 3-14 a, Table 3.48 | same, `bottom = impervious` | 2.62, 8.08, 25.77, 72.08 % | equal |
+| 3-9 A, Table 3.23 | Terzaghi model, head in mid-layer, `cv = 17.28 m2/day` | 18.40, 13.83, 11.75 m | within 1 %: the closed form without water compressibility gives 18.56, 13.90, 11.79 |
+| 4-1, Table 4.1 | Terzaghi model, settlement of the 3-9 case | 0.0088, 0.0166, 0.0190, 0.0191 m | equal at the table's precision (soil nearly linear) |
+| 3-4 F, Table 3.6 | abc, drained clay, Darcy, submergence on, soil and loads from `bm3-4f.sli` | 0.412, 0.641, 0.654 m at 100, 2000, 10000 days | within the 0.01 m stop criterion of the reference; D-Settlement extrapolates the settled surface from two earlier steps, this model solves it in the step |
+
+The settlements of 3-8 b and 3-14 a (7.66 mm; 1.41, 3.21, 5.31 mm) are
+not a test: the two Terzaghi models differ by design. Add them to the
+comparison of option A and B in `docs/theory/consolidation.md`, with the
+numbers from a script in `docs/scripts/`.
+
+Tolerances are set from the table's precision before the test is run and
+are not loosened afterwards. A benchmark that does not come out goes into
+the README with the cause, as in WP8.
+
+### Step 2: small input features that unlock more (done)
+
+Each one gets a validation rule, a test in `validation.rs`, a closed-form
+test and the user guide. In order of value for the effort:
+
+1. **`settings.tau0`** (done) in the case file and the Python dict;
+   `Section.tau0` and `Model::with_tau0` in the core. Makes the oedometer
+   benchmarks 3-2, 3-3 and 4-12 runnable as case files.
+2. **Preconsolidation by equivalent age** (done): `t_age` next to `pop`
+   and `ocr`, `Precon::Age`, `OCR = (t_age/tau0)^(c/(b-a))`. Used by
+   benchmarks 3-2 d, 4-12 and tutorial 1e. Closed-form tests in
+   `crates/core/tests/reference_time.rs`; `validation_msettle.py` now uses
+   both keys and its output did not change.
+3. **Head in the drain** (done; cases E and H of 3-10 agree within
+   0.004 m): a water level in the drain and an underpressure
+   with begin and end time, `phi_drain = max(y, y_water) - p_air/gamma_w`
+   (manual 17.14). Benchmark 3-10 gives the stationary head along the
+   drain in closed form (constants C1 to C6 of 3.23) for cases E, F, H and
+   I, with tables at four depths. Decided: `vacuum` keeps its meaning
+   (below the water table it already equals the underpressure of the
+   manual) and optional keys are added to `[drains]`: `water_level`,
+   `t_vacuum_start`, `t_vacuum_end`. A case file without them gives
+   bit-for-bit the same result.
+4. **Piezometric head at the base of a layer** (done): `head_base` per
+   `[[layer]]` (`SectionLayer.head_base`, `Model::with_heads`), linear
+   over the layer, taken as a steady initial state. Needed for tutorial 1
+   (0.5 m difference). Results without the key are bit-for-bit unchanged.
+   Tests against hand calculations in `piezometric_head.rs`. Drains are
+   at the pressure of the water table and take a higher level away, as in
+   D-Settlement. Benchmarks 3-11 J and K stay out: they have `a = b`.
+5. **Darcy from `cv`** by equation 17.8 (done, as a helper only):
+   `isotache darcy-from-cv` and the Python function `darcy_from_cv` print
+   `kv`, `kh` and `ck` per layer of one vertical of a Terzaghi case, for
+   the middle of the layer, with the range over the layer. The case file
+   stays explicit, `cv` stays rejected with Darcy and the rule on `ck`
+   with OCR at the surface stays. Closed-form test: Davis and Raymond
+   (1965). Needed to compare with a D-Settlement Darcy run that was
+   entered with `cv` (3-9 A, 4-2, 4-12, tutorials 1 and 2). D-Settlement
+   applies the formula per depth; for a comparison the layers may have to
+   be split into several soils.
+
+Not planned: NEN-Koppejan, Maintain Profile, sand walls, water loads,
+FOSM, horizontal displacements, rectangular and circular loads, the
+approximate submerging model. Benchmarks that need these stay in the
+not-reproduced table.
+
+### Step 3: tutorials of the user manual as example cases (tutorials 1 to 4 done)
+
+Changed from the first plan to the convention of the other validation
+cases: one folder `validation/dsettlement-tutorial-<n>/` per tutorial with
+the case files (written by `make_cases.py`), the curves of D-Settlement as
+CSV with their origin, and `plot.py`; one page
+`docs/validation/dsettlement-tutorial-<n>.md`. The existing CLI test
+checks the case files.
+
+**Tutorial 1 (done).** Five variants against the full curves of
+D-Settlement. Drained and Darcy: within 0.004 m at 10 000 days and
+0.010 m from day 100 on; up to 0.02 m ahead in the first days (one `kv`
+per soil of 0.5 m, no `ck` in the top 0.5 m, excess pore pressure above
+the water table). Terzaghi: up to 0.09 m, a difference of method. Open:
+0.002 m in the drained variant that the cell size does not explain.
+
+**Tutorial 2 (done: 2c, 2d, 2e).** A2 embankment at Vinkeveen, against
+the full curves of D-Settlement at seven verticals. From day 900 on the
+centre agrees within 0.012 m on 3.6 to 3.8 m and the residual settlement
+within 0.014 m. During construction this model is faster: +0.24 to
++0.29 m at day 140, and a quarter of the excess head of D-Settlement in
+mid-peat (1.05 against 4.42 m at day 139). Tutorials 2a and 2b use
+Maintain Profile, 2f horizontal displacements, 2g FOSM: not done.
+
+Open finding from tutorial 2: the difference grows with strain. A `ck`
+of 0.6 to 0.75 times CR reproduces D-Settlement. In a scratch copy of
+the code (not in the repository), using natural strain `-ln(1 - eps)` in
+`10^(-eps/ck)` while the calculation stays in linear strain gave 3.57 m
+of head at day 139 (D-Settlement 4.42, the model 1.05) and 2.98 m of
+settlement (2.91; 3.14). So D-Settlement probably evaluates the
+permeability law with a strain that grows faster than linear strain. Not
+established from its documentation. The option was added after tutorial
+3, see below.
+
+**Tutorial 3 (done: 3a, 3b; 3c not).** Fourteen stages of Table 10.1,
+drains from day 20, underpressure from day 154 to 538. From day 1000 on
+the centre agrees within 0.005 m and the residual settlement within
+0.009 m, for 3a and for 3b (D-Settlement's fit factors applied to the
+soils). During construction this model is up to 0.22 m (11 %) ahead and
+the heads differ by metres, as in tutorial 2. The order of the five fit
+factors in the `.sli` file is not documented; it was taken from their
+default weights (ratios 10, CR 4, POP 3, cv 1) and confirmed by the end
+value (3.487 against 3.484 m). 3c (reliability with a Bayesian update
+after the fit) has no counterpart here.
+
+Fit of this model on the 43 readings: `k` and `b` of the peat give
+k × 0.47, CR × 0.87, imperfection 0.072 m (D-Settlement 0.038), 3.43 m
+at 10 000 days (3.48). Four parameters reach 0.041 m with POP +71 kPa
+and c × 2.8: no prior weights. A fit of `k`, `b`, `c`, `pop` of clay and
+peat together (eight parameters, clay 0.3 m thick) ran more than ten
+minutes and was stopped; not investigated. With `ck_natural_strain` on
+(added later) the two-parameter fit gives k × 0.64, CR × 0.90,
+imperfection 0.050 m and 3.50 m at 10 000 days; the residual settlement
+after day 1000 is then 0.16 m, over the limit of the tutorial.
+
+The scratch experiment of tutorial 2 (natural strain in the permeability
+law) repeated on tutorial 3: the lead at day 288 falls from 0.22 to
+0.06 m in 3a, and the imperfection of 3b from 0.140 to 0.072 m. Two
+cases now point the same way. The owner chose to add the option:
+`settings.ck_natural_strain` (off by default), with a closed-form test of
+the late decay rate. The case files of the tutorials keep it off; the
+pages give the numbers with it on. Still not established from
+D-Settlement's documentation (equation 17.7 says "the strain").
+
+Evidence against the hypothesis (tutorial 3, `creep_head` in plot.py):
+with the option on, the model holds 0.4 m of excess head after the
+underpressure stops. That is the creep rate against the lowered
+permeability (`u = rate*gamma_w*mu*De^2/(8 kh)` gives the model's head
+exactly). D-Settlement's head from day 2000 on (0.009, 0.005, 0.003 m)
+equals that of the default law (0.012, 0.006, 0.003), not of the option
+(0.129, 0.064, 0.037). So D-Settlement's permeability at large strain
+is the default one, and its slow dissipation during construction has
+another cause. The owner chose to keep the option.
+
+Storage candidate, tested in a scratch copy and rejected. An extra
+storage term `beta*h*(u - u_old)/dt` in the Darcy residual, as for
+compressible water (equation 17.12 of the manual has such a term,
+`n*gamma_w/Kw`):
+- the physical value (4e-7 1/kPa) and 1e-4 change nothing;
+- `(b - a)/sigma'` ("b instead of a") moves the head at day 288 from
+  -2.77 to -2.57 m (D-Settlement +0.53) and the settlement by 0.01 m;
+- 1e-2 1/kPa (25 000 times water) slows the decay but flattens the
+  peaks: -1.26 m at day 245.9 where D-Settlement has +1.08.
+D-Settlement's head jumps by 83 to 97 % of each stage load, so it has no
+large extra storage. What the data ask for: the conductance of the
+option between days 150 and 1200 (same recovery time after day 940,
+about 125 days) and the default conductance from day 2000 on (creep
+head). Not explained. Ideas not tested: a creep term that is only
+partly in D-Settlement's storage equation; its time integration (two
+sub-steps, Fourier interpolation along the vertical). Asking Deltares
+or running D-Settlement with constant permeability (StorageType 1)
+would settle more than further guessing.
+
+**Tutorial 4 (done: method 2; method 1 as reference only).** 10 m
+embankment on 15 m of peat with a sand replacement, abc with natural
+strain, Darcy from cv, no drains. Settlement 2 to 4 % below
+D-Settlement over 10 000 days (1.810 against 1.854 m), excess head
+within 0.5 m at every depth on up to 21 m. The peat is split into
+twenty soils of 1 m for `darcy_from_cv`; as one soil the settlement at
+1000 days is 12 % low. Not explained: the 2 to 4 % (0.01 m of 0.044 m
+is the weight of the submerged sand). Method 1 needs an initial load on
+an imaginary surface, which the model does not have.
+
+For the open question of tutorials 2 and 3: with vertical flow and
+natural strain up to 22 % the two programs agree on the heads, with
+`ck` = b ln 10. The disagreement there is at linear strain above 60 %
+with drains.
+
+**Next:** nothing planned. Tutorials 5 to 7 (sand screens, reliability,
+horizontal displacements) need features the model does not have.
+
+### Step 4: documentation
+
+- `benchmarks/README.md`: name the 23.2 report as the source next to
+  MSettle 8.2, add the new rows, correct the remark on the drain
+  formulation, move benchmarks out of the not-reproduced table.
+- `docs/validation/msettle.md` and `docs/scripts/validation_msettle.py`:
+  the new rows. `docs/theory/consolidation.md`: the leakage length next to
+  Hansbo's sink, and the `cv/t0` convention of D-Settlement.
+- `docs/guide/limitations.md`, validation status: Terzaghi results of
+  D-Settlement are now compared; what is still open.
+- References of the pages, then `merge_references.py`.
+
+### Input files of D-Settlement 23.2 (received)
+
+The owner supplied the files that are installed with D-Settlement
+23.2.1: 231 input files (`.sli`) of the benchmarks and tutorials, the
+plate file `Tutorial-3.txt`, the measurement files of benchmark 4-4 and,
+for the 24 tutorial variants only, the output dumps (`.sld`, 60 MB). All
+are plain text. They are **not in the repository**: the repository is
+public and the files carry no licence. **ASK** the owner whether the raw
+input files may be committed; until then only what is derived from them
+goes in (our own TOML case, and reference numbers as CSV that name the
+file they come from, as in `validation/<id>/`).
+
+An `.sld` holds the settlement per time step and vertical and, per time
+step, a profile over depth of settlement, stresses and head. That is the
+full D-Settlement curve that WP8 still had open, for every tutorial.
+
+What the files settle:
+
+- **Tutorials 1, 2 and 3 are all NEN-Bjerrum with linear strain and Darcy
+  with `cv`** (1c and 1d: Terzaghi). Submerging is on in 1a and in all of 2
+  and 3. So the helper of step 2.5 is needed for almost every tutorial
+  comparison, and tutorial 1c is the one that runs without it.
+- Tutorial 1: the load has unit weights 17 and 19 kN/m3; the bottom sandy
+  clay and the sand have the second piezometric line (level 0) at top and
+  bottom, the organic clay goes from line 1 to line 2.
+- Tutorial 2c: strip drains 0.1 m by 0.003 m to RL -7.5 m between x = 0
+  and 103 m, water level in the drain RL -2.2 m.
+- Tutorial 4 is abc with natural strain and Darcy with `cv`; tutorials 5
+  to 7 use sand walls, strain dependent permeability or water loads.
+- Benchmark 3-4 F: a drained clay with abc, OCR 1.2, three loads 120 m
+  wide. This is the only printed settlement result for the accurate
+  submerging model (0.412, 0.641, 0.654 m), so it moves to step 1.
+- Benchmark 4-12 is Darcy with `cv` and equivalent age, initial load
+  1 kPa, then steps of 1, 2, 4 ... 128 kPa. It needs steps 2.2 and 2.5 and
+  leaves step 1.
+- Benchmark 4-8 a and b use a sand wall: stays not reproduced.
+- Benchmarks 3-8, 3-11 and 3-14 have reference time 4 days, as 3-2.
+- Still to read from the files when their turn comes: 3-11 J (heads and
+  `a = b`, which this model rejects), 4-2 c, 1-5 and 2-4 (Koppejan soils
+  made elastic), 2-1 and 2-2 (load position).
+
+Order: step 1, then the documentation of step 1, then 2.1 and 2.2,
+tutorial 1, then the rest of step 2 as decided, tutorials 2 and 3.
+
 ## Order and dependencies
 
 WP0 -> WP1 -> WP2 -> WP3 -> WP4 -> WP5 -> WP6 -> WP7. WP8 can start any time
-after WP3 once reference data is available. WP10 was done after WP9. WP1 and WP2 change results of
+after WP3 once reference data is available. WP10 was done after WP9. WP11 follows WP10 (it uses the Terzaghi model). WP1 and WP2 change results of
 real cases the most; WP3 is the largest refactor.
 
 ## Later, not planned in detail

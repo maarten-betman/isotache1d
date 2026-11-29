@@ -26,7 +26,8 @@ Every soil cell follows Den Haan's abc-isotache model:
 - \( \varepsilon_{vp} \) (`eps_vp`) is the creep strain since \( t = 0 \).
 - \( a \), \( b \), \( c \) are the reloading, compression and creep
   parameters. They are dimensionless.
-- \( \tau_0 \) (`tau0`) is the reference time, 1 day.
+- \( \tau_0 \) (`tau0`) is the reference time, 1 day unless
+  `settings.tau0` says otherwise.
 
 The first term is the direct strain. It is reversible. The second term is
 the visco-plastic strain rate, or creep rate. It is never negative. All
@@ -352,8 +353,9 @@ day ago. Left alone it strains by \( c \ln(1 + t/\tau_0) \), which is
     For \( a = 0.012 \), \( b = 0.12 \), \( c = 0.006 \) this gives OCR =
     1.39 for 1 year, 1.58 for 10 years, 1.68 for 30 years and 1.79 for 100
     years. An OCR close to 1 in the input means a soil that still creeps
-    fast under its own weight. The code has no separate input for the
-    equivalent age. MSettle has one. Use the formula above to convert.
+    fast under its own weight. The equivalent age can be given directly as
+    `t_age` in place of `ocr` or `pop`; the model converts it with the
+    formula above. MSettle and D-Settlement have the same input.
 
 ### Unloading
 
@@ -388,9 +390,18 @@ stress have no effect.
 ### Validation rules
 
 `AbcIsotache::validate` requires \( 0 < a < b \) and \( c \ge 0 \).
-`Model::validate` requires \( \tau_0 > 0 \). The command line and the Python
-package always use \( \tau_0 = 1 \) day. Only the Rust API can change it
-(`Model.tau0`).
+`Model::validate` requires \( \tau_0 > 0 \). The reference time is 1 day
+unless `settings.tau0` (Rust: `Section.tau0`) gives another value. An
+equivalent age `t_age` must be positive and not below \( \tau_0 \), and
+needs \( c > 0 \).
+
+The reference time and the preconsolidation stress enter the creep law
+only as the product \( \tau_0\,\sigma_{p0}'^{\,(b-a)/c} \). A soil given
+with `t_age` therefore behaves the same for every \( \tau_0 \): left
+alone and drained it strains by \( c \ln(1 + t/t_{age}) \). A soil given
+with `ocr` or `pop` does not: the same OCR with a four times larger
+\( \tau_0 \) is a four times older soil. The tests in
+`crates/core/tests/reference_time.rs` check both statements.
 
 ## Closed-form creep under constant effective stress
 

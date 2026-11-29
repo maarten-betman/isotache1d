@@ -1,0 +1,243 @@
+# D-Settlement tutorial 1, variant 1b: NEN-Bjerrum, Darcy with the permeability from cv
+# Written by make_cases.py; change that script, not this file.
+
+surface = [[0.0, 0.0], [100.0, 0.0]]
+phreatic_level = -0.5
+
+[settings]
+strain = "linear"
+bottom = "drained"
+dz = 0.05
+
+[[soil]]
+name = "clay sandy 0-0.5"
+gamma_unsat = 16.0
+gamma_sat = 16.0
+rr = 0.0125
+cr = 0.15
+c_alpha = 0.007
+ocr = 1.66
+kv = 0.008762
+kh = 0.008762
+
+[[soil]]
+name = "clay sandy 0.5-1"
+gamma_unsat = 16.0
+gamma_sat = 16.0
+rr = 0.0125
+cr = 0.15
+c_alpha = 0.007
+ocr = 1.66
+kv = 0.003635
+kh = 0.003635
+ck = 0.15
+
+[[soil]]
+name = "clay sandy 1-1.5"
+gamma_unsat = 16.0
+gamma_sat = 16.0
+rr = 0.0125
+cr = 0.15
+c_alpha = 0.007
+ocr = 1.66
+kv = 0.002745
+kh = 0.002745
+ck = 0.15
+
+[[soil]]
+name = "clay organic 1.5-2"
+gamma_unsat = 14.0
+gamma_sat = 14.0
+rr = 0.03
+cr = 0.23
+c_alpha = 0.02
+ocr = 2.69
+kv = 9.594e-05
+kh = 9.594e-05
+ck = 0.23
+
+[[soil]]
+name = "clay organic 2-2.5"
+gamma_unsat = 14.0
+gamma_sat = 14.0
+rr = 0.03
+cr = 0.23
+c_alpha = 0.02
+ocr = 2.69
+kv = 8.727e-05
+kh = 8.727e-05
+ck = 0.23
+
+[[soil]]
+name = "clay organic 2.5-3"
+gamma_unsat = 14.0
+gamma_sat = 14.0
+rr = 0.03
+cr = 0.23
+c_alpha = 0.02
+ocr = 2.69
+kv = 8.005e-05
+kh = 8.005e-05
+ck = 0.23
+
+[[soil]]
+name = "clay organic 3-3.5"
+gamma_unsat = 14.0
+gamma_sat = 14.0
+rr = 0.03
+cr = 0.23
+c_alpha = 0.02
+ocr = 2.69
+kv = 7.392e-05
+kh = 7.392e-05
+ck = 0.23
+
+[[soil]]
+name = "clay organic 3.5-4"
+gamma_unsat = 14.0
+gamma_sat = 14.0
+rr = 0.03
+cr = 0.23
+c_alpha = 0.02
+ocr = 2.69
+kv = 6.867e-05
+kh = 6.867e-05
+ck = 0.23
+
+[[soil]]
+name = "clay organic 4-4.5"
+gamma_unsat = 14.0
+gamma_sat = 14.0
+rr = 0.03
+cr = 0.23
+c_alpha = 0.02
+ocr = 2.69
+kv = 6.412e-05
+kh = 6.412e-05
+ck = 0.23
+
+[[soil]]
+name = "clay organic 4.5-5"
+gamma_unsat = 14.0
+gamma_sat = 14.0
+rr = 0.03
+cr = 0.23
+c_alpha = 0.02
+ocr = 2.69
+kv = 6.013e-05
+kh = 6.013e-05
+ck = 0.23
+
+[[soil]]
+name = "clay organic 5-5.5"
+gamma_unsat = 14.0
+gamma_sat = 14.0
+rr = 0.03
+cr = 0.23
+c_alpha = 0.02
+ocr = 2.69
+kv = 5.661e-05
+kh = 5.661e-05
+ck = 0.23
+
+[[soil]]
+name = "clay sandy 5.5-6"
+gamma_unsat = 16.0
+gamma_sat = 16.0
+rr = 0.0125
+cr = 0.15
+c_alpha = 0.007
+ocr = 1.66
+kv = 0.001258
+kh = 0.001258
+ck = 0.15
+
+[[soil]]
+name = "sand"
+gamma_unsat = 18.0
+gamma_sat = 20.0
+rr = 0.0001
+cr = 0.0023
+c_alpha = 0.0
+ocr = 1.0
+kv = 10.0
+kh = 10.0
+
+[[layer]]
+soil = "clay sandy 0-0.5"
+base = [[0.0, -0.5], [100.0, -0.5]]
+
+[[layer]]
+soil = "clay sandy 0.5-1"
+base = [[0.0, -1.0], [100.0, -1.0]]
+
+[[layer]]
+soil = "clay sandy 1-1.5"
+base = [[0.0, -1.5], [100.0, -1.5]]
+
+[[layer]]
+soil = "clay organic 1.5-2"
+base = [[0.0, -2.0], [100.0, -2.0]]
+head_base = -0.4375
+
+[[layer]]
+soil = "clay organic 2-2.5"
+base = [[0.0, -2.5], [100.0, -2.5]]
+head_base = -0.375
+
+[[layer]]
+soil = "clay organic 2.5-3"
+base = [[0.0, -3.0], [100.0, -3.0]]
+head_base = -0.3125
+
+[[layer]]
+soil = "clay organic 3-3.5"
+base = [[0.0, -3.5], [100.0, -3.5]]
+head_base = -0.25
+
+[[layer]]
+soil = "clay organic 3.5-4"
+base = [[0.0, -4.0], [100.0, -4.0]]
+head_base = -0.1875
+
+[[layer]]
+soil = "clay organic 4-4.5"
+base = [[0.0, -4.5], [100.0, -4.5]]
+head_base = -0.125
+
+[[layer]]
+soil = "clay organic 4.5-5"
+base = [[0.0, -5.0], [100.0, -5.0]]
+head_base = -0.0625
+
+[[layer]]
+soil = "clay organic 5-5.5"
+base = [[0.0, -5.5], [100.0, -5.5]]
+head_base = 0.0
+
+[[layer]]
+soil = "clay sandy 5.5-6"
+base = [[0.0, -6.0], [100.0, -6.0]]
+
+[[layer]]
+soil = "sand"
+base = [[0.0, -11.0], [100.0, -11.0]]
+
+[[load]]
+time = 0.0
+points = [[-1000000.0, 17.0], [1000000.0, 17.0]]
+fill = { gamma_unsat = 17.0, gamma_sat = 19.0 }
+
+[[load]]
+time = 0.0
+points = [[-1000000.0, 17.0], [1000000.0, 17.0]]
+fill = { gamma_unsat = 17.0, gamma_sat = 19.0 }
+
+[[load]]
+time = 200.0
+points = [[-1000000.0, -17.0], [1000000.0, -17.0]]
+fill = { gamma_unsat = 17.0, gamma_sat = 19.0 }
+
+[output]
+xs = [50.0]
+times = [1.0, 10.0, 100.0, 200.0, 300.0, 600.0, 1500.0, 10000.0]

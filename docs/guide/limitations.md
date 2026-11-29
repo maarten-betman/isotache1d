@@ -74,8 +74,9 @@ spread of the strip loads with depth. Everything else is one-dimensional.
   the creep term. With `c = 0` only `a` acts, and `b`, OCR and POP have no
   effect. A rate-independent parameter set therefore still needs a small
   positive `c`.
-- **Reference time fixed at 1 day.** The creep law uses a reference time
-  \( \tau_0 \) of 1 day. It cannot be set in the case file or from Python.
+- **One reference time for all soils.** The reference time
+  \( \tau_0 \) of the creep law is a setting of the case
+  (`settings.tau0`, 1 day unless given), not a soil parameter.
 - **Unloading and reloading are simple.** On unloading, the direct strain
   \( a \ln \sigma' \) is recovered, so the model gives heave. The creep
   term stays in the same form and is never negative: it only slows down
@@ -144,12 +145,14 @@ spread of the strip loads with depth. Everything else is one-dimensional.
   radial flow field. The pore pressure in a cell is the average over the
   unit cell. Smear is one zone with one permeability ratio.
 - **One drain zone**, with one spacing, length and installation time. No
-  drain shortening or kinking with settlement. Vacuum is one constant
-  underpressure over the whole drain length, from installation to the end;
-  it cannot be switched off and has no loss with depth.
+  drain shortening or kinking with settlement. Vacuum is one
+  underpressure over the whole drain length, with one start and one end
+  time and no loss with depth. The water level in the drain during
+  dewatering is one elevation. There is no table of pressures in time.
 - **Constant water table.** The water table is level and does not change
-  in time. There is no free water above the surface and no dewatering
-  stage.
+  in time. There is no free water above the surface. Dewatering exists
+  only inside the drains (`water_level`); the water table in the soil
+  outside the drain zone does not move.
 - **`ck` with OCR at the surface is rejected.** In a layer at the surface
   that is defined with OCR, `ck` gives a settlement that keeps falling
   with smaller `dz`, so the input is refused. Use POP there.
@@ -163,6 +166,17 @@ spread of the strip loads with depth. Everything else is one-dimensional.
   small strain. At the 35 to 40 % strain of the peat at
   [Bloemendalerpolder](../validation/bloemendalerpolder.md) the difference
   changes the settlement at half a year by more than 0.1 m.
+- **`ck_natural_strain` is an empirical option.** It makes the
+  permeability law use natural strain in a linear-strain calculation. It
+  was added because it brings the model closer to D-Settlement on two
+  tutorials of one site (the lead during construction falls from about
+  0.22 m to 0.06 to 0.08 m). It is not established that D-Settlement
+  works this way, there is no laboratory basis given for it here, and
+  after construction it is slightly further from D-Settlement (0.03 m at
+  day 900 to 1000). Long after construction it gives a creep-driven
+  excess head ten times that of D-Settlement (0.13 m against 0.01 m at
+  day 2000 in tutorial 3), which suggests that a lower permeability is
+  not what makes D-Settlement slow. It is off by default.
 - **Vacuum does not act on the surface.** The top boundary stays at zero
   excess pore pressure while the drain is at underpressure, so part of the
   vacuum is lost through the top: 1 kPa of vacuum gives 0.88 kPa on
@@ -184,8 +198,11 @@ spread of the strip loads with depth. Everything else is one-dimensional.
 - **Large strains** are handled by natural strain with updated cell
   thickness. This is not a full large-strain formulation with self-weight
   consolidation. Fresh dredged fill and slurry are outside the scope.
-- **Initial state.** Hydrostatic pore pressure, no excess pore pressure
-  at t = 0, and no history other than OCR or POP. A site that is still
+- **Initial state.** Hydrostatic pore pressure, or a piezometric level
+  per layer base (`head_base`) that is taken as a steady state: the flow
+  that belongs to it is not computed, and does not change when the
+  permeability changes with strain. No excess pore pressure at t = 0, and
+  no history other than OCR, POP or an equivalent age. A site that is still
   consolidating under an earlier load cannot be started in that state,
   other than by modelling the earlier load as a stage.
 
@@ -232,20 +249,44 @@ What has been checked, with the numbers, is on the
   stresses agree at the 0.01 kPa of the tables, the oedometer settlements
   of benchmarks 3-2 and 3-3 within 0.005 mm, and the heads of the Darcy
   consolidation benchmark 3-9 within 0.8 %. Benchmarks 3-2 and 3-3 need a
-  reference time of 4 days, which is set in the test code and is not
-  available in the case file. Most benchmarks of the manual could not be
+  reference time of 4 days (`settings.tau0`). Most benchmarks of the manual could not be
   reproduced, because they use models or load types this model does not
   have, or because the manual does not print the full input.
 
 What has not been checked:
 
-- **No MSettle or D-Settlement result with Terzaghi consolidation.** The
-  Terzaghi benchmarks of the MSettle manual have not been rebuilt, and
-  MSettle's Terzaghi model is a different method.
-- **No comparison with D-Settlement on a full embankment case.** No input
-  or output files of D-Settlement were available. The drain formulation is
-  the part most likely to differ: D-Settlement solves the drain as a
-  leakage term, this model uses Hansbo's sink.
+- **Terzaghi consolidation against D-Settlement: pore pressures only.**
+  According to `benchmarks/README.md` the degree of consolidation of
+  benchmarks 3-8 b and 3-14 a and the heads of 3-9 A of the D-Settlement
+  23.2 verification report are reproduced at the precision of the tables.
+  Settlements during consolidation are not comparable in general:
+  D-Settlement's Terzaghi model is a different method.
+- **Comparison with D-Settlement on full cases: four tutorials.** Tutorial
+  1 of the D-Settlement manual (no drains) agrees within 0.004 m at the
+  end for the drained and Darcy variants, see
+  [D-Settlement tutorial 1](../validation/dsettlement-tutorial-1.md).
+  Tutorial 2 (an embankment on peat with drains) agrees within 0.012 m
+  from day 900 on, but during construction this model consolidates
+  faster, with 8 to 10 % more settlement and a quarter of the excess pore
+  pressure at the end of construction, see
+  [D-Settlement tutorial 2](../validation/dsettlement-tutorial-2.md).
+  Tutorial 3 (the same embankment with fourteen stages and a plate fit)
+  shows the same on both counts, see
+  [D-Settlement tutorial 3](../validation/dsettlement-tutorial-3.md).
+  With `ck_natural_strain = true` the difference during construction
+  falls to about a third.
+  Tutorial 4 (natural strain, vertical flow, strains up to 22 %) agrees
+  within 4 % in settlement and 5 % in pore pressure, see
+  [D-Settlement tutorial 4](../validation/dsettlement-tutorial-4.md); a
+  permeability from a consolidation coefficient must then be given per
+  depth, by splitting a thick layer into soils.
+  That difference grows with strain and is not resolved: with a
+  permeability from a consolidation coefficient and strains of tens of
+  percent, treat the pore pressures during construction with care. The
+  drain
+  term of D-Settlement (a leakage length) is the sink of this model
+  without smear, and the head in a drain during dewatering follows the
+  same rule; both are checked on benchmark 3-10 only.
 - **Prediction without calibration is not validated.** One laboratory
   series and four field cases from the literature were computed with
   published parameters. Only one of them, peat with wick drains at

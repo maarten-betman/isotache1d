@@ -27,6 +27,7 @@ Options:
 | `isotache check <CASE>` | validate the case | one line on stdout |
 | `isotache mc <CASE>` | Monte Carlo | tables on stdout, `montecarlo.csv` on request |
 | `isotache fit <CASE> <PLATES>` | calibrate on plates | report on stdout, `fit_residuals.csv` on request |
+| `isotache darcy-from-cv <CASE>` | Darcy parameters for the `cv` of a Terzaghi case | table on stdout |
 
 When working from the source tree, `cargo run --release --` replaces
 `isotache`:
@@ -192,11 +193,11 @@ to be held at its limit in some realisations.
 
 ```
 x_m,t_day,p5_m,p50_m,p95_m
-0,90,1.35199,1.63656,1.88610
-0,365,2.27131,2.53214,2.80039
-0,1000,2.40171,2.67528,2.90396
-0,10000,2.56603,2.85165,3.07501
-0,residual,0.23426,0.29397,0.45733
+0,90,1.35176,1.63626,1.88577
+0,365,2.27117,2.53190,2.80034
+0,1000,2.40169,2.67524,2.90395
+0,10000,2.56603,2.85164,3.07501
+0,residual,0.23433,0.29404,0.45762
 ```
 
 A worked example is in [Monte Carlo](monte-carlo.md).
@@ -254,6 +255,61 @@ One row per reading, in the order of the plates file.
 
 The plates file, the report and a worked example are in
 [Fitting to settlement plates](fitting.md).
+
+## darcy-from-cv
+
+```
+Usage: isotache darcy-from-cv [OPTIONS] <CASE>
+
+Arguments:
+  <CASE>  Case file (TOML) with consolidation = "terzaghi"
+
+Options:
+  -x, --x <X>  The vertical to take the stresses from. Default: the first of output.xs
+  -h, --help   Print help
+```
+
+A site report or a D-Settlement input often gives a consolidation
+coefficient, while the Darcy model needs a permeability. `darcy-from-cv`
+reads a case with `consolidation = "terzaghi"` and prints, for each layer
+of one vertical, the `kv`, `kh` and `ck` with which the Darcy model has
+that `cv` and `ch` during virgin compression:
+
+\[
+k_v = \frac{b\,\gamma_w\,c_v}{\sigma'_p}\,\text{OCR}^{a/b},
+\qquad
+c_k = b \ln 10
+\]
+
+with \( \sigma'_p \) and OCR of the initial state, and `kh` in the ratio of
+`ch` to `cv`. This is the rule of D-Settlement for "Darcy with a
+consolidation coefficient" (its user manual, equation 17.8). It does not
+solve anything and changes no file.
+
+```
+$ isotache darcy-from-cv examples/terzaghi.toml -x 0
+vertical at x = 0 m: Darcy parameters for the cv and ch of each layer
+soil               depth [m]  s' [kPa] s'p [kPa]    kv [m/d]    kh [m/d]      ck    kv top .. base [m/d]
+peat               0.00-3.00      5.94     15.94    5.580e-3    1.116e-2  0.6908    1.033e-2 .. 5.201e-3
+clay              3.00-10.00     25.14     35.14    9.485e-5    9.485e-5  0.2763    2.040e-4 .. 6.205e-5
+kv, kh: for the middle of the layer. ck: permeability strain modulus.
+With these keys and consolidation = "darcy" the layer has its cv during virgin compression.
+```
+
+To use the result, copy `kv`, `kh` and `ck` into the soils, remove `cv`
+and `ch` and set `consolidation = "darcy"`. Three things to know:
+
+- **One value per soil.** The formula depends on the stress, so on the
+  depth. D-Settlement applies it at every depth; a case file has one `kv`
+  per soil, and the command gives that of the middle of the layer. The
+  last column shows the values for the top and the bottom cell. Where
+  they differ much, split the layer into two or three soils.
+- **The two models are still not the same.** Below the preconsolidation
+  stress the Darcy model is stiffer and consolidates faster than `cv`
+  says; the Terzaghi model uses `cv` everywhere.
+- **`ck` at the surface.** `ck` is rejected for a soil with `ocr` or
+  `t_age` in a layer at the surface. The command prints a note for such a
+  layer. Give that soil a `pop`.
 
 ## Exit codes
 

@@ -429,6 +429,46 @@ mod isotache_settlement {
         Ok(ColumnResult { x, recs })
     }
 
+    /// Darcy parameters that give the consolidation coefficients of a case.
+    ///
+    /// `case` must have `consolidation = "terzaghi"`. Returns one dict per
+    /// layer of the vertical at `x` (default: the first of `output.xs`)
+    /// with `soil`, `z_top`, `z_base`, `sig_eff`, `sigp`, `kv`, `kh`, `ck`,
+    /// `kv_top`, `kv_base` and `ck_rejected`. With `kv`, `kh` and `ck` and
+    /// `consolidation = "darcy"` the layer has its `cv` and `ch` during
+    /// virgin compression (D-Settlement user manual, equation 17.8). The
+    /// values are for the middle of the layer.
+    #[pyfunction]
+    #[pyo3(signature = (case, x=None))]
+    fn darcy_from_cv<'py>(py: Python<'py>, case: &Bound<'py, PyAny>, x: Option<f64>) -> PyResult<Vec<Bound<'py, PyDict>>> {
+        let case = load_case(case)?;
+        let x = x
+            .or(case.xs.first().copied())
+            .ok_or_else(|| pyo3::exceptions::PyValueError::new_err("give x or output.xs"))?;
+        let rows = case.section.darcy_from_cv(x).map_err(model_err)?;
+        rows.iter()
+            .map(|r| {
+                let d = PyDict::new(py);
+                d.set_item("soil", &r.soil)?;
+                for (key, value) in [
+                    ("z_top", r.z_top),
+                    ("z_base", r.z_base),
+                    ("sig_eff", r.sig_eff),
+                    ("sigp", r.sigp),
+                    ("kv", r.kv),
+                    ("kh", r.kh),
+                    ("ck", r.ck),
+                    ("kv_top", r.kv_top),
+                    ("kv_base", r.kv_base),
+                ] {
+                    d.set_item(key, value)?;
+                }
+                d.set_item("ck_rejected", r.ck_rejected)?;
+                Ok(d)
+            })
+            .collect()
+    }
+
     /// Monte Carlo over the soils that have a `variation` table.
     ///
     /// Each soil's `variation` gives coefficients of variation for kv, kh

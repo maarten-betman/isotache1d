@@ -292,6 +292,36 @@ asked for. The quantiles are taken per vertical and per time. A row of
 `repr(mc)` gives
 `MonteCarloResult(200 realisations, 13 verticals, 4 output times)`.
 
+## darcy_from_cv
+
+```python
+darcy_from_cv(case, x=None) -> list[dict]
+```
+
+For a case with `consolidation = "terzaghi"`: the Darcy parameters that
+give each layer its `cv` and `ch` during virgin compression. `x` is the
+vertical to take the stresses from, by default the first of `output.xs`.
+One dict per layer of that vertical, from top to bottom:
+
+| Key | Unit | Meaning |
+|---|---|---|
+| `soil` | | name of the soil |
+| `z_top`, `z_base` | m | depth of the layer below the surface |
+| `sig_eff`, `sigp` | kPa | initial effective stress and preconsolidation stress in the middle of the layer |
+| `kv`, `kh` | m/day | permeabilities for the middle of the layer |
+| `ck` | - | permeability strain modulus, `b ln 10` |
+| `kv_top`, `kv_base` | m/day | `kv` for the top and the bottom cell |
+| `ck_rejected` | bool | the layer lies at the surface and has `ocr` or `t_age`, so `ck` is not accepted there |
+
+```python
+rows = iso.darcy_from_cv("examples/terzaghi.toml", x=0.0)
+for r in rows:
+    print(r["soil"], r["kv"], r["kh"], r["ck"])
+```
+
+See [`darcy-from-cv`](cli.md#darcy-from-cv) for the formula and for what
+to keep in mind when using the result.
+
 ## What is not in the Python API
 
 - The result files of the CLI. Write the arrays yourself, for example with
@@ -302,8 +332,7 @@ asked for. The quantiles are taken per vertical and per time. A row of
   settings of the search are fixed.
 - The individual realisations of a Monte Carlo run. Only the quantiles are
   returned.
-- The reference time of the creep law (1 day) and the Rust types of the
-  core.
+- The Rust types of the core.
 
 ## References
 

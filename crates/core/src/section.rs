@@ -6,7 +6,7 @@
 //! interact only through the spread of the strip loads. There is no
 //! horizontal flow between verticals and no lateral deformation.
 
-use crate::column::{
+use crate::column::{check_age, darcy_from_cv, Precon, 
     check_surface_layer, record_at, storage_from_kv, Bottom, Consolidation, Layer, Model, Profile, Pvd, Record, Soil,
     StrainType,
 };
@@ -36,6 +36,11 @@ pub struct SectionLayer {
     pub soil: Soil,
     /// elevation of the layer base
     pub base: Polyline,
+    /// Elevation of the piezometric level at the base of the layer in the
+    /// initial state [m]. `None`: the same as at its top. The level at the
+    /// top of a layer is that at the base of the layer above, and the
+    /// water table for the first layer; inside a layer it is linear.
+    pub head_base: Option<f64>,
 }
 
 /// Drains installed between x_min and x_max. `pvd.length` is the tip depth
@@ -45,6 +50,36 @@ pub struct DrainZone {
     pub pvd: Pvd,
     pub x_min: f64,
     pub x_max: f64,
+    /// Elevation of the water level in the drains during dewatering.
+    /// `None`: the water table. Sets `pvd.water_depth` of every vertical.
+    pub water_level: Option<f64>,
+}
+
+/// Darcy parameters for one layer of a vertical that give its
+/// consolidation coefficient during virgin compression, see
+/// `Section::darcy_from_cv`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DarcyFromCv {
+    pub soil: String,
+    /// depth of the top and the base of the layer below the surface [m]
+    pub z_top: f64,
+    pub z_base: f64,
+    /// initial effective stress and preconsolidation stress in the middle
+    /// of the layer [kPa]
+    pub sig_eff: f64,
+    pub sigp: f64,
+    /// permeabilities for the middle of the layer [m/day]
+    pub kv: f64,
+    pub kh: f64,
+    /// permeability strain modulus, the same over the layer
+    pub ck: f64,
+    /// `kv` for the top and the bottom cell of the layer: how far one
+    /// value per layer is from the value per depth
+    pub kv_top: f64,
+    pub kv_base: f64,
+    /// `ck` is not accepted for this layer: it lies at the surface and
+    /// the soil is defined with OCR or an equivalent age
+    pub ck_rejected: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -62,8 +97,14 @@ pub struct Section {
     pub loads: Vec<StripLoad>,
     /// account for fill and soil that settle below the water table
     pub submergence: bool,
+    /// permeability law of `ck` on natural strain while the calculation is
+    /// in linear strain, see `Model::ck_natural_strain`
+    pub ck_natural_strain: bool,
     /// target cell size [m]
     pub dz: f64,
+    /// reference time of the creep law [day], 1 unless the parameters were
+    /// derived with another value
+    pub tau0: f64,
 }
 
 #[derive(Clone, Debug)]
@@ -121,10 +162,18 @@ impl Section {
 
     /// Check the whole section: geometry, soils, drains and loads.
     pub fn validate(&self) -> Result<(), Error> {
+        require(positive(self.tau0), || format!("tau0 must be positive, got {}", self.tau0))?;
+        require(!(self.ck_natural_strain && self.consolidation == Consolidation::Terzaghi), || {
+            "ck_natural_strain cannot be used with Terzaghi consolidation (there is no ck)".into()
+        })?;
         check_polyline("surface", &self.surface)?;
         require(!self.layers.is_empty(), || "section has no layers".into())?;
         for l in &self.layers {
             l.soil.validate(self.strain, self.consolidation)?;
+            check_age(&l.soil, self.tau0)?;
+            require(l.head_base.is_none_or(f64::is_finite), || {
+                format!("layer '{}': head_base must be a finite number", l.soil.name)
+            })?;
             check_polyline(&format!("base of layer '{}'", l.soil.name), &l.base)?;
         }
         if self.consolidation == Consolidation::Terzaghi {
@@ -141,9 +190,21 @@ impl Section {
             }
         }
         require(self.phreatic_level.is_finite(), || "phreatic level must be a finite number".into())?;
+        require(
+            self.bottom == Bottom::Drained
+                || self.layers.iter().all(|l| l.head_base.is_none_or(|h| h == self.phreatic_level)),
+            || {
+                "head_base: a piezometric level that differs from the water table needs a drained bottom \
+                 (the initial state is a steady flow)"
+                    .to_string()
+            },
+        )?;
         require(positive(self.dz), || format!("cell size dz must be positive, got {}", self.dz))?;
         if let Some(d) = &self.drains {
             d.pvd.validate()?;
+            require(d.water_level.is_none_or(f64::is_finite), || {
+                "drains: water_level must be a finite number".to_string()
+            })?;
             require(d.x_min.is_finite() && d.x_max.is_finite() && d.x_min <= d.x_max, || {
                 format!("drains: need x_min <= x_max, got {} and {}", d.x_min, d.x_max)
             })?;
@@ -193,19 +254,99 @@ impl Section {
         self.column_unchecked(x)
     }
 
+    /// For a section with Terzaghi consolidation: per layer of the
+    /// vertical at `x`, the `kv`, `kh` and `ck` with which the Darcy model
+    /// has the layer's `cv` and `ch` during virgin compression
+    /// (`darcy_from_cv`, D-Settlement's "Darcy with a consolidation
+    /// coefficient"). D-Settlement applies the formula at every depth; a
+    /// case file has one value per soil, here that of the middle of the
+    /// layer.
+    pub fn darcy_from_cv(&self, x: f64) -> Result<Vec<DarcyFromCv>, Error> {
+        require(self.consolidation == Consolidation::Terzaghi, || {
+            "darcy_from_cv needs a case with Terzaghi consolidation (cv per soil)".to_string()
+        })?;
+        let m = self.column(x)?;
+        let mut out = Vec::new();
+        let mut z_top = 0.0;
+        for (i, layer) in self.profile(x).iter().enumerate() {
+            let z_base = z_top + layer.thickness;
+            let cells: Vec<_> = m.cells.iter().filter(|c| c.z0 > z_top && c.z0 < z_base).collect();
+            let kv_at = |c: &crate::column::Cell| darcy_from_cv(&c.material, c.cv.unwrap_or(f64::NAN), c.sig_eff, c.sigp0);
+            let mid = cells[cells.len() / 2];
+            // an odd number of cells has a cell in the middle; otherwise take the mean of the two next to it
+            let pair = if cells.len() % 2 == 1 { [mid, mid] } else { [cells[cells.len() / 2 - 1], mid] };
+            let mean = |f: &dyn Fn(&crate::column::Cell) -> f64| 0.5 * (f(pair[0]) + f(pair[1]));
+            let kv = mean(&|c| kv_at(c).0);
+            let cv = mid.cv.unwrap_or(f64::NAN);
+            out.push(DarcyFromCv {
+                soil: layer.soil.name.clone(),
+                z_top,
+                z_base,
+                sig_eff: mean(&|c| c.sig_eff),
+                sigp: mean(&|c| c.sigp0),
+                kv,
+                kh: kv * mid.ch.unwrap_or(cv) / cv,
+                ck: kv_at(mid).1,
+                kv_top: kv_at(cells[0]).0,
+                kv_base: kv_at(cells[cells.len() - 1]).0,
+                ck_rejected: i == 0 && matches!(layer.soil.precon, Precon::Ocr(_) | Precon::Age(_)),
+            });
+            z_top = z_base;
+        }
+        Ok(out)
+    }
+
+    /// Piezometric level at the top and the base of each layer of
+    /// `profile(x)`, as a depth below the surface at `x`. `None` when no
+    /// layer has a `head_base`: the pore pressure is hydrostatic.
+    fn heads(&self, x: f64) -> Option<Vec<(f64, f64)>> {
+        if self.layers.iter().all(|l| l.head_base.is_none()) {
+            return None;
+        }
+        let surface = interp(&self.surface, x);
+        let mut top = surface;
+        let mut level = self.phreatic_level;
+        let mut out = Vec::new();
+        for l in &self.layers {
+            let base = interp(&l.base, x).min(top);
+            let level_base = l.head_base.unwrap_or(level);
+            if top - base > 1e-6 {
+                out.push((surface - level, surface - level_base));
+            }
+            // a layer that is pinched out here still passes its level on
+            level = level_base;
+            top = base;
+        }
+        Some(out)
+    }
+
     /// `column` for a section that has been validated already.
     fn column_unchecked(&self, x: f64) -> Result<Model, Error> {
         require(x.is_finite(), || format!("x must be a finite number, got {x}"))?;
         let layers = self.profile(x);
         require(!layers.is_empty(), || format!("no soil at x = {x}"))?;
         let phreatic = (interp(&self.surface, x) - self.phreatic_level).max(0.0);
-        let mut m =
-            Model::with_consolidation(&layers, phreatic, self.dz, self.strain, self.bottom, self.consolidation)?;
+        let heads = self.heads(x);
+        let mut m = Model::with_heads(
+            &layers,
+            heads.as_deref(),
+            phreatic,
+            self.dz,
+            self.strain,
+            self.bottom,
+            self.consolidation,
+            self.tau0,
+        )?;
         m.x = x;
         m.submergence = self.submergence;
+        m.ck_natural_strain = self.ck_natural_strain;
         if let Some(d) = &self.drains {
             if x >= d.x_min && x <= d.x_max {
-                m.pvd = Some(d.pvd.clone());
+                let mut pvd = d.pvd.clone();
+                if let Some(level) = d.water_level {
+                    pvd.water_depth = Some((interp(&self.surface, x) - level).max(0.0));
+                }
+                m.pvd = Some(pvd);
             }
         }
         for l in &self.loads {
@@ -337,8 +478,8 @@ mod tests {
         Section {
             surface: vec![(-50.0, 0.0), (50.0, 0.0)],
             layers: vec![
-                SectionLayer { soil: soil(0.3, 1e-3), base: vec![(-50.0, -1.0), (0.0, -3.0), (50.0, -1.0)] },
-                SectionLayer { soil: soil(0.1, 1e-4), base: vec![(-50.0, -8.0), (50.0, -8.0)] },
+                SectionLayer { soil: soil(0.3, 1e-3), base: vec![(-50.0, -1.0), (0.0, -3.0), (50.0, -1.0)], head_base: None },
+                SectionLayer { soil: soil(0.1, 1e-4), base: vec![(-50.0, -8.0), (50.0, -8.0)], head_base: None },
             ],
             phreatic_level: -0.5,
             strain: StrainType::Natural,
@@ -346,8 +487,10 @@ mod tests {
             drains: None,
             loads: vec![load],
             submergence: false,
+            ck_natural_strain: false,
             consolidation: Consolidation::Darcy,
             dz: 0.25,
+            tau0: 1.0,
         }
     }
 

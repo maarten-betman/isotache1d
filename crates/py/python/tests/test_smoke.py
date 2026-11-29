@@ -118,6 +118,27 @@ def test_terzaghi_consolidation():
         iso.run(case)
 
 
+def test_darcy_from_cv():
+    case = example_dict()
+    with pytest.raises(ValueError, match="Terzaghi consolidation"):
+        iso.darcy_from_cv(case)
+    case["settings"]["consolidation"] = "terzaghi"
+    for soil, cv in zip(case["soil"], [0.05, 0.004]):
+        del soil["kv"], soil["kh"]
+        soil["cv"] = cv
+    case["soil"][0]["ch"] = 0.1
+    rows = iso.darcy_from_cv(case, x=0.0)
+    assert [r["soil"] for r in rows] == [s["name"] for s in case["soil"]]
+    peat = rows[0]
+    assert peat["kh"] == pytest.approx(2 * peat["kv"])
+    assert peat["ck"] == pytest.approx(case["soil"][0]["b"] * np.log(10))
+    assert peat["kv_top"] > peat["kv"] > peat["kv_base"] > 0
+    # the formula of the D-Settlement manual (17.8) with the stresses that are returned
+    b, a = case["soil"][0]["b"], case["soil"][0]["a"]
+    kv = b * 9.81 * 0.05 / peat["sigp"] * (peat["sigp"] / peat["sig_eff"]) ** (a / b)
+    assert peat["kv"] == pytest.approx(kv, rel=0.05)  # mean of two cells against the mean stress
+
+
 def test_fit_recovers_known_parameters(tmp_path):
     # readings from a case with the peat twice as permeable and POP + 5 kPa
     truth = example_dict()

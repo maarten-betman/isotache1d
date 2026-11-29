@@ -31,6 +31,15 @@ enum Command {
         /// Case file (TOML)
         case: PathBuf,
     },
+    /// For a case with Terzaghi consolidation: the kv, kh and ck per layer
+    /// that give the Darcy model the same cv and ch
+    DarcyFromCv {
+        /// Case file (TOML) with consolidation = "terzaghi"
+        case: PathBuf,
+        /// The vertical to take the stresses from. Default: the first of output.xs
+        #[arg(short, long, allow_negative_numbers = true)]
+        x: Option<f64>,
+    },
     /// Monte Carlo over the soils that have a `variation` table
     Mc {
         /// Case file (TOML)
@@ -143,6 +152,14 @@ fn execute(cli: Cli) -> Result<(), CliError> {
                 let path = output::write_fit_residuals(&dir, &obs, &res)?;
                 println!("\nresiduals written to {}", path.display());
             }
+        }
+        Command::DarcyFromCv { case, x } => {
+            let c = load(&case)?;
+            let x = match x.or(c.xs.first().copied()) {
+                Some(x) => x,
+                None => return Err(CliError::Model(isotache1d::Error::InvalidInput("give --x or output.xs".into()))),
+            };
+            print!("{}", output::darcy_from_cv_report(x, &c.section.darcy_from_cv(x)?));
         }
         Command::Check { case } => {
             let c = load(&case)?;

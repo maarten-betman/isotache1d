@@ -7,7 +7,7 @@
 //! - `fit_residuals.csv`           measured and computed settlement per reading (`isotache fit`)
 
 use crate::CliError;
-use isotache1d::{McResult, SectionResult};
+use isotache1d::{DarcyFromCv, McResult, SectionResult};
 use isotache_fit::{FitResult, Observation};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -71,6 +71,37 @@ fn write(path: PathBuf, text: String, written: &mut Vec<PathBuf>) -> Result<(), 
 
 /// Write all result files into `dir` (created if needed). Returns the
 /// paths written.
+/// Report of `isotache darcy-from-cv`: per layer of the vertical at `x`
+/// the Darcy keys that give the consolidation coefficient of the case.
+pub fn darcy_from_cv_report(x: f64, rows: &[DarcyFromCv]) -> String {
+    let mut out = String::new();
+    let _ = writeln!(out, "vertical at x = {x} m: Darcy parameters for the cv and ch of each layer");
+    let _ = writeln!(
+        out,
+        "{:<14}{:>14}{:>10}{:>10}{:>12}{:>12}{:>8}{:>24}",
+        "soil", "depth [m]", "s' [kPa]", "s'p [kPa]", "kv [m/d]", "kh [m/d]", "ck", "kv top .. base [m/d]"
+    );
+    for r in rows {
+        let depth = format!("{:.2}-{:.2}", r.z_top, r.z_base);
+        let range = format!("{:.3e} .. {:.3e}", r.kv_top, r.kv_base);
+        let _ = writeln!(
+            out,
+            "{:<14}{:>14}{:>10.2}{:>10.2}{:>12.3e}{:>12.3e}{:>8.4}{:>24}",
+            r.soil, depth, r.sig_eff, r.sigp, r.kv, r.kh, r.ck, range
+        );
+    }
+    let _ = writeln!(out, "kv, kh: for the middle of the layer. ck: permeability strain modulus.");
+    let _ = writeln!(out, "With these keys and consolidation = \"darcy\" the layer has its cv during virgin compression.");
+    for r in rows.iter().filter(|r| r.ck_rejected) {
+        let _ = writeln!(
+            out,
+            "note: soil '{}' lies at the surface and has ocr or t_age; ck is not accepted there. Give pop instead.",
+            r.soil
+        );
+    }
+    out
+}
+
 pub fn write_all(dir: &Path, res: &SectionResult) -> Result<Vec<PathBuf>, CliError> {
     std::fs::create_dir_all(dir).map_err(|source| CliError::Io { path: dir.to_path_buf(), source })?;
     let mut written = Vec::new();

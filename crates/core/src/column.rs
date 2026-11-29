@@ -69,6 +69,45 @@ pub enum Consolidation {
 pub enum Precon {
     Ocr(f64),
     Pop(f64),
+    /// Equivalent age [day]: the time the soil would have crept at its
+    /// present stress to reach its present state, so that the creep rate
+    /// at the start is `c/t_age`. The same as
+    /// `Ocr((t_age/tau0)^(c/(b-a)))`; needs `c > 0` and `t_age >= tau0`.
+    Age(f64),
+}
+
+impl Precon {
+    /// The overconsolidation ratio that an equivalent age stands for.
+    pub fn ocr_from_age(t_age: f64, tau0: f64, material: &Material) -> f64 {
+        (t_age / tau0).powf(material.creep_ratio())
+    }
+}
+
+/// Permeability `(k0, ck)` with which the Darcy model has the consolidation
+/// coefficient `cv` during virgin compression, for a soil at effective
+/// stress `sig_eff` with preconsolidation stress `sigp` (D-Settlement user
+/// manual, equation 17.8):
+///
+///   k0 = b gamma_w cv / sigp * OCR^(a/b),   ck = b ln 10
+///
+/// On the virgin line the stiffness is `mv = b/s'`, so a constant
+/// `cv = k/(gamma_w mv)` needs `k = b gamma_w cv / s'`. With
+/// `eps = a ln OCR + b ln(s'/sigp)` that is `k0 * 10^(-eps/ck)`, the
+/// permeability law of `Soil::ck`. Below the preconsolidation stress the
+/// soil is stiffer and consolidates faster than `cv`.
+pub fn darcy_from_cv(material: &Material, cv: f64, sig_eff: f64, sigp: f64) -> (f64, f64) {
+    let (a, b) = material.ab();
+    (b * GAMMA_W * cv / sigp * (sigp / sig_eff).powf(a / b), b * std::f64::consts::LN_10)
+}
+
+/// An equivalent age below the reference time would be an OCR below 1.
+pub(crate) fn check_age(soil: &Soil, tau0: f64) -> Result<(), Error> {
+    match soil.precon {
+        Precon::Age(t) => require(t >= tau0, || {
+            format!("soil '{}': the equivalent age must be >= tau0 ({tau0} day), got {t}", soil.name)
+        }),
+        _ => Ok(()),
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -145,6 +184,13 @@ impl Soil {
                 require(ocr.is_finite() && ocr >= 1.0, || format!("soil '{name}': OCR must be >= 1, got {ocr}"))
             }
             Precon::Pop(pop) => require(non_negative(pop), || format!("soil '{name}': POP must be >= 0, got {pop}")),
+            Precon::Age(t) => {
+                require(positive(t), || format!("soil '{name}': the equivalent age must be positive, got {t}"))?;
+                let ratio = self.model.creep_ratio();
+                require(ratio.is_finite() && ratio > 0.0, || {
+                    format!("soil '{name}': an equivalent age needs creep (c or c_alpha > 0); give pop or ocr instead")
+                })
+            }
         }
     }
 }
@@ -181,9 +227,9 @@ pub fn storage_from_kv<'a>(soils: impl IntoIterator<Item = &'a Soil>) -> Result<
 /// collapses, the drained surface seals itself and the settlement does not
 /// converge with `dz`. With POP the strain stays bounded.
 pub(crate) fn check_surface_layer(soil: &Soil) -> Result<(), Error> {
-    require(!(soil.ck.is_some() && matches!(soil.precon, Precon::Ocr(_))), || {
+    require(!(soil.ck.is_some() && matches!(soil.precon, Precon::Ocr(_) | Precon::Age(_))), || {
         format!(
-            "soil '{}': ck cannot be combined with OCR in a layer at the surface \
+            "soil '{}': ck cannot be combined with OCR or an equivalent age in a layer at the surface \
              (the result would depend on dz); give POP instead, or leave ck out",
             soil.name
         )
@@ -221,6 +267,17 @@ pub struct Pvd {
     pub t_install: f64,
     /// underpressure in the drain [kPa], 0 for no vacuum
     pub vacuum: f64,
+    /// Water level in the drain during dewatering, as a depth below the
+    /// original surface [m]. `None`: the water table. Above this level the
+    /// drain holds no water and its pore pressure is `-vacuum`; below it
+    /// the pressure is hydrostatic from this level, minus `vacuum`.
+    pub water_depth: Option<f64>,
+    /// Dewatering (`vacuum` and `water_depth`) acts in the steps that
+    /// start at or after `t_vacuum_start` and end at or before
+    /// `t_vacuum_end` [day]; outside that period the drain is at the
+    /// hydrostatic pressure of the water table. Defaults: 0 and infinity.
+    pub t_vacuum_start: f64,
+    pub t_vacuum_end: f64,
 }
 
 impl Pvd {
@@ -239,7 +296,38 @@ impl Pvd {
         require(non_negative(self.t_install), || {
             format!("drains: installation time must be >= 0, got {}", self.t_install)
         })?;
-        require(non_negative(self.vacuum), || format!("drains: vacuum must be >= 0, got {}", self.vacuum))
+        require(non_negative(self.vacuum), || format!("drains: vacuum must be >= 0, got {}", self.vacuum))?;
+        if let Some(d) = self.water_depth {
+            require(non_negative(d), || format!("drains: depth of the water level in the drain must be >= 0, got {d}"))?;
+        }
+        require(non_negative(self.t_vacuum_start) && self.t_vacuum_end > self.t_vacuum_start, || {
+            format!(
+                "drains: need 0 <= t_vacuum_start < t_vacuum_end, got {} and {}",
+                self.t_vacuum_start, self.t_vacuum_end
+            )
+        })
+    }
+
+    /// Excess pore pressure in the drain [kPa] at original depth `z0`, in
+    /// the step that ends at `t_new`; `phreatic` is the depth of the water
+    /// table. Excess is relative to the hydrostatic pressure of the water
+    /// table, as `u` of the cells (D-Settlement:
+    /// `phi_drain = max(y, y_water) - p_air/gamma_w`).
+    ///
+    /// `u_hydro` is the initial pore pressure of the cell. Where that is
+    /// the hydrostatic pressure of the water table the result is exactly
+    /// `-vacuum` or 0. Where the initial piezometric level differs from
+    /// the water table, the drain pulls the soil towards the water table.
+    pub fn drain_pressure(&self, t_new: f64, z0: f64, phreatic: f64, u_hydro: f64) -> f64 {
+        let table = GAMMA_W * (z0 - phreatic).max(0.0);
+        if !(t_new > self.t_vacuum_start && t_new <= self.t_vacuum_end) {
+            return table - u_hydro;
+        }
+        let water = match self.water_depth {
+            None => table,
+            Some(d) => GAMMA_W * (z0 - d).max(0.0),
+        };
+        (water - u_hydro) - self.vacuum
     }
 
     pub fn de(&self) -> f64 {
@@ -250,10 +338,19 @@ impl Pvd {
     }
 
     /// Hansbo's mu at depth z along the drain, for soil with permeability kh.
+    ///
+    /// The full expression of Hansbo (1981) for equal strain with a smear
+    /// zone, not the short form `ln(n/s) + (kh/ks) ln s - 3/4` that it
+    /// tends to for large `n`. Without smear (`s = 1`) it is Barron's
+    /// `n^2/(n^2-1) ln n - (3 n^2 - 1)/(4 n^2)`, which is also the leakage
+    /// length of D-Settlement (benchmark 3-10).
     pub fn mu(&self, z: f64, kh: f64) -> f64 {
         let n = self.de() / self.dw;
         let s = self.ds / self.dw;
-        let mut mu = (n / s).ln() + self.kh_ks * s.ln() - 0.75;
+        let (n2, s2) = (n * n, s * s);
+        let mut mu = n2 / (n2 - 1.0) * ((n / s).ln() + self.kh_ks * s.ln() - 0.75)
+            + s2 / (n2 - 1.0) * (1.0 - s2 / (4.0 * n2))
+            + self.kh_ks / (n2 - 1.0) * ((s2 * s2 - 1.0) / (4.0 * n2) - s2 + 1.0);
         if let Some(qw) = self.qw {
             mu += std::f64::consts::PI * z * (2.0 * self.length - z) * kh / qw;
         }
@@ -340,8 +437,13 @@ impl Cell {
         self.material.increment(&state, se, dt, tau0)
     }
 
-    fn kfac(&self, eps: f64) -> f64 {
+    /// Factor on the permeability at strain `eps`: `10^(-eps/ck)`. With
+    /// `natural_of_linear` the linear strain `eps` is first turned into
+    /// natural strain, `-ln(1 - eps)`, so the factor is
+    /// `(1 - eps)^(ln 10 / ck)`.
+    fn kfac(&self, eps: f64, natural_of_linear: bool) -> f64 {
         match self.ck {
+            Some(ck) if natural_of_linear => 10f64.powf((1.0 - eps).max(CK_MIN_HEIGHT).ln() / ck),
             Some(ck) => 10f64.powf(-eps / ck),
             None => 1.0,
         }
@@ -544,6 +646,10 @@ fn newton_with_relief(
     (du.iter().chain(&dr).all(|v| v.is_finite())).then_some((du, dr))
 }
 
+/// Smallest relative thickness `1 - eps` used by the permeability law with
+/// `ck_natural_strain`; keeps the logarithm finite when a cell is squeezed flat.
+const CK_MIN_HEIGHT: f64 = 1e-9;
+
 /// Upper bound on the number of cells in one vertical.
 const MAX_CELLS: f64 = 1e6;
 
@@ -563,12 +669,22 @@ pub struct Model {
     /// horizontal position of this vertical in the cross-section [m]
     pub x: f64,
     pub stages: Vec<Stage>,
+    /// Reference time of the creep law [day]. A soil with an equivalent
+    /// age (`Precon::Age`) gets its preconsolidation stress from the value
+    /// given to `with_tau0`; `validate` refuses a different value here.
     pub tau0: f64,
+    /// `tau0` when the column was built, if a soil has an equivalent age
+    age_tau0: Option<f64>,
     /// depth of the water table below the original surface [m]
     pub phreatic: f64,
     /// Account for fill and soil that settle below the water table.
     /// Off by default.
     pub submergence: bool,
+    /// Evaluate the permeability law of `ck` with natural strain,
+    /// `-ln(1 - eps)`, while the calculation is in linear strain. Off by
+    /// default. No effect with natural strain (the strain is natural
+    /// already) or without `ck`. Darcy only.
+    pub ck_natural_strain: bool,
     /// Consolidation model. Set by `new` (Darcy) or `with_consolidation`;
     /// the soils are checked for it there, so do not change it afterwards.
     pub consolidation: Consolidation,
@@ -596,11 +712,66 @@ impl Model {
         bottom: Bottom,
         consolidation: Consolidation,
     ) -> Result<Self, Error> {
+        Self::with_tau0(layers, phreatic, dz, strain, bottom, consolidation, 1.0)
+    }
+
+    /// As `with_consolidation`, with the reference time of the creep law
+    /// [day]. Needed at this point when a soil has an equivalent age,
+    /// because its preconsolidation stress depends on it.
+    pub fn with_tau0(
+        layers: &[Layer],
+        phreatic: f64,
+        dz: f64,
+        strain: StrainType,
+        bottom: Bottom,
+        consolidation: Consolidation,
+        tau0: f64,
+    ) -> Result<Self, Error> {
+        Self::with_heads(layers, None, phreatic, dz, strain, bottom, consolidation, tau0)
+    }
+
+    /// As `with_tau0`, with an initial pore pressure that is not
+    /// hydrostatic. `heads` gives, per layer, the depth of the piezometric
+    /// level below the surface at the top and at the base of the layer
+    /// [m]; in between it is linear. `None` is the water table everywhere.
+    ///
+    /// The initial pore pressure of a cell below the water table is
+    /// `gamma_w * (z - piezometric depth)`, not below zero. It takes the
+    /// place of the hydrostatic pressure in the effective stress. The
+    /// unknown `u` stays the excess over this initial state, which is taken
+    /// to be a steady state: the flow that belongs to it is not computed
+    /// and does not change. That needs a drained bottom.
+    #[allow(clippy::too_many_arguments)]
+    pub fn with_heads(
+        layers: &[Layer],
+        heads: Option<&[(f64, f64)]>,
+        phreatic: f64,
+        dz: f64,
+        strain: StrainType,
+        bottom: Bottom,
+        consolidation: Consolidation,
+        tau0: f64,
+    ) -> Result<Self, Error> {
+        require(positive(tau0), || format!("tau0 must be positive, got {tau0}"))?;
+        if let Some(h) = heads {
+            require(h.len() == layers.len(), || {
+                format!("{} layers but piezometric levels for {}", layers.len(), h.len())
+            })?;
+            require(h.iter().all(|(t, b)| t.is_finite() && b.is_finite()), || {
+                "piezometric levels must be finite numbers".to_string()
+            })?;
+            require(bottom == Bottom::Drained || h.iter().all(|(t, b)| *t == phreatic && *b == phreatic), || {
+                "a piezometric level that differs from the water table needs a drained bottom: \
+                 the initial state is a steady flow"
+                    .to_string()
+            })?;
+        }
         require(!layers.is_empty(), || "column has no layers".into())?;
         require(positive(dz), || format!("cell size dz must be positive, got {dz}"))?;
         require(non_negative(phreatic), || format!("depth of the water table must be >= 0, got {phreatic}"))?;
         for layer in layers {
             layer.soil.validate(strain, consolidation)?;
+            check_age(&layer.soil, tau0)?;
             require(positive(layer.thickness), || {
                 format!("layer '{}': thickness must be positive, got {}", layer.soil.name, layer.thickness)
             })?;
@@ -615,7 +786,7 @@ impl Model {
         let mut cells = Vec::new();
         let mut z_top = 0.0;
         let mut sig_top = 0.0;
-        for layer in layers {
+        for (i_layer, layer) in layers.iter().enumerate() {
             let n = (layer.thickness / dz).ceil().max(1.0) as usize;
             let h = layer.thickness / n as f64;
             let s = &layer.soil;
@@ -632,11 +803,20 @@ impl Model {
             for i in 0..n {
                 let z = z_top + (i as f64 + 0.5) * h;
                 let sig = sig_at(z);
-                let uh = GAMMA_W * (z - phreatic).max(0.0);
+                let uh = match heads {
+                    None => GAMMA_W * (z - phreatic).max(0.0),
+                    Some(_) if z <= phreatic => 0.0,
+                    Some(h) => {
+                        let (top, base) = h[i_layer];
+                        let level = top + (base - top) * (z - z_top) / layer.thickness;
+                        GAMMA_W * (z - level).max(0.0)
+                    }
+                };
                 let se = (sig - uh).max(SE_MIN);
                 let sigp = match s.precon {
                     Precon::Ocr(ocr) => se * ocr,
                     Precon::Pop(pop) => se + pop,
+                    Precon::Age(t) => se * Precon::ocr_from_age(t, tau0, &s.model),
                 };
                 cells.push(Cell {
                     h0: h,
@@ -671,9 +851,11 @@ impl Model {
             pvd: None,
             x: 0.0,
             stages: Vec::new(),
-            tau0: 1.0,
+            tau0,
+            age_tau0: layers.iter().any(|l| matches!(l.soil.precon, Precon::Age(_))).then_some(tau0),
             phreatic,
             submergence: false,
+            ck_natural_strain: false,
             consolidation,
         })
     }
@@ -682,6 +864,15 @@ impl Model {
     /// `run` calls this first.
     pub fn validate(&self) -> Result<(), Error> {
         require(positive(self.tau0), || format!("tau0 must be positive, got {}", self.tau0))?;
+        if let Some(built) = self.age_tau0 {
+            require(self.tau0 == built, || {
+                format!(
+                    "tau0 was changed from {built} to {} after the column was built, but a soil has an \
+                     equivalent age; give tau0 to Model::with_tau0",
+                    self.tau0
+                )
+            })?;
+        }
         if let Some(p) = &self.pvd {
             p.validate()?;
         }
@@ -695,6 +886,9 @@ impl Model {
                 })?;
             }
             Consolidation::Terzaghi => {
+                require(!self.ck_natural_strain, || {
+                    "ck_natural_strain cannot be used with Terzaghi consolidation (there is no ck)".into()
+                })?;
                 require(self.cells.iter().all(|c| c.cv.is_some() && c.ck.is_none() && positive(c.mv)), || {
                     "Terzaghi consolidation needs cv for every soil and no ck; build the column with \
                      Model::with_consolidation"
@@ -900,6 +1094,8 @@ impl Model {
         let n = self.cells.len();
         let load = self.load_at(t_new);
         let natural = self.strain == StrainType::Natural;
+        // with natural strain the strain of the law is natural already
+        let ck_natural = self.ck_natural_strain && !natural;
         // Net stress change: load minus submergence relief. The relief is a
         // second unknown next to u: Newton solves both together, see
         // `newton_with_relief`.
@@ -936,7 +1132,7 @@ impl Model {
                 dvp[i] = inc.dvp;
                 let eps_new = c.eps + inc.de;
                 thick[i] = self.thickness(c.h0, eps_new);
-                let kf = c.kfac(eps_new);
+                let kf = c.kfac(eps_new, ck_natural);
                 // `validate` makes sure that kv and kh are there; without it
                 // the step fails instead of using a made-up value
                 kv[i] = c.kv.unwrap_or(f64::NAN) * kf;
@@ -957,7 +1153,7 @@ impl Model {
                         let kh = c.kh.unwrap_or(f64::NAN) * kf;
                         let de_ = p.de();
                         sink[i] = 8.0 * kh / (GAMMA_W * p.mu(c.z0, kh) * de_ * de_) * h[i];
-                        ud[i] = -p.vacuum;
+                        ud[i] = p.drain_pressure(t_new, c.z0, self.phreatic, c.u_hydro);
                     }
                 }
             }
@@ -1108,7 +1304,7 @@ impl Model {
                     let de_ = p.de();
                     let sink = 8.0 * ch * c.mv / (mu * de_ * de_) * c.h0;
                     d += sink;
-                    b -= sink * p.vacuum;
+                    b += sink * p.drain_pressure(t_new, c.z0, self.phreatic, c.u_hydro);
                 }
             }
             // upward neighbour or drained surface
@@ -1251,7 +1447,7 @@ impl Model {
 
         let mut breaks: Vec<f64> = self.stages.iter().flat_map(|l| [l.t_start, l.t_end]).collect();
         if let Some(p) = &self.pvd {
-            breaks.push(p.t_install);
+            breaks.extend([p.t_install, p.t_vacuum_start, p.t_vacuum_end]);
         }
         breaks.retain(|&t| t > 0.0 && t < t_end);
         breaks.push(t_end);
@@ -1369,6 +1565,55 @@ mod tests {
             let got = recs.last().unwrap().u_avg;
             assert!((got - exact).abs() < 0.01, "Tv={tv}: {got} vs {exact}");
         }
+    }
+
+    /// `ck_natural_strain`: late in the consolidation of an elastic layer
+    /// under a large load the strain is the final one, `eps = a ln(s1/s0)`,
+    /// and the excess pore pressure decays as `exp(-pi^2 cv t / (4 H^2))`
+    /// with `cv = k s1 / (gamma_w a)`. With the option the permeability is
+    /// `k0 (1 - eps)^(ln 10 / ck)`, without it `k0 10^(-eps/ck)`.
+    #[test]
+    fn ck_on_natural_strain_sets_the_late_decay_rate() {
+        let (a, kv, se, hd, q, ck): (f64, f64, f64, f64, f64, f64) = (0.2, 1e-4, 10.0, 5.0, 90.0, 0.5);
+        let mut s = soil(a, 0.3, 0.0, kv, kv, 1.0);
+        s.ck = Some(ck);
+        s.precon = Precon::Pop(0.0); // `uniform` sets the stresses
+        let layers = [Layer { thickness: hd, soil: s }];
+        let eps = a * ((se + q) / se).ln();
+        let factors = [(false, 10f64.powf(-eps / ck)), (true, (1.0 - eps).powf(std::f64::consts::LN_10 / ck))];
+        assert!(factors[1].1 < 0.6 * factors[0].1, "the two laws must differ clearly in this test");
+        for (on, factor) in factors {
+            let cv = kv * factor * (se + q) / (GAMMA_W * a);
+            let rate = std::f64::consts::PI.powi(2) * cv / (4.0 * hd * hd);
+            let (t1, t2) = (3.0 * hd * hd / cv, 4.0 * hd * hd / cv);
+            let mut u = [0.0; 2];
+            for (k, t) in [t1, t2].into_iter().enumerate() {
+                let mut m = Model::new(&layers, 0.0, 0.05, StrainType::Linear, Bottom::Impervious).unwrap();
+                uniform(&mut m, se);
+                m.ck_natural_strain = on;
+                m.add_uniform_load(0.0, q);
+                u[k] = m.run(t, 1e-4, 1.02, 0.002 * hd * hd / cv).unwrap().last().unwrap().u_avg;
+            }
+            let got = (u[0] / u[1]).ln() / (t2 - t1);
+            assert!((got / rate - 1.0).abs() < 0.01, "option {on}: decay rate {got} vs {rate}");
+        }
+    }
+
+    /// With natural strain the strain of the permeability law is natural
+    /// already, so the option changes nothing, bit for bit.
+    #[test]
+    fn ck_natural_strain_changes_nothing_with_natural_strain() {
+        let mut s = soil(0.02, 0.2, 0.01, 1e-4, 1e-4, 1.2);
+        s.precon = Precon::Pop(10.0);
+        s.ck = Some(0.5);
+        let layers = [Layer { thickness: 5.0, soil: s }];
+        let run = |on: bool| {
+            let mut m = Model::new(&layers, 0.0, 0.25, StrainType::Natural, Bottom::Drained).unwrap();
+            m.ck_natural_strain = on;
+            m.add_uniform_load(0.0, 50.0);
+            m.run(200.0, 0.01, 1.2, 1e9).unwrap().last().unwrap().settlement
+        };
+        assert_eq!(run(false).to_bits(), run(true).to_bits());
     }
 
     /// Olson (1977): Terzaghi consolidation under a load that increases
@@ -1604,7 +1849,7 @@ mod tests {
             qw: None,
             length: 5.0,
             t_install: 0.0,
-            vacuum: 0.0,
+            vacuum: 0.0, water_depth: None, t_vacuum_start: 0.0, t_vacuum_end: f64::INFINITY,
         };
         let ch = kh * se / (GAMMA_W * a);
         let rate = 8.0 * ch / (pvd.mu(1.0, kh) * pvd.de().powi(2));
@@ -1618,6 +1863,56 @@ mod tests {
             let got = recs.last().unwrap().u_avg;
             assert!((got - (1.0 - uh)).abs() < 0.01, "Uh={uh}: {got}");
         }
+    }
+
+    /// `Pvd::mu` against the radial flow solution it stands for, integrated
+    /// numerically: with equal strain the flow through a cylinder of radius
+    /// r is the volume change outside it, `du/dr = (re^2 - r^2)/(2 k r)`
+    /// per unit of `gamma_w * strain rate`, with `k = ks` inside the smear
+    /// zone. The mean of `u` over the soil between drain and outer radius
+    /// is `mu De^2/(8 kh)`. Also the two limits: Barron's expression
+    /// without smear and Hansbo's short form for large n.
+    #[test]
+    fn mu_is_the_mean_of_the_radial_solution() {
+        for (spacing, dw, ds, kh_ks) in [(1.2, 0.066, 0.15, 3.0), (0.5, 0.066, 0.2, 5.0), (2.5, 0.25, 0.25, 1.0)] {
+            let pvd = Pvd {
+                spacing,
+                pattern: DrainPattern::Triangular,
+                dw,
+                ds,
+                kh_ks,
+                qw: None,
+                length: 5.0,
+                t_install: 0.0,
+                vacuum: 0.0, water_depth: None, t_vacuum_start: 0.0, t_vacuum_end: f64::INFINITY,
+            };
+            pvd.validate().unwrap();
+            let (rw, rs, re) = (0.5 * dw, 0.5 * ds, 0.5 * pvd.de());
+            let steps = 200_000;
+            let dr = (re - rw) / steps as f64;
+            let (mut u, mut sum) = (0.0, 0.0);
+            for i in 0..steps {
+                let r = rw + (i as f64 + 0.5) * dr;
+                let k = if r < rs { 1.0 / kh_ks } else { 1.0 };
+                let du = (re * re - r * r) / (2.0 * k * r) * dr;
+                sum += (u + 0.5 * du) * 2.0 * r * dr;
+                u += du;
+            }
+            let numeric = 8.0 * sum / (re * re - rw * rw) / pvd.de().powi(2);
+            let mu = pvd.mu(0.0, 1.0);
+            assert!((mu / numeric - 1.0).abs() < 1e-4, "spacing {spacing}: mu {mu} vs {numeric}");
+
+            let n = pvd.de() / dw;
+            if ds == dw {
+                let barron = n * n / (n * n - 1.0) * n.ln() - (3.0 * n * n - 1.0) / (4.0 * n * n);
+                assert!((mu - barron).abs() < 1e-12, "{mu} vs {barron}");
+            }
+        }
+        // large n: the short form
+        let wide =
+            Pvd { spacing: 200.0, pattern: DrainPattern::Square, dw: 0.05, ds: 0.1, kh_ks: 2.0, qw: None, length: 5.0, t_install: 0.0, vacuum: 0.0, water_depth: None, t_vacuum_start: 0.0, t_vacuum_end: f64::INFINITY };
+        let short = (wide.de() / 0.1).ln() + 2.0 * 2.0f64.ln() - 0.75;
+        assert!((wide.mu(0.0, 1.0) - short).abs() < 1e-5);
     }
 
     /// Drained creep at s' = s'p follows eps = c ln(1 + t/tau0).
@@ -1672,7 +1967,7 @@ mod tests {
                 qw: None,
                 length: 5.0,
                 t_install: 10.0,
-                vacuum: 0.0,
+                vacuum: 0.0, water_depth: None, t_vacuum_start: 0.0, t_vacuum_end: f64::INFINITY,
             });
             m.add_uniform_load(0.0, 40.0);
             m.add_uniform_ramp(60.0, 90.0, 30.0);

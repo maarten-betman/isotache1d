@@ -45,8 +45,8 @@ pub fn example_section() -> Section {
     Section {
         surface: vec![(-40.0, 0.0), (40.0, 0.0)],
         layers: vec![
-            SectionLayer { soil: peat, base: vec![(-40.0, -2.0), (40.0, -4.0)] },
-            SectionLayer { soil: clay, base: vec![(-40.0, -10.0), (40.0, -10.0)] },
+            SectionLayer { soil: peat, base: vec![(-40.0, -2.0), (40.0, -4.0)], head_base: None },
+            SectionLayer { soil: clay, base: vec![(-40.0, -10.0), (40.0, -10.0)], head_base: None },
         ],
         phreatic_level: -0.5,
         strain: StrainType::Natural,
@@ -61,10 +61,11 @@ pub fn example_section() -> Section {
                 qw: None,
                 length: 10.0,
                 t_install: 0.0,
-                vacuum: 0.0,
+                vacuum: 0.0, water_depth: None, t_vacuum_start: 0.0, t_vacuum_end: f64::INFINITY,
             },
             x_min: -20.0,
             x_max: 20.0,
+            water_level: None,
         }),
         loads: vec![
             // stage 1: 3 m of fill (18 kN/m3), crest 10 m, slopes 1:3
@@ -73,7 +74,9 @@ pub fn example_section() -> Section {
             StripLoad::trapezoid(90.0, -14.0, -5.0, 5.0, 14.0, 36.0),
         ],
         submergence: false,
+        ck_natural_strain: false,
         consolidation: Consolidation::Darcy,
         dz: 0.1,
+        tau0: 1.0,
     }
 }

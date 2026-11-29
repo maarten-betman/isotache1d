@@ -192,9 +192,10 @@ area I.
   0.06 m during construction of area IV.
 - No horizontal flow between verticals. For a fill of 35 m on 12 m of clay
   with \(k_h = k_v\) this is a small effect.
-- The drain is a sink per cell after Hansbo (equal strain,
-  \(\mu = \ln(n/s) + (k_h/k_s)\ln s - 0.75\)). The radial distribution of
-  pore pressure between drains is not resolved.
+- The drain is a sink per cell after Hansbo (equal strain, with the full
+  expression of Hansbo (1981) for \(\mu\), see
+  [Vertical drains](../theory/consolidation.md#vertical-drains)). The radial
+  distribution of pore pressure between drains is not resolved.
 
 ## Results
 
@@ -210,20 +211,20 @@ Settlement in m:
 
 | Series | Time [day] | Observed | Model | Difference | Difference [%] |
 |---|---|---|---|---|---|
-| I, 0.9 m | 100 | 0.43 | 0.85 | +0.42 | +99 |
+| I, 0.9 m | 100 | 0.43 | 0.82 | +0.39 | +92 |
 | | 500 | 1.03 | 1.43 | +0.40 | +39 |
-| | 1000 | 1.19 | 1.52 | +0.34 | +28 |
+| | 1000 | 1.19 | 1.52 | +0.33 | +28 |
 | | 9000 | 1.35 | 1.75 | +0.40 | +29 |
-| I, 1.5 m | 100 | 0.15 | 0.36 | +0.21 | +140 |
-| | 500 | 0.62 | 1.18 | +0.56 | +91 |
-| | 1000 | 0.87 | 1.42 | +0.54 | +62 |
-| | 9000 | 1.15 | 1.74 | +0.59 | +52 |
-| I, 2.2 m | 100 | 0.12 | 0.19 | +0.06 | +52 |
-| | 500 | 0.44 | 0.78 | +0.33 | +76 |
+| I, 1.5 m | 100 | 0.15 | 0.35 | +0.20 | +136 |
+| | 500 | 0.62 | 1.17 | +0.55 | +89 |
+| | 1000 | 0.87 | 1.41 | +0.54 | +62 |
+| | 9000 | 1.15 | 1.74 | +0.59 | +51 |
+| I, 2.2 m | 100 | 0.12 | 0.19 | +0.06 | +51 |
+| | 500 | 0.44 | 0.77 | +0.33 | +75 |
 | | 1000 | 0.71 | 1.14 | +0.44 | +62 |
-| | 5000 | 1.12 | 1.64 | +0.52 | +46 |
-| II, 1.5 m | 100 | 0.24 | 0.35 | +0.11 | +46 |
-| | 500 | 0.72 | 1.15 | +0.42 | +58 |
+| | 5000 | 1.12 | 1.63 | +0.51 | +46 |
+| II, 1.5 m | 100 | 0.24 | 0.34 | +0.10 | +44 |
+| | 500 | 0.72 | 1.14 | +0.41 | +57 |
 | | 2000 | 1.08 | 1.52 | +0.44 | +41 |
 | IV, no drains | 100 | 0.06 | 0.06 | +0.00 | +6 |
 | | 500 | 0.18 | 0.19 | +0.01 | +6 |
@@ -231,7 +232,7 @@ Settlement in m:
 | | 2000 | 0.45 | 0.47 | +0.02 | +5 |
 | | 5000 | 0.71 | 0.83 | +0.12 | +17 |
 
-Root mean square difference over all readings of a series: 0.38 m (I,
+Root mean square difference over all readings of a series: 0.37 m (I,
 0.9 m), 0.52 m (I, 1.5 m), 0.39 m (I, 2.2 m), 0.39 m (II), 0.10 m (IV).
 
 The blind run settles too much and, in the drained areas, too fast. Area IV
@@ -274,21 +275,21 @@ area:
 
 | Series | Time [day] | Observed | Model | Difference | Difference [%] |
 |---|---|---|---|---|---|
-| I, 0.9 m | 100 | 0.43 | 0.56 | +0.13 | +31 |
+| I, 0.9 m | 100 | 0.43 | 0.55 | +0.12 | +28 |
 | | 500 | 1.03 | 0.89 | −0.14 | −14 |
 | | 1000 | 1.19 | 0.96 | −0.23 | −19 |
 | | 9000 | 1.35 | 1.16 | −0.19 | −14 |
-| I, 1.5 m | 100 | 0.15 | 0.31 | +0.16 | +108 |
-| | 500 | 0.62 | 0.81 | +0.19 | +30 |
-| | 1000 | 0.87 | 0.92 | +0.05 | +6 |
+| I, 1.5 m | 100 | 0.15 | 0.31 | +0.16 | +106 |
+| | 500 | 0.62 | 0.80 | +0.19 | +30 |
+| | 1000 | 0.87 | 0.92 | +0.05 | +5 |
 | | 9000 | 1.15 | 1.15 | +0.01 | +1 |
-| I, 2.2 m | 100 | 0.12 | 0.19 | +0.06 | +50 |
+| I, 2.2 m | 100 | 0.12 | 0.19 | +0.06 | +49 |
 | | 500 | 0.44 | 0.64 | +0.20 | +45 |
-| | 1000 | 0.71 | 0.83 | +0.13 | +18 |
+| | 1000 | 0.71 | 0.83 | +0.12 | +18 |
 | | 5000 | 1.12 | 1.08 | −0.04 | −3 |
-| II, 1.5 m | 100 | 0.24 | 0.29 | +0.06 | +24 |
-| | 500 | 0.72 | 0.77 | +0.05 | +7 |
-| | 2000 | 1.08 | 0.97 | −0.10 | −10 |
+| II, 1.5 m | 100 | 0.24 | 0.29 | +0.05 | +23 |
+| | 500 | 0.72 | 0.77 | +0.05 | +6 |
+| | 2000 | 1.08 | 0.97 | −0.11 | −10 |
 
 Root mean square difference: 0.19 m (I, 0.9 m), 0.11 m (I, 1.5 m), 0.12 m
 (I, 2.2 m), 0.08 m (II).
@@ -299,9 +300,9 @@ these two spacings, by 0.19 m and 0.20 m at 500 days.
 
 **Step B, smear.** One more number was fitted to the three sectors of area I
 together: the ratio `kh_ks`, with the smear zone diameter kept at
-`ds` = 2 `dw` = 0.36 m. The result is `kh_ks` = 3.1. In the Hansbo factor
-this raises \(\mu\) from 0.91, 1.42 and 1.80 (spacing 0.9, 1.5 and 2.2 m) to
-2.37, 2.88 and 3.26.
+`ds` = 2 `dw` = 0.36 m. The result is `kh_ks` = 3.2. In the Hansbo factor
+this raises \(\mu\) from 0.98, 1.45 and 1.82 (spacing 0.9, 1.5 and 2.2 m) to
+2.33, 2.92 and 3.32.
 
 ![Calibrated run against observed settlement, five panels](../assets/figures/ska-edeby_calibrated.png)
 
@@ -311,16 +312,16 @@ this raises \(\mu\) from 0.91, 1.42 and 1.80 (spacing 0.9, 1.5 and 2.2 m) to
 | | 500 | 1.03 | 0.85 | −0.18 | −17 |
 | | 1000 | 1.19 | 0.94 | −0.25 | −21 |
 | | 9000 | 1.35 | 1.16 | −0.20 | −14 |
-| I, 1.5 m | 100 | 0.15 | 0.22 | +0.07 | +45 |
+| I, 1.5 m | 100 | 0.15 | 0.21 | +0.07 | +44 |
 | | 500 | 0.62 | 0.70 | +0.08 | +13 |
-| | 1000 | 0.87 | 0.87 | −0.00 | −1 |
+| | 1000 | 0.87 | 0.87 | −0.01 | −1 |
 | | 9000 | 1.15 | 1.15 | +0.00 | +0 |
-| I, 2.2 m | 100 | 0.12 | 0.14 | +0.02 | +14 |
-| | 500 | 0.44 | 0.52 | +0.07 | +17 |
-| | 1000 | 0.71 | 0.73 | +0.03 | +4 |
+| I, 2.2 m | 100 | 0.12 | 0.14 | +0.02 | +13 |
+| | 500 | 0.44 | 0.51 | +0.07 | +16 |
+| | 1000 | 0.71 | 0.73 | +0.02 | +3 |
 | | 5000 | 1.12 | 1.06 | −0.06 | −5 |
-| II, 1.5 m | 100 | 0.24 | 0.21 | −0.03 | −13 |
-| | 500 | 0.72 | 0.67 | −0.05 | −7 |
+| II, 1.5 m | 100 | 0.24 | 0.20 | −0.03 | −14 |
+| | 500 | 0.72 | 0.67 | −0.06 | −8 |
 | | 2000 | 1.08 | 0.95 | −0.13 | −12 |
 | IV, no drains | 1000 | 0.28 | 0.28 | +0.00 | +1 |
 | | 5000 | 0.71 | 0.72 | +0.01 | +2 |
@@ -363,7 +364,7 @@ an independent estimate of the permeability.
 **The drain formulation.** With soil parameters from the undrained area and
 no smear, the model reaches the observed settlement at 2000 days and later
 for the spacings 1.5 m and 2.2 m, but consolidates too fast: +0.19 m
-(+30 %) and +0.20 m (+45 %) at 500 days. One smear ratio of 3.1 for all spacings brings both
+(+30 %) and +0.20 m (+45 %) at 500 days. One smear ratio of 3.2 for all spacings brings both
 sectors within 0.08 m at all tabulated times and the root mean square
 difference to 0.05 m. The order of the three spacings and the ratio of their
 consolidation times are reproduced with one set of parameters. A smear zone
@@ -405,6 +406,10 @@ Master's dissertation, Division of Structural Mechanics, Lund University.
 Hansbo, S. (1960). *Consolidation of clay, with special reference to
 influence of vertical sand drains.* Swedish Geotechnical Institute,
 Proceedings No. 18, Stockholm. (Not accessible in this session.)
+
+Hansbo, S. (1981). Consolidation of fine-grained soils by prefabricated
+drains. *Proceedings of the 10th International Conference on Soil Mechanics
+and Foundation Engineering*, Stockholm, Vol. 3, 677-682.
 
 Hansbo, S. (2005). Experience of consolidation process from test areas with
 and without vertical drains. In: Indraratna, B. and Chu, J. (eds), *Ground

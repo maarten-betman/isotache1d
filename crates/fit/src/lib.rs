@@ -75,9 +75,9 @@ impl FitParam {
             }
             ParamKind::Pop => match s.precon {
                 Precon::Pop(pop) => (0.0, -pop, 100.0),
-                Precon::Ocr(_) => {
+                Precon::Ocr(_) | Precon::Age(_) => {
                     return Err(Error::InvalidInput(format!(
-                        "fit: soil '{soil}' is defined with OCR, so its POP cannot be fitted"
+                        "fit: soil '{soil}' is defined with OCR or an equivalent age, so its POP cannot be fitted"
                     )))
                 }
             },
@@ -159,9 +159,9 @@ pub fn apply(section: &Section, params: &[FitParam], values: &[f64]) -> Result<S
                 },
                 ParamKind::Pop => match &mut soil.precon {
                     Precon::Pop(pop) => *pop += v,
-                    Precon::Ocr(_) => {
+                    Precon::Ocr(_) | Precon::Age(_) => {
                         return invalid(format!(
-                            "fit: soil '{}' is defined with OCR, so its POP cannot be fitted",
+                            "fit: soil '{}' is defined with OCR or an equivalent age, so its POP cannot be fitted",
                             p.soil
                         ))
                     }

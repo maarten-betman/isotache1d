@@ -1,0 +1,3 @@
+D-Settlement tutorial 4 (ground improvement, user manual 23.2, chapter 11): this model against D-Settlement on an embankment on 15 m of peat with a sand replacement, a/b/c isotache model with natural strain, Darcy, no drains.
+`case_4b.toml` is written by `make_cases.py` and follows method 2 of the tutorial; `dsettlement_4*.csv` are curves computed by D-Settlement 23.2.1 for both methods, taken from the output files of the tutorial that are installed with the program (not in this repository), see the header of each file and `docs/validation/dsettlement-tutorial-4.md`.
+Rerun from the repository root with `python3 validation/dsettlement-tutorial-4/plot.py` (figures to `docs/assets/figures/dsettlement_tutorial4_*.png`, numbers to the terminal).

@@ -41,17 +41,56 @@ These differences belong to the fine time grid of the tests. With the default
 time grid the error is larger; see
 [Numerical method](../theory/numerics.md) for the convergence study.
 
-## MSettle manual benchmarks
+## MSettle and D-Settlement
 
-Ten benchmarks from the manual were rebuilt: four on stress distribution, two
-on the isotache and NEN-Bjerrum models in an oedometer test with unloading,
-one on submerging, two on Darcy consolidation and one on final settlement.
-All agree with the manual's tables to the precision printed there, except
-the hydraulic heads of benchmark 3-9, which differ by at most 0.8 %. See
+**Manual benchmarks.** Ten benchmarks from the MSettle manual were
+rebuilt: four on stress distribution, two on the isotache and NEN-Bjerrum
+models in an oedometer test with unloading, one on submerging, two on
+Darcy consolidation and one on final settlement. All agree with the
+manual's tables to the precision printed there, except the hydraulic heads
+of benchmark 3-9, which differ by at most 0.8 %. Seven more were added
+from the verification report of D-Settlement 23.2: settlement with
+submergence, Terzaghi consolidation, and the leakage length and the head
+along a drain with dewatering. See
 [MSettle manual benchmarks](msettle.md).
 
-No input or output files of D-Settlement itself were available. The
-comparison rests on the numbers printed in the manual.
+**Tutorial 1 of D-Settlement.** A clay site with loading and partial
+unloading, in five variants, against the curves that D-Settlement 23.2
+computes for it. With drained layers or Darcy consolidation the settlement
+agrees within 0.004 m at 10 000 days and within 0.010 m from day 100 on;
+in the first days this model is up to 0.02 m ahead. The Terzaghi variant
+differs by up to 0.09 m, because the two programs use different methods
+under that name. See
+[D-Settlement tutorial 1](dsettlement-tutorial-1.md).
+
+**Tutorial 2 of D-Settlement.** An embankment of almost 12 m on peat with
+strip drains, built in eight stages, with a preload and with an
+underpressure in the drains. From day 900 on the settlement under the
+centre agrees within 0.012 m on 3.6 to 3.8 m, and the residual settlement
+within 0.014 m. During construction this model consolidates faster: it is
+8 to 10 % ahead in settlement at day 140, and its excess pore pressure in
+the peat is a quarter of that of D-Settlement. The difference grows with
+strain and is not resolved. See
+[D-Settlement tutorial 2](dsettlement-tutorial-2.md).
+
+**Tutorial 3 of D-Settlement.** The same embankment with fourteen load
+stages, removal of fill and an underpressure, and a fit on 43 settlement
+plate readings. From day 1000 on the two programs agree within 0.005 m
+under the centre, also with the fit factors of D-Settlement applied.
+During construction this model is again faster, by up to 11 %; the
+setting `ck_natural_strain` takes away most of that. A fit of
+this model on the readings (permeability and CR of the peat) predicts
+3.43 m at 10 000 days, against 3.48 m from the fit of D-Settlement;
+with `ck_natural_strain` it predicts 3.50 m. See
+[D-Settlement tutorial 3](dsettlement-tutorial-3.md).
+
+**Tutorial 4 of D-Settlement.** An embankment of 10 m on 15 m of peat
+with a sand replacement, a/b/c model with natural strain, no drains. The
+settlement is 2 to 4 % below that of D-Settlement over 10 000 days, and
+the excess head agrees within 0.5 m at every depth on heads of up to
+21 m. Here this model is not faster than D-Settlement: the flow is
+vertical and the strain stays below 22 %. See
+[D-Settlement tutorial 4](dsettlement-tutorial-4.md).
 
 ## Published cases
 

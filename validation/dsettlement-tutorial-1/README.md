@@ -1,0 +1,3 @@
+D-Settlement tutorial 1 (building site preparation, user manual 23.2, chapter 8): this model against D-Settlement on five variants (drained, Terzaghi, Darcy, Darcy with submergence, equivalent age).
+`case_1a.toml` to `case_1e.toml` are written by `make_cases.py`; `dsettlement_1*.csv` are curves computed by D-Settlement 23.2.1, taken from the output files of the tutorial that are installed with the program (not in this repository), see the header of each file and `docs/validation/dsettlement-tutorial-1.md`.
+Rerun from the repository root with `python3 validation/dsettlement-tutorial-1/plot.py` (figures to `docs/assets/figures/dsettlement_tutorial1_*.png`, numbers to the terminal).

@@ -92,7 +92,8 @@ results. Each step is then one linear solve. See
    for the initial geometry. It does not change with settlement, except
    through submergence when that option is on.
 9. The initial pore pressure is hydrostatic below the water table and zero
-   above it.
+   above it, or follows a piezometric level given per layer base, taken
+   as a steady state.
 10. The top of a vertical is drained. The bottom is drained or impervious.
 
 What follows from these assumptions for the use of the model is in
@@ -129,7 +130,7 @@ column gives the name in the code or in the case file.
 | \( \tau \) | | day | intrinsic time; the creep rate is \( c/\tau \) |
 | RR, CR, \( C_\alpha \) | `rr`, `cr`, `c_alpha` | - | NEN-Bjerrum parameters on log10, linear strain |
 | \( k_v \), \( k_h \) | `kv`, `kh` | m/day | vertical and horizontal permeability |
-| \( c_k \) | `ck` | - | permeability-strain modulus, \( k = k_0\,10^{-\varepsilon/c_k} \) |
+| \( c_k \) | `ck` | - | permeability-strain modulus, \( k = k_0\,10^{-\varepsilon/c_k} \); with `ck_natural_strain` the natural strain is used in a linear-strain calculation |
 | \( c_v \), \( c_h \) | `cv`, `ch` | m2/day | coefficients of vertical and horizontal consolidation; Terzaghi consolidation only |
 | \( m_v \) | `mv` | - | storage of a cell relative to the other soils of the vertical; Terzaghi consolidation only |
 | \( \gamma_w \) | `GAMMA_W` | kN/m3 | unit weight of water, 9.81 |

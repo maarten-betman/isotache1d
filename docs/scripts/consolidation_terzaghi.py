@@ -42,7 +42,11 @@ TIMES = [10.0, 30.0, 100.0, 300.0, 1000.0, 3000.0, 10000.0]
 
 SPACING, DW, DS, KH_KS = 1.5, 0.066, 0.15, 3.0  # drains, triangular pattern
 DE = 1.05 * SPACING
-MU = np.log(DE / DS) + KH_KS * np.log(DS / DW) - 0.75
+_N2, _S2 = (DE / DW) ** 2, (DS / DW) ** 2
+# Hansbo (1981), full expression with smear
+MU = (_N2 / (_N2 - 1) * (np.log(DE / DS) + KH_KS * np.log(DS / DW) - 0.75)
+      + _S2 / (_N2 - 1) * (1 - _S2 / (4 * _N2))
+      + KH_KS / (_N2 - 1) * ((_S2 * _S2 - 1) / (4 * _N2) - _S2 + 1))
 
 MODEL = "#0b7285"
 REFERENCE = "#e8590c"

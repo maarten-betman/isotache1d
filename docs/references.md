@@ -48,11 +48,17 @@ that cite an entry are listed after it.
 - Corless, R. M., Gonnet, G. H., Hare, D. E. G., Jeffrey, D. J. and Knuth, D. E. (1996). On the Lambert W function. *Advances in Computational Mathematics*, 5, 329-359.  
   Cited in: [Compression and creep](theory/constitutive.md), [Numerical method](theory/numerics.md)
 
+- Davis, E.H. and Raymond, G.P. (1965). A non-linear theory of consolidation. *Géotechnique*, 15(2), 161-173. (Cited for the closed form of the test; not opened for this page.)  
+  Cited in: [Consolidation and vertical drains](theory/consolidation.md)
+
 - Degago, S. A., Grimstad, G., Jostad, H. P., Nordal, S. and Olsson, M. (2011). Use and misuse of the isotache concept with respect to creep hypotheses A and B. Géotechnique 61(10), 897–908. (Not opened.)  
   Cited in: [Compression and creep](theory/constitutive.md), [Creep during consolidation: Osaka Bay clay in three thicknesses](validation/osaka-thickness.md)
 
 - Deltares (2009). *MSettle Version 8.2. Embankment Design and Soil Settlement Prediction. User Manual.* M.A.T. Visschedijk and V. Trompille (eds.). Deltares, Delft.  
   Cited in: [Bloemendalerpolder test embankments](validation/bloemendalerpolder.md)
+
+- Deltares (2023). *D-Settlement. Embankment design and soil settlement prediction. Verification Report*, version 23.2. Deltares, Delft.  
+  Cited in: [Consolidation and vertical drains](theory/consolidation.md), [D-Settlement tutorial 1: building site preparation](validation/dsettlement-tutorial-1.md), [D-Settlement tutorial 2: embankment with vertical drains](validation/dsettlement-tutorial-2.md), [MSettle manual benchmarks](validation/msettle.md)
 
 - Den Haan, E.J. (1992). The formulation of virgin compression of soils. Géotechnique 42(3), 465-483.  
   Cited in: [Compression and creep](theory/constitutive.md)
@@ -91,7 +97,7 @@ that cite an entry are listed after it.
   Cited in: [Consolidation and vertical drains](theory/consolidation.md)
 
 - Hansbo, S. (1981). Consolidation of fine-grained soils by prefabricated drains. *Proceedings of the 10th International Conference on Soil Mechanics and Foundation Engineering*, Stockholm, Vol. 3, 677-682.  
-  Cited in: [isotache1d](index.md), [Consolidation and vertical drains](theory/consolidation.md), [Closed-form solutions](validation/analytical.md)
+  Cited in: [isotache1d](index.md), [Consolidation and vertical drains](theory/consolidation.md), [Closed-form solutions](validation/analytical.md), [Skå-Edeby test field: sand drains at three spacings](validation/ska-edeby.md)
 
 - Hansbo, S. (2005). Experience of consolidation process from test areas with and without vertical drains. In: Indraratna, B. and Chu, J. (eds), *Ground Improvement: Case Histories*, Elsevier. (Not accessible in this session.)  
   Cited in: [Skå-Edeby test field: sand drains at three spacings](validation/ska-edeby.md)

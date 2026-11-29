@@ -1,0 +1,146 @@
+# D-Settlement tutorial 3, variant 3a: initial prediction with the fourteen load stages of Table 10.1
+# Written by make_cases.py; change that script, not this file.
+
+surface = [[-25.0, -1.9], [35.0, -1.9], [50.0, -1.86], [67.0, -1.83], [128.0, -1.83]]
+phreatic_level = -2.2
+
+[settings]
+strain = "linear"
+bottom = "drained"
+dz = 0.05
+submergence = true
+
+[[soil]]
+name = "clay"
+gamma_unsat = 13.94
+gamma_sat = 13.94
+rr = 0.132
+cr = 0.237
+c_alpha = 0.0262
+pop = 5.12
+kv = 0.0006186
+kh = 0.0006186
+ck = 0.237
+
+[[soil]]
+name = "peat"
+gamma_unsat = 10.15
+gamma_sat = 10.15
+rr = 0.186
+cr = 0.409
+c_alpha = 0.0312
+pop = 7.88
+kv = 0.005168
+kh = 0.005168
+ck = 0.409
+
+[[soil]]
+name = "sand"
+gamma_unsat = 17.0
+gamma_sat = 20.0
+rr = 0.0001
+cr = 0.0023
+c_alpha = 0.0
+pop = 0.0
+kv = 10.0
+kh = 10.0
+
+[[layer]]
+soil = "clay"
+base = [[-25.0, -2.15], [128.0, -2.15]]
+
+[[layer]]
+soil = "peat"
+base = [[-25.0, -7.6], [128.0, -7.6]]
+
+[[layer]]
+soil = "sand"
+base = [[-25.0, -15.0], [128.0, -15.0]]
+
+[drains]
+x_min = 0.0
+x_max = 103.0
+spacing = 1.0
+pattern = "square"
+dw = 0.06557
+ds = 0.06557
+kh_ks = 1.0
+length = 5.64
+t_install = 20.0
+vacuum = 35.0
+t_vacuum_start = 154.0
+t_vacuum_end = 538.0
+
+[[load]]
+time = 15.0
+points = [[0.0, 0.0], [35.0, 21.6], [50.0, 21.6], [67.0, 21.6], [103.0, 0.0]]
+fill = { gamma_unsat = 18.0, gamma_sat = 20.0 }
+
+[[load]]
+time = 115.0
+points = [[0.0, 0.0], [35.0, 5.4], [50.0, 5.4], [67.0, 0.0], [103.0, 0.0]]
+fill = { gamma_unsat = 18.0, gamma_sat = 20.0 }
+
+[[load]]
+time = 144.0
+points = [[0.0, 0.0], [35.0, 18.0], [50.0, 18.0], [67.0, 23.4], [103.0, 0.0]]
+fill = { gamma_unsat = 18.0, gamma_sat = 20.0 }
+
+[[load]]
+time = 162.0
+points = [[0.0, 0.0], [35.0, 0.0], [50.0, 0.0], [67.0, 12.6], [103.0, 0.0]]
+fill = { gamma_unsat = 18.0, gamma_sat = 20.0 }
+
+[[load]]
+time = 169.0
+points = [[0.0, 0.0], [35.0, 0.0], [50.0, 27.0], [67.0, 16.2], [103.0, 0.0]]
+fill = { gamma_unsat = 18.0, gamma_sat = 20.0 }
+
+[[load]]
+time = 176.0
+points = [[0.0, 0.0], [35.0, 27.0], [50.0, 0.0], [67.0, 0.0], [103.0, 0.0]]
+fill = { gamma_unsat = 18.0, gamma_sat = 20.0 }
+
+[[load]]
+time = 190.0
+points = [[0.0, 0.0], [35.0, 28.8], [50.0, 27.0], [67.0, 0.0], [103.0, 0.0]]
+fill = { gamma_unsat = 18.0, gamma_sat = 20.0 }
+
+[[load]]
+time = 225.0
+points = [[0.0, 0.0], [35.0, 34.2], [50.0, 32.4], [67.0, 57.6], [103.0, 0.0]]
+fill = { gamma_unsat = 18.0, gamma_sat = 20.0 }
+
+[[load]]
+time = 240.0
+points = [[0.0, 0.0], [35.0, 0.0], [50.0, 0.0], [67.0, 30.6], [103.0, 0.0]]
+fill = { gamma_unsat = 18.0, gamma_sat = 20.0 }
+
+[[load]]
+time = 246.0
+points = [[0.0, 0.0], [35.0, 27.0], [50.0, 30.6], [67.0, 0.0], [103.0, 0.0]]
+fill = { gamma_unsat = 18.0, gamma_sat = 20.0 }
+
+[[load]]
+time = 288.0
+points = [[0.0, 0.0], [35.0, 25.2], [50.0, 23.4], [67.0, 23.4], [103.0, 0.0]]
+fill = { gamma_unsat = 18.0, gamma_sat = 20.0 }
+
+[[load]]
+time = 379.0
+points = [[0.0, 0.0], [35.0, 36.0], [50.0, 36.0], [67.0, 34.2], [103.0, 0.0]]
+fill = { gamma_unsat = 18.0, gamma_sat = 20.0 }
+
+[[load]]
+time = 512.0
+points = [[0.0, 0.0], [35.0, -7.2], [50.0, -5.4], [67.0, 0.0], [103.0, 0.0]]
+fill = { gamma_unsat = 18.0, gamma_sat = 20.0 }
+
+[[load]]
+time = 940.0
+points = [[0.0, 0.0], [35.0, -12.978], [50.0, -13.086], [67.0, -16.218], [103.0, 0.0]]
+fill = { gamma_unsat = 18.0, gamma_sat = 20.0 }
+
+[output]
+xs = [-25.0, 0.0, 35.0, 50.0, 67.0, 103.0, 128.0]
+times = [115.0, 176.0, 288.0, 379.0, 512.0, 940.0, 1000.0, 2000.0, 10000.0]
