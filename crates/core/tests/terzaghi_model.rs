@@ -161,7 +161,7 @@ fn drain(length: f64) -> (Pvd, f64, f64) {
         qw: None,
         length,
         t_install: 0.0,
-        vacuum: 0.0,
+        vacuum: 0.0, water_depth: None, t_vacuum_start: 0.0, t_vacuum_end: f64::INFINITY,
     };
     let de = 1.26;
     // Hansbo (1981), full expression with smear

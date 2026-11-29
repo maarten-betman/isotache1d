@@ -352,6 +352,9 @@ Optional. One zone of prefabricated vertical drains. Verticals with
 | `length` | float | m | required | positive |
 | `t_install` | float | day | 0.0 | not negative |
 | `vacuum` | float | kPa | 0.0 | not negative |
+| `water_level` | float | m (elevation) | `phreatic_level` | finite |
+| `t_vacuum_start` | float | day | 0.0 | not negative |
+| `t_vacuum_end` | float | day | none (never ends) | later than `t_vacuum_start` |
 
 - **`spacing`, `pattern`**. The diameter of the unit cell is
   De = 1.05 × spacing for a triangular pattern and 1.13 × spacing for a
@@ -368,9 +371,31 @@ Optional. One zone of prefabricated vertical drains. Verticals with
 - **`length`** is the depth of the drain tip below the original surface.
   Cells with their centre above the tip drain to the drain.
 - **`t_install`**. The drains act in steps that end after `t_install`.
-- **`vacuum`** is the underpressure in the drain. The drain pressure is
-  `-vacuum` over the whole drain length, from `t_install` on. It is never
-  switched off.
+- **`vacuum`** is the underpressure in the drain. Without the keys below
+  the excess pore pressure in the drain is `-vacuum` over the whole drain
+  length, from `t_install` on.
+- **`water_level`** is the elevation of the water in the drain during
+  dewatering, for a system that pumps the drains down. Below this level
+  the pressure in the drain is hydrostatic from this level, minus
+  `vacuum`. Above it the drain holds no water and its pressure is
+  `-vacuum`. In terms of head this is
+  \( \max(y, y_{water}) - p_{vacuum}/\gamma_w \) at elevation \( y \), the
+  rule of D-Settlement. A level below the water table adds
+  \( \gamma_w \) times the difference to the suction on the soil below it.
+- **`t_vacuum_start`, `t_vacuum_end`**. `vacuum` and `water_level` act in
+  the steps that start at or after `t_vacuum_start` and end at or before
+  `t_vacuum_end`. Outside that period the drain is at the hydrostatic
+  pressure of the water table. Both times are break points of the time
+  grid.
+
+```toml
+[drains]
+# ... spacing, dw and so on
+vacuum = 35.0             # kPa
+water_level = -2.2        # the drains are pumped down to this elevation
+t_vacuum_start = 54.0
+t_vacuum_end = 438.0
+```
 
 The sink term and Hansbo's \( \mu \) are given in
 [Consolidation and vertical drains](../theory/consolidation.md).

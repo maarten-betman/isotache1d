@@ -107,7 +107,11 @@ upwards. Compression and settlement are positive.
    (Hansbo, equal strain), with `mu` including smear and optional well
    resistance. `mu` is the full expression of Hansbo (1981), not the short
    form `ln(n/s) + (kh/ks) ln s - 3/4`; without smear it is Barron's F(n),
-   which is also the leakage length of D-Settlement.
+   which is also the leakage length of D-Settlement. `u_drain` is
+   `-vacuum`; with `water_depth` (case file `drains.water_level`) it is
+   `gamma_w*max(0, z - z_drain_water) - u_hydro - vacuum`, between
+   `t_vacuum_start` and `t_vacuum_end`, and 0 outside that period. With
+   none of these given the results are bit-for-bit as before.
 7. **Jacobian** is tridiagonal with positive diagonal and non-positive
    off-diagonals. Geometry and permeability are frozen within a Newton
    iteration and refreshed between iterations. With submergence on, a

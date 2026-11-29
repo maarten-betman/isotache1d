@@ -169,6 +169,11 @@ struct DrainsIn {
     t_install: f64,
     #[serde(default)]
     vacuum: f64,
+    // elevation of the water level in the drain during dewatering [m]
+    water_level: Option<f64>,
+    #[serde(default)]
+    t_vacuum_start: f64,
+    t_vacuum_end: Option<f64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -305,9 +310,13 @@ impl Case {
                 length: d.length,
                 t_install: d.t_install,
                 vacuum: d.vacuum,
+                water_depth: None,
+                t_vacuum_start: d.t_vacuum_start,
+                t_vacuum_end: d.t_vacuum_end.unwrap_or(f64::INFINITY),
             },
             x_min: d.x_min,
             x_max: d.x_max,
+            water_level: d.water_level,
         });
 
         let loads = file

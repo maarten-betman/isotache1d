@@ -503,6 +503,51 @@ def leakage_length():
           ["case", "n", "report", "this model", "difference", "with the short form of mu"], rows)
 
 
+def drain_dewatering():
+    """3-10 E and H, Tables 3.29 and 3.30: stationary head along a drain
+    with a lowered water level and an underpressure between day 300 and 600."""
+    strip = 2 * (0.3 + 0.05) / np.pi
+    ys = [-4.0, -8.0, -12.0, -16.0]
+    fig, ax = plt.subplots(figsize=(5.5, 5.5))
+    rows = []
+    cases = [("E", 2.5, "square", 0.25, -18.0, -5.5, 15.0, [-5.30, -6.96, -7.01, -6.52], [-5.29, -6.96, -7.01, -6.52],
+              "-", "o"),
+             ("H", 3.0, "triangular", strip, -19.0, -4.0, 5.0, [-3.76, -4.47, -4.49, -4.17],
+              [-3.76, -4.47, -4.49, -4.17], (0, (6, 1.5)), "s")]
+    for name, spacing, pattern, dw, tip, water, p_air, sheet, dsettlement, ls, mk in cases:
+        # 1 m of water above the surface: a layer that is very permeable
+        # vertically and has no flow to the drains, water table at its top
+        water_layer = dict(name="water", gamma_unsat=GAMMA_W, gamma_sat=GAMMA_W, a=1e-7, b=1e-6, c=0.0, kv=1e3,
+                           kh=1e-9, ocr=1.0)
+        clay = dict(name="clay", gamma_unsat=13.0, gamma_sat=15.0, a=0.01, b=0.1, c=0.0, kv=0.005, kh=0.0065, ocr=1.0)
+        case = dict(
+            surface=[[-1.0, 1.0], [1.0, 1.0]], phreatic_level=1.0,
+            settings=dict(strain="linear", bottom="drained", dz=0.1, dt0=0.01, growth=1.2, dt_max=20.0),
+            soil=[water_layer, clay],
+            layer=[dict(soil="water", base=[[-1.0, 0.0], [1.0, 0.0]]), dict(soil="clay", base=[[-1.0, -20.0], [1.0, -20.0]])],
+            drains=dict(x_min=-1.0, x_max=1.0, spacing=spacing, pattern=pattern, dw=dw, ds=dw, kh_ks=1.0,
+                        length=1.0 - tip, vacuum=p_air, water_level=water, t_vacuum_start=300.0, t_vacuum_end=600.0),
+            output=dict(xs=[0.0], times=[300.0, 600.0, 1000.0]),
+        )
+        res = iso.run(case)
+        y = 1.0 - np.asarray(res.profile(0, 1)["z0"])
+        heads = [1.0 + np.asarray(res.profile(0, i)["u"]) / GAMMA_W for i in range(3)]
+        for yi, w, d in zip(ys, sheet, dsettlement):
+            g = float(np.interp(-yi, -y, heads[1]))
+            rest = max(abs(float(np.interp(-yi, -y, h)) - 1.0) for h in (heads[0], heads[2]))
+            rows.append((name, yi, f"{w:.2f}", f"{d:.2f}", f"{g:.3f}", f"{g - w:+.3f}", f"{rest:.4f}"))
+        ax.plot(heads[1], y, color=MODEL, linestyle=ls, label=f"this model, case {name}")
+        ax.plot(sheet, ys, color=REFERENCE, marker=mk, linestyle="none", markerfacecolor="none", markeredgewidth=1.5,
+                label=f"report, spreadsheet, case {name}")
+    table("Benchmark 3-10: head along the drain at 600 days [m]",
+          ["case", "y [m]", "report, spreadsheet", "report, D-Settlement", "this model", "difference",
+           "largest |head - 1| at 300 and 1000 days"], rows)
+    ax.set_ylim(-20, 1)
+    style(ax, "hydraulic head [m]", "elevation [m]")
+    ax.legend(fontsize=8)
+    save(fig, "drain_dewatering")
+
+
 if __name__ == "__main__":
     stresses()
     oedometers()
@@ -512,3 +557,4 @@ if __name__ == "__main__":
     terzaghi_dissipation()
     terzaghi_layer()
     leakage_length()
+    drain_dewatering()

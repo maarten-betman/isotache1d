@@ -45,6 +45,7 @@ of the benchmarks was available, only the tables of the report.
 | 3-9 A | 23.2, Table 3.23 | Terzaghi consolidation with cv = 0.0002 m2/s, head in mid-layer at 0.944, 2.82, 4.65 days | 18.40, 13.83, 11.75 m | 18.40, 13.83, 11.76 m | at most 0.006 m |
 | 4-1 | 23.2, Table 4.1 | Settlement of that case with Terzaghi consolidation at 0.94, 4.65, 31.21 and 100 days | 0.0087, 0.0169, 0.0191, 0.0191 m | 0.0088, 0.0170, 0.0191, 0.0191 m | +1.5 %, +0.6 %, none, none: see the notes |
 | 3-10 | 23.2, Table 3.27 | Leakage length of strip and column drains, cases E to H | 1.141, 1.038, 1.481, 1.351 m | 1.141, 1.038, 1.481, 1.351 m | at most 0.0003 m |
+| 3-10 E, H | 23.2, Tables 3.29, 3.30 | Stationary head along a drain with dewatering (lowered water level and underpressure), four depths | -5.30, -6.96, -7.01, -6.52 m and -3.76, -4.47, -4.49, -4.17 m | -5.300, -6.962, -7.012, -6.523 m and -3.757, -4.470, -4.490, -4.166 m | at most 0.004 m |
 
 ## Notes on the differences
 
@@ -113,8 +114,13 @@ of the benchmarks was available, only the tables of the report.
   leakage length 0.3 to 0.7 % shorter for these cases (n = 10.5 to 15).
   `Pvd::mu` was then changed to the full expression of Hansbo (1981), with
   smear; without smear it is the expression above and the table is
-  reproduced to its last digit. Only the formula is compared. The head profiles of the
-  benchmark need a water level in the drain and dewatering stages.
+  reproduced to its last digit.
+- **3-10 E and H, set-up.** Soil from `bm3-10e.sli`: kv = 0.005 m/day,
+  kh/kv = 1.3, a = 0.01, no creep. The 1 m of water above the surface is a
+  soil layer that is very permeable vertically and has no flow to the
+  drains, with the water table at its top. The drains have a water level
+  and an underpressure between day 300 and day 600 (`Pvd.water_depth`,
+  `vacuum`, `t_vacuum_start`, `t_vacuum_end`).
 
 ## What this benchmark changed in the code
 
@@ -141,7 +147,7 @@ Results of cases that converged before are unchanged.
 | 3-14 b | Sample undrained at both sides; the surface of this model is always drained |
 | 3-11, 3-12, 4-9, 4-10 | Terzaghi with drains, sand walls, dewatering or water loads, and a = b, which this model rejects |
 | 3-9 A with Darcy, 3-9 B | Darcy with storage from a consolidation coefficient (planned as a helper, WP11); NEN-Koppejan |
-| 3-10, head profiles | A water level in the drain and dewatering stages (planned, WP11); sand walls; verticals outside the drain zone |
+| 3-10 A to C, F, I and the second vertical | Sand walls; underpressure and water level as a table in time; a drain effect outside the drain zone |
 | 3-15, 4-3 to 4-6 | FOSM, maintain profile, fit factors, imaginary surface, initial load: features of MSettle |
 | 4-2 | Darcy from a consolidation coefficient against Terzaghi; not yet rebuilt |
 | 4-8 | The drain is a sand wall |
@@ -157,4 +163,4 @@ case. The output files of the D-Settlement tutorials (settlement and head
 per time step) are available to the owner; the comparison is step 3 of
 WP11 in `PLAN.md`. The drain formulation is closer than was assumed here
 before: see the note on benchmark 3-10. What differs is the head in the
-drain during dewatering.
+drain when its pressure changes in steps.

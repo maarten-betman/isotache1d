@@ -242,6 +242,42 @@ fn reference_time_and_equivalent_age() {
     expect_invalid(&text.replace("dz = 0.1", "dz = 0.1\ntau0 = 0.0"), "tau0 must be positive");
 }
 
+/// Dewatering of the drains: `water_level`, `t_vacuum_start` and
+/// `t_vacuum_end` reach the model.
+#[test]
+fn drain_dewatering_keys() {
+    let text = example_text();
+    assert!(text.contains("length = 10.0"), "the example changed; adapt this test");
+    let run = |keys: &str| {
+        let t = text.replace("dz = 0.1", "dz = 0.5").replacen("length = 10.0", &format!("length = 10.0\n{keys}"), 1);
+        let mut case = Case::from_toml(&t).unwrap();
+        case.xs = vec![0.0];
+        case.run().unwrap().settlement[0].clone()
+    };
+    let plain = run("");
+    let vacuum = run("vacuum = 40.0");
+    assert!(vacuum[0] > plain[0] + 0.05, "a vacuum speeds up the settlement: {vacuum:?} vs {plain:?}");
+
+    // a water level in the drain at the water table is no dewatering
+    let level = Case::from_toml(&text).unwrap().section.phreatic_level;
+    let same = run(&format!("vacuum = 40.0\nwater_level = {level:?}"));
+    for (a, b) in same.iter().zip(&vacuum) {
+        assert!((a - b).abs() < 1e-9, "{same:?} vs {vacuum:?}");
+    }
+    // a lower water level in the drain adds to the vacuum
+    let lowered = run(&format!("vacuum = 40.0\nwater_level = {:?}", level - 3.0));
+    assert!(lowered[0] > vacuum[0] + 0.01, "{lowered:?} vs {vacuum:?}");
+
+    // a vacuum that ends before the first output time leaves less settlement there than one that stays
+    let early = run("vacuum = 40.0\nt_vacuum_start = 10.0\nt_vacuum_end = 30.0");
+    assert!(early[0] > plain[0] && early[0] < vacuum[0], "{early:?} between {plain:?} and {vacuum:?}");
+
+    expect_invalid(
+        &text.replacen("length = 10.0", "length = 10.0\nt_vacuum_start = 5.0\nt_vacuum_end = 5.0", 1),
+        "t_vacuum_start < t_vacuum_end",
+    );
+}
+
 fn isotache(args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_isotache")).args(args).output().unwrap()
 }

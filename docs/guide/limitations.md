@@ -145,12 +145,14 @@ spread of the strip loads with depth. Everything else is one-dimensional.
   radial flow field. The pore pressure in a cell is the average over the
   unit cell. Smear is one zone with one permeability ratio.
 - **One drain zone**, with one spacing, length and installation time. No
-  drain shortening or kinking with settlement. Vacuum is one constant
-  underpressure over the whole drain length, from installation to the end;
-  it cannot be switched off and has no loss with depth.
+  drain shortening or kinking with settlement. Vacuum is one
+  underpressure over the whole drain length, with one start and one end
+  time and no loss with depth. The water level in the drain during
+  dewatering is one elevation. There is no table of pressures in time.
 - **Constant water table.** The water table is level and does not change
-  in time. There is no free water above the surface and no dewatering
-  stage.
+  in time. There is no free water above the surface. Dewatering exists
+  only inside the drains (`water_level`); the water table in the soil
+  outside the drain zone does not move.
 - **`ck` with OCR at the surface is rejected.** In a layer at the surface
   that is defined with OCR, `ck` gives a settlement that keeps falling
   with smaller `dz`, so the input is refused. Use POP there.

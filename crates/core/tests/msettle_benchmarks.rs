@@ -294,10 +294,77 @@ fn bm3_10_leakage_length_of_strip_and_column_drains() {
     ];
     for (name, spacing, pattern, dw, table) in cases {
         let pvd =
-            Pvd { spacing, pattern, dw, ds: dw, kh_ks: 1.0, qw: None, length: 19.0, t_install: 0.0, vacuum: 0.0 };
+            Pvd { spacing, pattern, dw, ds: dw, kh_ks: 1.0, qw: None, length: 19.0, t_install: 0.0, vacuum: 0.0, water_depth: None, t_vacuum_start: 0.0, t_vacuum_end: f64::INFINITY };
         pvd.validate().unwrap();
         let lambda = (pvd.de().powi(2) * pvd.mu(0.0, 1.0) / (8.0 * kh_kv)).sqrt();
         assert!((lambda - table).abs() < 6e-4, "case {name}: leakage length {lambda:.4} m vs {table} m");
+    }
+}
+
+/// Benchmark 3-10, Tables 3.29 and 3.30, cases E and H: the stationary
+/// head along a drain with enforced dewatering (Darcy). A layer of 20 m
+/// with a piezometric level 1 m above its surface, drained at both sides.
+/// From day 300 to day 600 the water level in the drain is lowered and an
+/// underpressure is applied; the head in the drain is then
+/// `max(y, y_water) - p_air/gamma_w` (user manual, equation 17.14). The
+/// spreadsheet column is the analytical solution of the report (equation
+/// 3.23) for vertical 1, inside the drain zone.
+///
+/// - E: column drains 0.25 m, rectangular grid of 2.5 m, to -18 m,
+///   water level -5.5 m, underpressure 15 kPa.
+/// - H: strip drains 0.3 x 0.05 m, triangular grid of 3 m, to -19 m,
+///   water level -4 m, underpressure 5 kPa.
+///
+/// Soil from `bm3-10e.sli`: kv = 0.005 m/day, kh/kv = 1.3, a = 0.01, no
+/// creep; gamma_w = 9.81. The water above the surface is a layer of 1 m
+/// here that is very permeable vertically and has no flow to the drains,
+/// with the water table at its top. Before and after the dewatering the
+/// head is the initial 1.00 m (rows "300/1000" of the tables).
+#[test]
+fn bm3_10_head_along_a_drain_with_dewatering() {
+    let strip = 2.0 * (0.3 + 0.05) / std::f64::consts::PI;
+    type Case = (&'static str, f64, DrainPattern, f64, f64, f64, f64, [f64; 4]);
+    let cases: [Case; 2] = [
+        ("E", 2.5, DrainPattern::Square, 0.25, -18.0, -5.5, 15.0, [-5.30, -6.96, -7.01, -6.52]),
+        ("H", 3.0, DrainPattern::Triangular, strip, -19.0, -4.0, 5.0, [-3.76, -4.47, -4.49, -4.17]),
+    ];
+    for (name, spacing, pattern, dw, tip, water, p_air, table) in cases {
+        let mut water_layer = soil(Material::abc(1e-7, 1e-6, 0.0), 1e3);
+        water_layer.kh = Some(1e-9);
+        let mut clay = soil(Material::abc(0.01, 0.1, 0.0), 0.005);
+        clay.kh = Some(1.3 * 0.005);
+        let layers = [Layer { thickness: 1.0, soil: water_layer }, Layer { thickness: 20.0, soil: clay }];
+        let mut m = Model::new(&layers, 0.0, 0.1, StrainType::Linear, Bottom::Drained).unwrap();
+        // depths are measured from the top of the water layer, at elevation +1 m
+        m.pvd = Some(Pvd {
+            spacing,
+            pattern,
+            dw,
+            ds: dw,
+            kh_ks: 1.0,
+            qw: None,
+            length: 1.0 - tip,
+            t_install: 0.0,
+            vacuum: p_air,
+            water_depth: Some(1.0 - water),
+            t_vacuum_start: 300.0,
+            t_vacuum_end: 600.0,
+        });
+        let times = [300.0, 600.0, 1000.0];
+        let (_, profiles) = m.run_profiles(1000.0, 0.01, 1.2, 20.0, &times).unwrap();
+        let head = |p: &Profile, y: f64| -> f64 {
+            // the cells are 0.1 m: y lies on a cell boundary, take the two cells next to it
+            let i = ((1.0 - y) / 0.1).round() as usize;
+            1.0 + 0.5 * (p.cells[i - 1].u + p.cells[i].u) / GAMMA_W
+        };
+        for (y, want) in [-4.0, -8.0, -12.0, -16.0].into_iter().zip(table) {
+            let got = head(&profiles[1], y);
+            assert!((got - want).abs() < 0.01, "case {name}, y = {y}: head {got:.3} m vs {want} m");
+            for p in [&profiles[0], &profiles[2]] {
+                let rest = head(p, y);
+                assert!((rest - 1.0).abs() < 0.005, "case {name}, y = {y}, t = {}: head {rest:.3} m", p.t);
+            }
+        }
     }
 }
 

@@ -438,26 +438,54 @@ in the step that begins at that time. Before it the vertical behaves as a
 vertical without drains. The model has one drain installation time for
 the whole section, and drains are never removed.
 
-### Drain pressure and vacuum
+### Drain pressure, vacuum and dewatering
 
-The pressure in the drain is \( u_d = -p_{vac} \), with \( p_{vac} \) the
-value of `vacuum`. With `vacuum = 0` the drain is at hydrostatic pressure.
-With a vacuum the sink pulls the excess pore pressure below zero, which
-raises the effective stress by up to \( p_{vac} \) without a change in
-total stress.
+Without dewatering the pressure in the drain is \( u_d = -p_{vac} \),
+with \( p_{vac} \) the value of `vacuum`. With `vacuum = 0` the drain is at
+hydrostatic pressure. With a vacuum the sink pulls the excess pore pressure
+below zero, which raises the effective stress by up to \( p_{vac} \)
+without a change in total stress.
+
+With `water_level` the water in the drain stands at elevation
+\( y_{water} \) instead of at the water table. The head in the drain at
+elevation \( y \) is then, as in D-Settlement (Deltares, 2023, user
+manual, equation 17.14),
+
+\[
+\varphi_d(y) = \max(y,\, y_{water}) - \frac{p_{vac}}{\gamma_w}
+\]
+
+Above \( y_{water} \) the drain holds no water and its pore pressure is
+\( -p_{vac} \). Below it the pressure is hydrostatic from \( y_{water} \).
+As an excess pore pressure, relative to the water table at depth
+\( z_w \), with \( z_d \) the depth of the water in the drain:
+
+\[
+u_d(z) = \gamma_w \max(0,\, z - z_d) - \gamma_w \max(0,\, z - z_w) - p_{vac}
+\]
+
+Vacuum and water level act between `t_vacuum_start` and `t_vacuum_end`.
+Outside that period \( u_d = 0 \).
 
 Limits of this option:
 
 - The underpressure is the same over the whole drain length. There is no
   loss with depth.
-- It starts at `t_install` and never stops.
+- There is one period and one water level, no table in time.
 - The top boundary stays at \( u = 0 \). A real vacuum system also puts
   the surface under the membrane at underpressure. Near the surface the
   model therefore loses part of the vacuum by vertical flow from the top.
   In the check below, with 1 kPa vacuum, the average over 5 m of clay is
   \(-0.877\) kPa.
-- There is no water level in the drain that can be lowered in stages
-  (D-Settlement's dewatering options are not present).
+- The water table in the soil is not lowered. Above the water in the
+  drain the soil is drawn towards a pore pressure of \( -p_{vac} \), also
+  where that is below the hydrostatic pressure; the soil stays saturated
+  in the model.
+
+Benchmark 3-10 of the D-Settlement verification report gives the
+stationary head along a drain with dewatering in closed form. The model
+reproduces its tables within 0.01 m, see
+[MSettle manual benchmarks](../validation/msettle.md#head-along-a-drain-with-dewatering-3-10).
 
 In steady state without creep the storage term vanishes and the equation
 becomes \( k_v u'' = (8 k_h / \mu D_e^2)(u + p_{vac}) \). With \( u = 0 \)

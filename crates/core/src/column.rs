@@ -250,6 +250,17 @@ pub struct Pvd {
     pub t_install: f64,
     /// underpressure in the drain [kPa], 0 for no vacuum
     pub vacuum: f64,
+    /// Water level in the drain during dewatering, as a depth below the
+    /// original surface [m]. `None`: the water table. Above this level the
+    /// drain holds no water and its pore pressure is `-vacuum`; below it
+    /// the pressure is hydrostatic from this level, minus `vacuum`.
+    pub water_depth: Option<f64>,
+    /// Dewatering (`vacuum` and `water_depth`) acts in the steps that
+    /// start at or after `t_vacuum_start` and end at or before
+    /// `t_vacuum_end` [day]; outside that period the drain is at the
+    /// hydrostatic pressure of the water table. Defaults: 0 and infinity.
+    pub t_vacuum_start: f64,
+    pub t_vacuum_end: f64,
 }
 
 impl Pvd {
@@ -268,7 +279,32 @@ impl Pvd {
         require(non_negative(self.t_install), || {
             format!("drains: installation time must be >= 0, got {}", self.t_install)
         })?;
-        require(non_negative(self.vacuum), || format!("drains: vacuum must be >= 0, got {}", self.vacuum))
+        require(non_negative(self.vacuum), || format!("drains: vacuum must be >= 0, got {}", self.vacuum))?;
+        if let Some(d) = self.water_depth {
+            require(non_negative(d), || format!("drains: depth of the water level in the drain must be >= 0, got {d}"))?;
+        }
+        require(non_negative(self.t_vacuum_start) && self.t_vacuum_end > self.t_vacuum_start, || {
+            format!(
+                "drains: need 0 <= t_vacuum_start < t_vacuum_end, got {} and {}",
+                self.t_vacuum_start, self.t_vacuum_end
+            )
+        })
+    }
+
+    /// Excess pore pressure in the drain [kPa] at original depth `z0`, in
+    /// the step that ends at `t_new`; `phreatic` is the depth of the water
+    /// table. Excess is relative to the hydrostatic pressure of the water
+    /// table, as `u` of the cells (D-Settlement:
+    /// `phi_drain = max(y, y_water) - p_air/gamma_w`).
+    pub fn drain_pressure(&self, t_new: f64, z0: f64, phreatic: f64) -> f64 {
+        if !(t_new > self.t_vacuum_start && t_new <= self.t_vacuum_end) {
+            return 0.0;
+        }
+        match self.water_depth {
+            // the water table: exactly the vacuum, as before this option existed
+            None => -self.vacuum,
+            Some(d) => GAMMA_W * (z0 - d).max(0.0) - GAMMA_W * (z0 - phreatic).max(0.0) - self.vacuum,
+        }
     }
 
     pub fn de(&self) -> f64 {
@@ -1028,7 +1064,7 @@ impl Model {
                         let kh = c.kh.unwrap_or(f64::NAN) * kf;
                         let de_ = p.de();
                         sink[i] = 8.0 * kh / (GAMMA_W * p.mu(c.z0, kh) * de_ * de_) * h[i];
-                        ud[i] = -p.vacuum;
+                        ud[i] = p.drain_pressure(t_new, c.z0, self.phreatic);
                     }
                 }
             }
@@ -1179,7 +1215,7 @@ impl Model {
                     let de_ = p.de();
                     let sink = 8.0 * ch * c.mv / (mu * de_ * de_) * c.h0;
                     d += sink;
-                    b -= sink * p.vacuum;
+                    b += sink * p.drain_pressure(t_new, c.z0, self.phreatic);
                 }
             }
             // upward neighbour or drained surface
@@ -1322,7 +1358,7 @@ impl Model {
 
         let mut breaks: Vec<f64> = self.stages.iter().flat_map(|l| [l.t_start, l.t_end]).collect();
         if let Some(p) = &self.pvd {
-            breaks.push(p.t_install);
+            breaks.extend([p.t_install, p.t_vacuum_start, p.t_vacuum_end]);
         }
         breaks.retain(|&t| t > 0.0 && t < t_end);
         breaks.push(t_end);
@@ -1675,7 +1711,7 @@ mod tests {
             qw: None,
             length: 5.0,
             t_install: 0.0,
-            vacuum: 0.0,
+            vacuum: 0.0, water_depth: None, t_vacuum_start: 0.0, t_vacuum_end: f64::INFINITY,
         };
         let ch = kh * se / (GAMMA_W * a);
         let rate = 8.0 * ch / (pvd.mu(1.0, kh) * pvd.de().powi(2));
@@ -1710,7 +1746,7 @@ mod tests {
                 qw: None,
                 length: 5.0,
                 t_install: 0.0,
-                vacuum: 0.0,
+                vacuum: 0.0, water_depth: None, t_vacuum_start: 0.0, t_vacuum_end: f64::INFINITY,
             };
             pvd.validate().unwrap();
             let (rw, rs, re) = (0.5 * dw, 0.5 * ds, 0.5 * pvd.de());
@@ -1736,7 +1772,7 @@ mod tests {
         }
         // large n: the short form
         let wide =
-            Pvd { spacing: 200.0, pattern: DrainPattern::Square, dw: 0.05, ds: 0.1, kh_ks: 2.0, qw: None, length: 5.0, t_install: 0.0, vacuum: 0.0 };
+            Pvd { spacing: 200.0, pattern: DrainPattern::Square, dw: 0.05, ds: 0.1, kh_ks: 2.0, qw: None, length: 5.0, t_install: 0.0, vacuum: 0.0, water_depth: None, t_vacuum_start: 0.0, t_vacuum_end: f64::INFINITY };
         let short = (wide.de() / 0.1).ln() + 2.0 * 2.0f64.ln() - 0.75;
         assert!((wide.mu(0.0, 1.0) - short).abs() < 1e-5);
     }
@@ -1793,7 +1829,7 @@ mod tests {
                 qw: None,
                 length: 5.0,
                 t_install: 10.0,
-                vacuum: 0.0,
+                vacuum: 0.0, water_depth: None, t_vacuum_start: 0.0, t_vacuum_end: f64::INFINITY,
             });
             m.add_uniform_load(0.0, 40.0);
             m.add_uniform_ramp(60.0, 90.0, 30.0);

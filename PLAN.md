@@ -6,7 +6,7 @@ Stop and ask the owner at the points marked **ASK**.
 
 ## Current state
 
-Working and tested (156 Rust tests, 10 Python tests):
+Working and tested (159 Rust tests, 10 Python tests):
 
 - Multilayer 1D consolidation with abc-isotache creep, natural or linear strain
 - NEN-Bjerrum parameters (linear strain) through `trait Constitutive` (WP4)
@@ -479,7 +479,8 @@ test and the user guide. In order of value for the effort:
    benchmarks 3-2 d, 4-12 and tutorial 1e. Closed-form tests in
    `crates/core/tests/reference_time.rs`; `validation_msettle.py` now uses
    both keys and its output did not change.
-3. **Head in the drain**: a water level in the drain and an underpressure
+3. **Head in the drain** (done; cases E and H of 3-10 agree within
+   0.004 m): a water level in the drain and an underpressure
    with begin and end time, `phi_drain = max(y, y_water) - p_air/gamma_w`
    (manual 17.14). Benchmark 3-10 gives the stationary head along the
    drain in closed form (constants C1 to C6 of 3.23) for cases E, F, H and

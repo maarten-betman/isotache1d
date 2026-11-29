@@ -54,6 +54,7 @@ the Rust tests.
 | 3-9 A | report 23.2, Table 3.23 | Terzaghi consolidation, head in mid-layer | 18.40, 13.83, 11.75 m | 18.40, 13.83, 11.76 m | at most 0.006 m |
 | 4-1 | report 23.2, Table 4.1 | Settlement of that case with Terzaghi consolidation | 0.0087, 0.0169, 0.0191, 0.0191 m | 0.0088, 0.0170, 0.0191, 0.0191 m | +1.5 %, +0.6 %, -0.2 %, -0.2 %: a difference of method |
 | 3-10 | report 23.2, Table 3.27 | Leakage length of strip and column drains | 1.141, 1.038, 1.481, 1.351 m | 1.141, 1.038, 1.481, 1.351 m | at most 0.0003 m |
+| 3-10 E, H | report 23.2, Tables 3.29 and 3.30 | Stationary head along a drain with dewatering, four depths | -7.01 to -3.76 m | -7.012 to -3.757 m | at most 0.004 m |
 
 All differences are within the rounding of the tables, except for benchmark
 3-9 C and E, where the reference contains a term that this model does not
@@ -417,10 +418,51 @@ full expression (see [Vertical drains](../theory/consolidation.md#vertical-drain
 The Rust test computes \(\lambda\) from `Pvd::mu` directly and allows
 0.0006 m.
 
-Only the formula is compared. The head profiles of benchmark 3-10 need a
-water level in the drain and dewatering stages, which this model does not
-have. Cases D and I have a grid type "undetermined" with \(D_e\) equal to
-the spacing.
+Cases D and I have a grid type "undetermined" with \(D_e\) equal to the
+spacing, which this model does not have.
+
+### Head along a drain with dewatering (3-10)
+
+Benchmark 3-10 itself is the stationary head along the drain. A layer of
+20 m has a piezometric level 1 m above its surface and is drained at both
+sides. From day 300 to day 600 the water level in the drains is lowered
+and an underpressure is applied. The report gives the analytical solution
+(its equation 3.23) at four depths for a vertical inside the drain zone.
+
+| Case | Drain | Tip [m] | Water level in the drain [m] | Underpressure [kPa] |
+|---|---|---|---|---|
+| E | column 0.25 m, rectangular, 2.5 m | -18 | -5.5 | 15 |
+| H | strip 0.3 x 0.05 m, triangular, 3 m | -19 | -4 | 5 |
+
+From `bm3-10e.sli`: `kv` = 0.005 m/day, \(k_h/k_v\) = 1.3, `a` = 0.01,
+no creep, unit weight of water 9.81 kN/m3. The model has no free water
+above the surface. The 1 m of water is a soil layer here that is very
+permeable vertically (`kv` = 1000 m/day) and has almost no flow to the
+drains (`kh` = 1e-9 m/day), with the water table at its top. The drains
+have `water_level`, `vacuum`, `t_vacuum_start = 300` and
+`t_vacuum_end = 600`. Linear strain, cell size 0.1 m.
+
+![Hydraulic head against elevation at 600 days for cases E and H, model and report](../assets/figures/msettle_drain_dewatering.png)
+
+| Case | y [m] | report, spreadsheet [m] | report, D-Settlement [m] | this model [m] | difference [m] |
+|---|---|---|---|---|---|
+| E | -4 | -5.30 | -5.29 | -5.300 | 0.000 |
+| E | -8 | -6.96 | -6.96 | -6.962 | -0.002 |
+| E | -12 | -7.01 | -7.01 | -7.012 | -0.002 |
+| E | -16 | -6.52 | -6.52 | -6.523 | -0.003 |
+| H | -4 | -3.76 | -3.76 | -3.757 | +0.003 |
+| H | -8 | -4.47 | -4.47 | -4.470 | 0.000 |
+| H | -12 | -4.49 | -4.49 | -4.490 | 0.000 |
+| H | -16 | -4.17 | -4.17 | -4.166 | +0.004 |
+
+At 300 and 1000 days, outside the dewatering period, the head is the
+initial 1.00 m at all four depths, as in the report. The test allows
+0.01 m at 600 days.
+
+Cases F and I give the underpressure and the water level as a table in
+time, and cases A to C are sand walls; neither is in this model. The
+second vertical of the benchmark lies outside the drain zone, where
+D-Settlement still applies a reduced drain effect and this model none.
 
 ## Notes on the differences
 
@@ -478,7 +520,7 @@ others were not reproduced, for these reasons:
 | 3-14 b | Sample undrained at both sides; the surface of this model is always drained |
 | 3-11, 3-12, 4-9, 4-10 | Terzaghi with drains, sand walls, dewatering or water loads, and `a` = `b`, which this model rejects |
 | 3-9 A with Darcy, 3-9 B | Darcy with storage from a consolidation coefficient; NEN-Koppejan |
-| 3-10, head profiles | A water level in the drain and dewatering stages; sand walls; verticals outside the drain zone |
+| 3-10 A to C, F, I and the second vertical | Sand walls; underpressure and water level as a table in time; a drain effect outside the drain zone |
 | 3-15, 4-3 to 4-6 | FOSM, maintain profile, fit factors, imaginary surface, initial load: features of MSettle |
 | 4-2 | Darcy from a consolidation coefficient against Terzaghi; not yet rebuilt |
 | 4-8 | The drain is a sand wall |
@@ -501,8 +543,7 @@ the drain factor. They do not cover:
 
 - a full settlement curve of an embankment with consolidation and creep
   together;
-- the head in a drain during dewatering, which D-Settlement models with a
-  water level in the drain.
+- dewatering with pressures that change in steps, and sand walls.
 
 A comparison of full settlement curves with D-Settlement on an embankment
 case has not been made. The tutorials of the D-Settlement user manual are

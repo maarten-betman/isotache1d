@@ -45,6 +45,9 @@ pub struct DrainZone {
     pub pvd: Pvd,
     pub x_min: f64,
     pub x_max: f64,
+    /// Elevation of the water level in the drains during dewatering.
+    /// `None`: the water table. Sets `pvd.water_depth` of every vertical.
+    pub water_level: Option<f64>,
 }
 
 #[derive(Clone, Debug)]
@@ -149,6 +152,9 @@ impl Section {
         require(positive(self.dz), || format!("cell size dz must be positive, got {}", self.dz))?;
         if let Some(d) = &self.drains {
             d.pvd.validate()?;
+            require(d.water_level.is_none_or(f64::is_finite), || {
+                "drains: water_level must be a finite number".to_string()
+            })?;
             require(d.x_min.is_finite() && d.x_max.is_finite() && d.x_min <= d.x_max, || {
                 format!("drains: need x_min <= x_max, got {} and {}", d.x_min, d.x_max)
             })?;
@@ -210,7 +216,11 @@ impl Section {
         m.submergence = self.submergence;
         if let Some(d) = &self.drains {
             if x >= d.x_min && x <= d.x_max {
-                m.pvd = Some(d.pvd.clone());
+                let mut pvd = d.pvd.clone();
+                if let Some(level) = d.water_level {
+                    pvd.water_depth = Some((interp(&self.surface, x) - level).max(0.0));
+                }
+                m.pvd = Some(pvd);
             }
         }
         for l in &self.loads {

@@ -61,10 +61,11 @@ pub fn example_section() -> Section {
                 qw: None,
                 length: 10.0,
                 t_install: 0.0,
-                vacuum: 0.0,
+                vacuum: 0.0, water_depth: None, t_vacuum_start: 0.0, t_vacuum_end: f64::INFINITY,
             },
             x_min: -20.0,
             x_max: 20.0,
+            water_level: None,
         }),
         loads: vec![
             // stage 1: 3 m of fill (18 kN/m3), crest 10 m, slopes 1:3

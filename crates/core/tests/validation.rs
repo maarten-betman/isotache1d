@@ -527,3 +527,15 @@ fn tau0_is_fixed_when_a_soil_has_an_equivalent_age() {
         matches!(m.run(10.0, 0.01, 1.15, 250.0), Err(Error::InvalidInput(msg)) if msg.contains("after the column was built"))
     );
 }
+
+#[test]
+fn drain_dewatering_must_be_sensible() {
+    rejected("water level in the drain", |s| pvd(s).water_depth = Some(-1.0));
+    rejected("water_level must be a finite number", |s| s.drains.as_mut().unwrap().water_level = Some(f64::NAN));
+    rejected("t_vacuum_start < t_vacuum_end", |s| pvd(s).t_vacuum_start = -1.0);
+    rejected("t_vacuum_start < t_vacuum_end", |s| {
+        pvd(s).t_vacuum_start = 50.0;
+        pvd(s).t_vacuum_end = 50.0;
+    });
+    rejected("t_vacuum_start < t_vacuum_end", |s| pvd(s).t_vacuum_end = f64::NAN);
+}
