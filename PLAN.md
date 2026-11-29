@@ -6,7 +6,7 @@ Stop and ask the owner at the points marked **ASK**.
 
 ## Current state
 
-Working and tested (135 Rust tests, 10 Python tests):
+Working and tested (136 Rust tests, 10 Python tests):
 
 - Multilayer 1D consolidation with abc-isotache creep, natural or linear strain
 - NEN-Bjerrum parameters (linear strain) through `trait Constitutive` (WP4)
@@ -377,9 +377,9 @@ Findings and open points:
   a degree of consolidation and uses an equivalent `cv` for layers. Its
   Terzaghi benchmarks (3-8, 3-11, 3-12, 3-14, 4-9, 4-10) are not rebuilt and
   would not be reproduced by option B as it is. The D-Settlement manual
-  itself was not read. **ASK** the owner whether reproducing D-Settlement's
-  Terzaghi results is wanted; that needs option A (U times the drained
-  settlement) as a third consolidation model.
+  itself was not read. Reproducing those results needs U times the drained
+  settlement as a third consolidation model: issue 48, not started. Read
+  the D-Settlement manual first.
 - No closed-form test of Terzaghi with vacuum or with a drain installation
   time on their own; both are covered only by the comparison with the Darcy
   model at constant stiffness.

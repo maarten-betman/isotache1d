@@ -105,6 +105,30 @@ fn terzaghi_example_is_valid() {
     assert!(res.u_avg[0][0] > res.u_avg[0][1]);
 }
 
+/// Several soils with cv and no kv are accepted, with a remark on the equal
+/// compressibility that is then assumed. No remark with kv for every soil,
+/// with one soil, or with Darcy.
+#[test]
+fn terzaghi_without_kv_warns_for_several_soils() {
+    let s = terzaghi_example();
+    let w = s.warnings();
+    assert_eq!(w.len(), 1);
+    assert!(w[0].contains("equal compressibility") && w[0].contains("kv"), "{}", w[0]);
+    assert_eq!(s.validate(), Ok(()));
+
+    let mut with_kv = terzaghi_example();
+    for l in &mut with_kv.layers {
+        l.soil.kv = Some(1e-4);
+    }
+    assert!(with_kv.warnings().is_empty());
+
+    let mut one_soil = terzaghi_example();
+    one_soil.layers[1].soil = one_soil.layers[0].soil.clone();
+    assert!(one_soil.warnings().is_empty());
+
+    assert!(example_section().warnings().is_empty());
+}
+
 #[test]
 fn darcy_needs_kv_and_kh() {
     rejected("kv and kh are required", |s| s.layers[0].soil.kv = None);

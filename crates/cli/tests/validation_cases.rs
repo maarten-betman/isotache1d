@@ -48,6 +48,10 @@ fn example_case_files_pass_check() {
         let file = root.join("examples").join(name);
         let out = Command::new(env!("CARGO_BIN_EXE_isotache")).arg("check").arg(&file).output().unwrap();
         assert!(out.status.success(), "{}: {}", file.display(), String::from_utf8_lossy(&out.stderr));
+        // two soils with cv and no kv: accepted, with a remark on the
+        // equal compressibility that is assumed; Darcy has no remarks
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(err.contains("warning: Terzaghi consolidation with several soils and no kv"), name == "terzaghi.toml");
     }
     let example = std::fs::read_to_string(root.join("examples/terzaghi.toml")).unwrap();
     let body = &example[example.find("surface = ").unwrap()..];

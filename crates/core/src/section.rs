@@ -92,6 +92,30 @@ impl Section {
         out
     }
 
+    /// Remarks on a valid section: input that is accepted but rests on an
+    /// assumption the user should know about. Empty for most cases.
+    ///
+    /// - Terzaghi consolidation with more than one soil and no `kv`: the
+    ///   same compressibility is assumed in all soils, so the permeability
+    ///   ratio at a layer boundary is the ratio of `cv`.
+    pub fn warnings(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        if self.consolidation == Consolidation::Terzaghi {
+            let mut names: Vec<&str> = self.layers.iter().map(|l| l.soil.name.as_str()).collect();
+            names.sort_unstable();
+            names.dedup();
+            if names.len() > 1 && self.layers.iter().all(|l| l.soil.kv.is_none()) {
+                out.push(
+                    "Terzaghi consolidation with several soils and no kv: equal compressibility is assumed in all \
+                     soils, so the permeability ratio at a layer boundary is the ratio of cv; give kv for every \
+                     soil to set it"
+                        .into(),
+                );
+            }
+        }
+        out
+    }
+
     /// Check the whole section: geometry, soils, drains and loads.
     pub fn validate(&self) -> Result<(), Error> {
         check_polyline("surface", &self.surface)?;

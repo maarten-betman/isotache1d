@@ -90,7 +90,7 @@ that cite an entry are listed after it.
 - Hansbo, S. (1979). Consolidation of clay by band-shaped prefabricated drains. *Ground Engineering*, 12(5), 16-25.  
   Cited in: [Consolidation and vertical drains](theory/consolidation.md)
 
-- Hansbo, S. (1981). Consolidation of fine-grained soils by prefabricated drains. *Proceedings of the 10th International Conference on Soil Mechanics and Foundation Engineering*, Stockholm, Vol. 3. Balkema.  
+- Hansbo, S. (1981). Consolidation of fine-grained soils by prefabricated drains. *Proceedings of the 10th International Conference on Soil Mechanics and Foundation Engineering*, Stockholm, Vol. 3, 677-682.  
   Cited in: [isotache1d](index.md), [Consolidation and vertical drains](theory/consolidation.md), [Closed-form solutions](validation/analytical.md)
 
 - Hansbo, S. (2005). Experience of consolidation process from test areas with and without vertical drains. In: Indraratna, B. and Chu, J. (eds), *Ground Improvement: Case Histories*, Elsevier. (Not accessible in this session.)  

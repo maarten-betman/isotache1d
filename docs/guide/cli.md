@@ -135,6 +135,12 @@ $ isotache check examples/embankment.toml
 examples/embankment.toml: ok (2 layers, 2 loads, 13 verticals, 4 output times)
 ```
 
+A case that is valid but rests on an assumption gets a line that starts
+with `warning:` on stderr; the exit code stays 0. There is one such
+warning: Terzaghi consolidation with more than one soil and no `kv`, see
+the [case file reference](case-file.md). `run`, `mc` and `fit` print the
+same warning.
+
 Some rules are applied only when a case is solved, for example that the
 output lists are not empty and that the time grid is valid. They are listed
 in the [case file reference](case-file.md#what-check-does-and-does-not-find).

@@ -86,10 +86,19 @@ impl FitKind {
     }
 }
 
+/// Read the case and print the remarks of the model on it to stderr.
+fn load(path: &std::path::Path) -> Result<Case, CliError> {
+    let case = Case::load(path)?;
+    for w in case.section.warnings() {
+        eprintln!("warning: {w}");
+    }
+    Ok(case)
+}
+
 fn execute(cli: Cli) -> Result<(), CliError> {
     match cli.command {
         Command::Run { case, out, no_files } => {
-            let res = Case::load(&case)?.run()?;
+            let res = load(&case)?.run()?;
             print!("{}", output::settlement_table(&res));
             if !no_files {
                 let written = output::write_all(&out, &res)?;
@@ -97,7 +106,7 @@ fn execute(cli: Cli) -> Result<(), CliError> {
             }
         }
         Command::Mc { case, realisations, seed, out } => {
-            let mut c = Case::load(&case)?;
+            let mut c = load(&case)?;
             if let Some(n) = realisations {
                 c.monte_carlo.realisations = n;
             }
@@ -112,7 +121,7 @@ fn execute(cli: Cli) -> Result<(), CliError> {
             }
         }
         Command::Fit { case, plates, mut soils, params, out } => {
-            let c = Case::load(&case)?;
+            let c = load(&case)?;
             let obs = plates::load(&plates)?;
             if soils.is_empty() {
                 for l in &c.section.layers {
@@ -136,7 +145,7 @@ fn execute(cli: Cli) -> Result<(), CliError> {
             }
         }
         Command::Check { case } => {
-            let c = Case::load(&case)?;
+            let c = load(&case)?;
             println!(
                 "{}: ok ({} layers, {} loads, {} verticals, {} output times)",
                 case.display(),

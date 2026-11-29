@@ -146,7 +146,8 @@ upwards. Compression and settlement are positive.
     - **Layer boundaries** (`storage_from_kv`): no soil gives `kv` -> equal
       `mv` in all soils (the ratio of `cv` governs the flux); every soil
       gives `kv` -> `mv = kv/(cv*GAMMA_W)`; a mix is rejected. Only ratios
-      of `mv` matter.
+      of `mv` matter. Several soils without `kv` give a warning
+      (`Section::warnings`, printed by the CLI on stderr), not an error.
     - `ck` is rejected with Terzaghi, `cv`/`ch` with Darcy. Well resistance
       (`qw`) with Terzaghi needs `kh` for the soils the drain crosses.
     - With submergence, `u` and the relief are solved together with

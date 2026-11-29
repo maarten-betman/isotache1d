@@ -208,6 +208,12 @@ A value that is entered in m2/year without conversion makes consolidation
     - Every soil has `kv`: \( m_v = k_v / (c_v \gamma_w) \) per soil.
     - Some soils have `kv` and some do not: rejected.
 
+    A case with more than one soil and no `kv` is accepted with a warning
+    on stderr, because equal \( m_v \) is an assumption and not a property
+    of the ground. Sand between clay, for example, has a much higher
+    permeability than the ratio of `cv` gives; give `kv` there.
+    `examples/terzaghi.toml` has no `kv` and gets this warning.
+
     Only the ratio of \( m_v \) between soils matters. With one soil
     `kv` changes nothing. `kv` does not change the rate inside a layer and
     does not change the compression: that comes from a, b, c as always.
