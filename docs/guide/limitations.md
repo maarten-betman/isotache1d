@@ -64,6 +64,16 @@ spread of the strip loads with depth. Everything else is one-dimensional.
   example case this gives about 0.1 m in 10 000 days far from the
   embankment. The model has no separate ageing state. A soil that is known
   to creep slowly must get that through its OCR or POP.
+  At the Väsby test fill, with the published preconsolidation (OCR about
+  1.1), the column settles 0.36 m in 57 years without any load; see
+  [Väsby](../validation/vasby.md). The initial OCR that belongs to a
+  deposit of age \( t_{age} \) is
+  \( (t_{age}/\tau_0)^{c/(b-a)} \); see
+  [Compression and creep](../theory/constitutive.md).
+- **`c = 0` gives a purely elastic soil.** All plastic strain comes from
+  the creep term. With `c = 0` only `a` acts, and `b`, OCR and POP have no
+  effect. A rate-independent parameter set therefore still needs a small
+  positive `c`.
 - **Reference time fixed at 1 day.** The creep law uses a reference time
   \( \tau_0 \) of 1 day. It cannot be set in the case file or from Python.
 - **Unloading and reloading are simple.** On unloading, the direct strain
@@ -106,7 +116,23 @@ spread of the strip loads with depth. Everything else is one-dimensional.
   in time. There is no free water above the surface and no dewatering
   stage.
 - **Permeability change** is only the log-linear `ck` relation with
-  strain.
+  strain, \( k = k_0 \, 10^{-\varepsilon/c_k} \), with the strain of the
+  chosen strain measure. With natural strain this is not the usual
+  e-log k law, which is linear in void ratio and so in linear strain;
+  According to the MSettle manual, D-Settlement's predecessor uses linear
+  strain here also with the a, b, c model. A
+  \( C_k/(1+e_0) \) from the literature can be used unchanged only at
+  small strain. At the 35 to 40 % strain of the peat at
+  [Bloemendalerpolder](../validation/bloemendalerpolder.md) the difference
+  changes the settlement at half a year by more than 0.1 m.
+- **Vacuum does not act on the surface.** The top boundary stays at zero
+  excess pore pressure while the drain is at underpressure, so part of the
+  vacuum is lost through the top: 1 kPa of vacuum gives 0.88 kPa on
+  average over 5 m of clay in the check on the page
+  [Consolidation and vertical drains](../theory/consolidation.md).
+- **Well resistance assumes that the drain discharges at the top only.**
+  A drain that also discharges into a sand layer at its tip has half the
+  flow path; the model has no option for that.
 
 ## Loads and geometry
 
@@ -140,7 +166,10 @@ spread of the strip loads with depth. Everything else is one-dimensional.
 ## Numerical
 
 - Backward Euler is first order in time. It underpredicts settlement
-  slightly right after a load step. Check a result by halving `dt0`,
+  after a load step. With the default time grid (`growth = 1.15`) the
+  degree of consolidation in Terzaghi's problem is 87.3 % where the exact
+  value is 88.7 %; with `growth = 1.05` the difference is 0.5 percentage
+  points. The cell size matters much less. Check a result by halving `dt0`,
   `dt_max` and `dz`; see [Numerical method](../theory/numerics.md).
 - Results at output times are interpolated linearly between time steps.
   With the default `dt_max` of 250 days this is visible only in very long
@@ -174,10 +203,14 @@ What has not been checked:
   or output files of D-Settlement were available. The drain formulation is
   the part most likely to differ: D-Settlement solves the drain as a
   leakage term, this model uses Hansbo's sink.
-- **Field cases.** Any comparison with a measured embankment is reported
-  on the [validation pages](../validation/index.md), with the differences
-  found. A few cases do not validate the model for other soils, loads or
-  drain layouts.
+- **Prediction without calibration is not validated.** One laboratory
+  series and four field cases from the literature were computed with
+  published parameters. Only one of them, peat with wick drains at
+  Bloemendalerpolder, was predicted within a few centimetres. The others
+  were off by up to 35 % low and 62 % high, mostly through the rate of
+  consolidation, and matched only after calibration. The numbers are on
+  the [validation pages](../validation/index.md). All but one of the field
+  comparisons use measurements read from figures in later publications.
 - **No comparison with a 2D finite element calculation**, so the size of
   the error from the quasi-2D assumption is not quantified.
 - The worked examples for the fit and the Monte Carlo use synthetic data

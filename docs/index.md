@@ -42,9 +42,10 @@ pages give the equations as they are in the code:
 - No stability or bearing capacity check.
 - No horizontal displacements.
 - Only two constitutive models: abc-isotache and NEN-Bjerrum.
-- Little comparison with field measurements; the
-  [validation pages](validation/index.md) give what was compared and the
-  differences found.
+- Not validated as a predictive tool without calibration: of five
+  published cases computed with published parameters, one was predicted
+  within a few centimetres. The
+  [validation pages](validation/index.md) give the numbers.
 
 Read [Limitations](guide/limitations.md) before using results.
 

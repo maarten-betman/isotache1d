@@ -26,10 +26,10 @@ here comes from the numbers printed in the manual.
 | 1-9 | 20.9, Table 20-9 | Same, "embankment" load | 13.70 to 54.28 kPa | equal | none at 0.01 kPa |
 | 3-2 | 22.2, Table 22-3 | abc-isotache, drained oedometer with unloading and reloading, settlement at 3 and 8 days, four kinds of preconsolidation | 0.72 to 7.08 mm | 0.718 to 7.076 mm | at most 0.005 mm |
 | 3-3 | 22.3, Table 22-4 | NEN-Bjerrum, same test, linear strain | 0.18 to 9.29 mm | 0.178 to 9.295 mm | at most 0.005 mm |
-| 3-4 (D, F) | 22.4, Table 22-7 | Accurate submerging: load on the surface in every phase, three lifts, one removed | 18, 30, 18 kPa (gamma_w = 10) | 18.076, 30.133, 18.076 (gamma_w = 9.81) | none; partial phases match the manual's formulas to 1e-6 kPa |
+| 3-4 (D) | 22.4, Table 22-7 | Accurate submerging: load on the surface in every phase, three lifts, one removed | 18, 30, 18 kPa (gamma_w = 10) | 18.076, 30.133, 18.076 (gamma_w = 9.81) | none; partial phases match the manual's formulas to 1e-6 kPa |
 | 3-9 C | 22.9, Table 22-18 | Darcy consolidation, head in mid-layer at 0.944, 2.82, 4.65 days, constant kv | 19.54, 16.22, 13.92 m | 19.70, 16.30, 13.92 m | 0.8%, 0.5%, 0.0% |
 | 3-9 E | 22.9, Table 22-18 | Same, strain dependent permeability | 19.63, 16.79, 14.67 m | 19.78, 16.80, 14.58 m | 0.8%, 0.1%, 0.6% |
-| 4-1 | 23.1, Table 23-1 | Final settlement of the 3-9 case | 0.0191 m | 0.01906 m | none at the table's precision |
+| 4-1 | 23.1, Table 23-1 | Final settlement of the 3-9 case | 0.0191 m (MSettle's own result; the table has no independent reference) | 0.01906 m | none at the table's precision |
 
 ## Notes on the differences
 

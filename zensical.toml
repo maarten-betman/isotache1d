@@ -42,6 +42,11 @@ nav = [
     { "Overview" = "validation/index.md" },
     { "Closed-form solutions" = "validation/analytical.md" },
     { "MSettle manual benchmarks" = "validation/msettle.md" },
+    { "Laboratory: Osaka Bay clay, specimen thickness" = "validation/osaka-thickness.md" },
+    { "Field: Bloemendalerpolder (peat, with and without drains)" = "validation/bloemendalerpolder.md" },
+    { "Field: Ballina (soft clay with drains)" = "validation/ballina.md" },
+    { "Field: Skå-Edeby (sand drains)" = "validation/ska-edeby.md" },
+    { "Field: Väsby (55 years without drains)" = "validation/vasby.md" },
   ] },
   { "References" = "references.md" },
 ]

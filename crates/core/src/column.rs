@@ -10,7 +10,7 @@
 //!
 //! Storage equation, per cell (u = excess pore pressure):
 //!   volume loss rate = vertical Darcy outflow + drain sink
-//!   drain sink       = 8 kh / (gamma_w * mu * De^2) * (u - u_drain)   (Hansbo)
+//!   drain sink       = 8 kh / (gamma_w * mu * De^2) * h * (u - u_drain)   (Hansbo)
 //!
 //! Strain measure:
 //!   Natural: eps = ln(h0/h); a, b, c are natural parameters; cell thickness

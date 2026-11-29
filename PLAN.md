@@ -6,7 +6,7 @@ Stop and ask the owner at the points marked **ASK**.
 
 ## Current state
 
-Working and tested (104 Rust tests, 9 Python tests):
+Working and tested (105 Rust tests, 9 Python tests):
 
 - Multilayer 1D consolidation with abc-isotache creep, natural or linear strain
 - NEN-Bjerrum parameters (linear strain) through `trait Constitutive` (WP4)
@@ -275,6 +275,50 @@ without drains). Then:
   spreading details, submergence variant, drain formulation (D-Settlement
   solves the drain as a leakage term with its own geometry factor), time
   discretisation.
+
+## WP9 Documentation and literature validation (done)
+
+Documentation site in `docs/`, built with Zensical (`zensical.toml`) and
+published to GitHub Pages by `.github/workflows/docs.yml`: getting started,
+theory with literature background, user guide, validation.
+
+Validation against published cases, each reproducible from `validation/<id>/`:
+Osaka Bay clay in three specimen thicknesses, Bloemendalerpolder (peat, with
+and without drains), Ballina (soft clay with drains), Skå-Edeby (sand
+drains), Väsby (55 years without drains). Result: with published parameters
+one case out of five is predicted within a few centimetres; the others need
+calibration, mostly of permeability. See `docs/validation/index.md`.
+
+Findings that are not yet addressed in the code:
+
+- Model
+  - `tau0` cannot be set in the case file or from Python (MSettle benchmarks
+    3-2 and 3-3 need 4 days).
+  - No input for the age of a deposit: creep from t = 0 is large for nearly
+    normally consolidated clay (0.36 m in 57 years at Väsby without load).
+  - `ck` acts on natural strain when natural strain is chosen; the usual
+    e-log k law and D-Settlement use linear strain.
+  - No way to set the initial stress of a laboratory specimen; no circular or
+    square load; no elastic material; `c = 0` switches off `b`.
+  - Vacuum does not act on the top boundary; well resistance assumes
+    discharge at the top only.
+  - The default time grid (`growth = 1.15`) gives 87.3 % where Terzaghi gives
+    88.7 %; 1.05 gives 0.5 percentage points.
+  - No closed-form test yet for `ck`, `qw`, `vacuum` and the natural-strain
+    drainage path.
+- CLI, fit and Python
+  - `isotache check` passes files that `run` rejects (empty output lists, bad
+    time grid, `t_end` before an output time, output x without soil) and
+    does not validate a soil that no layer uses.
+  - `settings.t_end` is ignored by `mc` and `fit`.
+  - `fit` cannot tie one multiplier to several soils, cannot fit `ck` or
+    drain parameters, exits 0 when not converged, and its RMS includes
+    readings with weight 0. With three or more parameters per soil it can
+    run for minutes.
+  - Python: a NumPy array inside a case dict is rejected; bad indices and
+    seeds raise `OverflowError` instead of `ValueError`;
+    `monte_carlo(residual=None)` cannot switch off a residual period.
+  - A bad plates file is reported as "cannot read case file".
 
 ## Order and dependencies
 

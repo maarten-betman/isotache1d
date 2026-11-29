@@ -17,9 +17,13 @@ m/day.
 
 ## Install
 
+The package is not on PyPI yet. Once it is released:
+
 ```
 pip install isotache-settlement
 ```
+
+Until then, build it from source as described under Development below.
 
 ## Use
 
