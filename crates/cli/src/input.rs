@@ -151,6 +151,8 @@ struct SoilIn {
 struct LayerIn {
     soil: String,
     base: Vec<Point>,
+    // elevation of the piezometric level at the base of the layer [m]
+    head_base: Option<f64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -293,7 +295,7 @@ impl Case {
                 .iter()
                 .find(|s| s.name == l.soil)
                 .ok_or_else(|| invalid(format!("layer refers to unknown soil '{}'", l.soil)))?;
-            layers.push(SectionLayer { soil: soil.clone(), base: l.base });
+            layers.push(SectionLayer { soil: soil.clone(), base: l.base, head_base: l.head_base });
         }
 
         let drains = file.drains.map(|d| DrainZone {

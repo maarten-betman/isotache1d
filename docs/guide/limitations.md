@@ -187,8 +187,11 @@ spread of the strip loads with depth. Everything else is one-dimensional.
 - **Large strains** are handled by natural strain with updated cell
   thickness. This is not a full large-strain formulation with self-weight
   consolidation. Fresh dredged fill and slurry are outside the scope.
-- **Initial state.** Hydrostatic pore pressure, no excess pore pressure
-  at t = 0, and no history other than OCR or POP. A site that is still
+- **Initial state.** Hydrostatic pore pressure, or a piezometric level
+  per layer base (`head_base`) that is taken as a steady state: the flow
+  that belongs to it is not computed, and does not change when the
+  permeability changes with strain. No excess pore pressure at t = 0, and
+  no history other than OCR, POP or an equivalent age. A site that is still
   consolidating under an earlier load cannot be started in that state,
   other than by modelling the earlier load as a stage.
 

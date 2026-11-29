@@ -44,7 +44,8 @@ Cargo workspace.
   - `tests/`          regression numbers, one test per validation rule, MSettle manual benchmarks,
     the Terzaghi consolidation model against closed forms (`terzaghi_model.rs`),
     the reference time and the equivalent age (`reference_time.rs`),
-    the conversion from cv to Darcy parameters (`darcy_from_cv.rs`)
+    the conversion from cv to Darcy parameters (`darcy_from_cv.rs`),
+    the piezometric level per layer (`piezometric_head.rs`)
 - `crates/fit` (`isotache-fit`): calibration on settlement plates, no third-party dependencies
   - `src/lm.rs`       Levenberg-Marquardt with bounds, finite-difference Jacobian
   - `src/lib.rs`      fit parameters per soil, residuals, `fit()`
@@ -84,7 +85,13 @@ upwards. Compression and settlement are positive.
 ## Numerical conventions that must not change silently
 
 1. **Unknown** is excess pore pressure `u` per cell. Effective stress is
-   `sig_tot0 + dsig(t) - u_hydro - u`, clamped at `SE_MIN`.
+   `sig_tot0 + dsig(t) - u_hydro - u`, clamped at `SE_MIN`. `u_hydro` is
+   the initial pore pressure: hydrostatic from the water table, or from a
+   piezometric level per layer base (`SectionLayer.head_base`,
+   `Model::with_heads`, linear in a layer, zero above the water table).
+   That initial state is taken as steady; its flow is not computed and it
+   needs a drained bottom. Without `head_base` nothing changes, bit for
+   bit.
 2. **Backward Euler everywhere.** The creep increment inside a cell is
    implicit too: `x = dt*(c/tau0)*(se/sigp0)^beta*exp(-(eps_vp+x)/c)`, solved
    as `y + ln y = l` in log space (`lambert_w_exp`). Do not replace this with
@@ -179,7 +186,7 @@ upwards. Compression and settlement are positive.
   independent numerical check, not only a regression number.
 - The verification tests (`terzaghi`, `terzaghi_profile`, `olson_ramp`, `submerged_fill`,
   `submerged_crust`, `hansbo`, `mu_is_the_mean_of_the_radial_solution`, `creep`, `nen_bjerrum_creep`, the `bm*` tests in `msettle_benchmarks.rs`, the `load` tests, `wide_load_matches_1d`,
-  the tests in `terzaghi_model.rs`, `reference_time.rs` and `darcy_from_cv.rs`) keep their tolerances. If one fails, the change is
+  the tests in `terzaghi_model.rs`, `reference_time.rs`, `darcy_from_cv.rs` and `piezometric_head.rs`) keep their tolerances. If one fails, the change is
   wrong; do not loosen the tolerance.
 - The solver core (`column.rs`, `load.rs`) stays free of third-party
   dependencies. Dependencies are allowed in I/O, CLI and binding crates.

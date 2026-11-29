@@ -282,6 +282,30 @@ fn isotache(args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_isotache")).args(args).output().unwrap()
 }
 
+/// `head_base` of a layer reaches the model: a piezometric level above the
+/// water table at the base of the clay lowers the effective stress there.
+#[test]
+fn layer_head_base() {
+    let text = example_text();
+    let key = "base = [[-40.0, -10.0], [40.0, -10.0]]";
+    assert!(text.contains(key), "the example changed; adapt this test");
+    let plain = Case::from_toml(&text).unwrap().section.column(0.0).unwrap();
+    let raised = Case::from_toml(&text.replace(key, &format!("{key}\nhead_base = 1.5"))).unwrap();
+    assert_eq!(raised.section.layers[1].head_base, Some(1.5));
+    let raised = raised.section.column(0.0).unwrap();
+    let (a, b) = (plain.cells.last().unwrap(), raised.cells.last().unwrap());
+    // the level rises from -0.5 m to 1.5 m over the clay: almost 2 m of water more at its base
+    let more = b.u_hydro - a.u_hydro;
+    assert!(more > 1.9 * 9.81 && more < 2.0 * 9.81, "{more}");
+    assert!((a.sig_eff - b.sig_eff - more).abs() < 1e-9);
+    assert_eq!(plain.cells[0].u_hydro, raised.cells[0].u_hydro);
+
+    expect_invalid(
+        &text.replace(key, &format!("{key}\nhead_base = 1.5")).replace("bottom = \"drained\"", "bottom = \"impervious\""),
+        "needs a drained bottom",
+    );
+}
+
 /// `darcy-from-cv` prints one row per layer for a Terzaghi case and
 /// refuses a Darcy case.
 #[test]

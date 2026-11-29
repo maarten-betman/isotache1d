@@ -92,7 +92,8 @@ results. Each step is then one linear solve. See
    for the initial geometry. It does not change with settlement, except
    through submergence when that option is on.
 9. The initial pore pressure is hydrostatic below the water table and zero
-   above it.
+   above it, or follows a piezometric level given per layer base, taken
+   as a steady state.
 10. The top of a vertical is drained. The bottom is drained or impervious.
 
 What follows from these assumptions for the use of the model is in

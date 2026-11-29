@@ -166,8 +166,11 @@ contains two soils.
   of the last cell, with the same half-cell transmissibility.
 - **Bottom**, `settings.bottom = "impervious"`: no flow through the base.
 
-There is no option for an impervious top, for a prescribed head at the
-base other than hydrostatic, or for a drained boundary inside the column.
+There is no option for an impervious top or for a drained boundary inside
+the column. A piezometric level that differs from the water table can be
+given per layer base (`head_base`); it changes the initial pore pressure
+and leaves these boundary conditions for the excess pore pressure as they
+are, see below.
 A sand layer inside the column drains only as far as its own permeability
 and its connection to the top or bottom allow.
 
@@ -239,8 +242,21 @@ The shorter flow path speeds consolidation up, and a falling permeability
 slows it down. Both effects are absent with `strain = "linear"`, where the
 geometry is fixed.
 
-The excess pore pressure is defined against the hydrostatic pressure of
-the cell at its initial depth. For soil that starts below the water table
+The excess pore pressure is defined against the initial pore pressure of
+the cell at its initial depth. That is the hydrostatic pressure of the
+water table, unless layers have a `head_base`: then it is
+\( u_{hydro} = \gamma_w (z - z_\varphi) \) with \( z_\varphi \) the depth of
+the piezometric level, linear between the top and the base of a layer,
+and zero above the water table. The model takes this initial state as a
+steady state and solves only the excess over it, with \( u = 0 \) at the
+drained boundaries, so the heads at the top and the base keep their
+initial values. The steady flow itself is not computed. In a layered
+profile it would need level differences in proportion to the thickness
+over the permeability of each layer; the input is not checked for that,
+and a change of permeability with strain does not change the initial
+state. D-Settlement defines its excess head in the same way (Deltares,
+2023, user manual, section 17.3.1). In what follows "hydrostatic" stands
+for this initial pressure. For soil that starts below the water table
 this is exact in terms of effective stress, because the buoyant weight of
 the soil above a material point does not change when it settles. Soil and
 fill that start above the water table need the submergence option, see

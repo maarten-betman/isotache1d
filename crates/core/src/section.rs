@@ -36,6 +36,11 @@ pub struct SectionLayer {
     pub soil: Soil,
     /// elevation of the layer base
     pub base: Polyline,
+    /// Elevation of the piezometric level at the base of the layer in the
+    /// initial state [m]. `None`: the same as at its top. The level at the
+    /// top of a layer is that at the base of the layer above, and the
+    /// water table for the first layer; inside a layer it is linear.
+    pub head_base: Option<f64>,
 }
 
 /// Drains installed between x_min and x_max. `pvd.length` is the tip depth
@@ -160,6 +165,9 @@ impl Section {
         for l in &self.layers {
             l.soil.validate(self.strain, self.consolidation)?;
             check_age(&l.soil, self.tau0)?;
+            require(l.head_base.is_none_or(f64::is_finite), || {
+                format!("layer '{}': head_base must be a finite number", l.soil.name)
+            })?;
             check_polyline(&format!("base of layer '{}'", l.soil.name), &l.base)?;
         }
         if self.consolidation == Consolidation::Terzaghi {
@@ -176,6 +184,15 @@ impl Section {
             }
         }
         require(self.phreatic_level.is_finite(), || "phreatic level must be a finite number".into())?;
+        require(
+            self.bottom == Bottom::Drained
+                || self.layers.iter().all(|l| l.head_base.is_none_or(|h| h == self.phreatic_level)),
+            || {
+                "head_base: a piezometric level that differs from the water table needs a drained bottom \
+                 (the initial state is a steady flow)"
+                    .to_string()
+            },
+        )?;
         require(positive(self.dz), || format!("cell size dz must be positive, got {}", self.dz))?;
         if let Some(d) = &self.drains {
             d.pvd.validate()?;
@@ -273,14 +290,47 @@ impl Section {
         Ok(out)
     }
 
+    /// Piezometric level at the top and the base of each layer of
+    /// `profile(x)`, as a depth below the surface at `x`. `None` when no
+    /// layer has a `head_base`: the pore pressure is hydrostatic.
+    fn heads(&self, x: f64) -> Option<Vec<(f64, f64)>> {
+        if self.layers.iter().all(|l| l.head_base.is_none()) {
+            return None;
+        }
+        let surface = interp(&self.surface, x);
+        let mut top = surface;
+        let mut level = self.phreatic_level;
+        let mut out = Vec::new();
+        for l in &self.layers {
+            let base = interp(&l.base, x).min(top);
+            let level_base = l.head_base.unwrap_or(level);
+            if top - base > 1e-6 {
+                out.push((surface - level, surface - level_base));
+            }
+            // a layer that is pinched out here still passes its level on
+            level = level_base;
+            top = base;
+        }
+        Some(out)
+    }
+
     /// `column` for a section that has been validated already.
     fn column_unchecked(&self, x: f64) -> Result<Model, Error> {
         require(x.is_finite(), || format!("x must be a finite number, got {x}"))?;
         let layers = self.profile(x);
         require(!layers.is_empty(), || format!("no soil at x = {x}"))?;
         let phreatic = (interp(&self.surface, x) - self.phreatic_level).max(0.0);
-        let mut m =
-            Model::with_tau0(&layers, phreatic, self.dz, self.strain, self.bottom, self.consolidation, self.tau0)?;
+        let heads = self.heads(x);
+        let mut m = Model::with_heads(
+            &layers,
+            heads.as_deref(),
+            phreatic,
+            self.dz,
+            self.strain,
+            self.bottom,
+            self.consolidation,
+            self.tau0,
+        )?;
         m.x = x;
         m.submergence = self.submergence;
         if let Some(d) = &self.drains {
@@ -421,8 +471,8 @@ mod tests {
         Section {
             surface: vec![(-50.0, 0.0), (50.0, 0.0)],
             layers: vec![
-                SectionLayer { soil: soil(0.3, 1e-3), base: vec![(-50.0, -1.0), (0.0, -3.0), (50.0, -1.0)] },
-                SectionLayer { soil: soil(0.1, 1e-4), base: vec![(-50.0, -8.0), (50.0, -8.0)] },
+                SectionLayer { soil: soil(0.3, 1e-3), base: vec![(-50.0, -1.0), (0.0, -3.0), (50.0, -1.0)], head_base: None },
+                SectionLayer { soil: soil(0.1, 1e-4), base: vec![(-50.0, -8.0), (50.0, -8.0)], head_base: None },
             ],
             phreatic_level: -0.5,
             strain: StrainType::Natural,

@@ -314,6 +314,7 @@ Layers from top to bottom, in the order of the file.
 |---|---|---|---|
 | `soil` | string | | name of a `[[soil]]` |
 | `base` | polyline `[x, elevation]` | m | polyline rules |
+| `head_base` | float | m (elevation) | optional; finite; a value other than `phreatic_level` needs `bottom = "drained"` |
 
 ```toml
 [[layer]]
@@ -333,6 +334,47 @@ out of that vertical. A vertical without any soil is an error
 
 The model stops at the base of the lowest layer. What lies below is
 represented only by `settings.bottom`.
+
+**`head_base`** is for a site where the pore pressure is not hydrostatic
+at the start, for example a sand layer under the clay with a piezometric
+level above or below the water table. It is the elevation of the
+piezometric level at the base of the layer. The level at the top of a
+layer is that at the base of the layer above, and `phreatic_level` for the
+first layer. Inside a layer it varies linearly. A layer without
+`head_base` has the level of its top over its whole thickness.
+
+```toml
+phreatic_level = -0.5
+
+[[layer]]
+soil = "crust"
+base = [[-40.0, -1.5], [40.0, -1.5]]      # level -0.5 m over the whole layer
+
+[[layer]]
+soil = "clay"
+base = [[-40.0, -5.5], [40.0, -5.5]]
+head_base = 0.0                           # from -0.5 m at the top to 0.0 m at the base
+
+[[layer]]
+soil = "sand"
+base = [[-40.0, -11.0], [40.0, -11.0]]    # 0.0 m over the whole layer
+```
+
+The initial pore pressure below the water table is then
+\( \gamma_w \) times the height of the piezometric level above the point,
+and not below zero. It sets the initial effective stress and with it the
+preconsolidation stress. The calculation treats this state as a steady
+state: the excess pore pressure is counted from it, and the flow that
+belongs to it is not computed. This is how D-Settlement uses its
+piezometric lines per layer. Three consequences:
+
+- The bottom must be drained. With an impervious bottom there is no
+  steady flow, and a level other than the water table is rejected.
+- The water table itself does not move, and the pore pressure above it
+  stays zero.
+- Vertical drains are at the pressure of the water table. Where the
+  piezometric level is higher, the drains take that excess away, and the
+  soil settles for that reason alone.
 
 ## [drains]
 

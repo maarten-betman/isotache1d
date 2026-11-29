@@ -313,15 +313,21 @@ impl Pvd {
     /// table. Excess is relative to the hydrostatic pressure of the water
     /// table, as `u` of the cells (D-Settlement:
     /// `phi_drain = max(y, y_water) - p_air/gamma_w`).
-    pub fn drain_pressure(&self, t_new: f64, z0: f64, phreatic: f64) -> f64 {
+    ///
+    /// `u_hydro` is the initial pore pressure of the cell. Where that is
+    /// the hydrostatic pressure of the water table the result is exactly
+    /// `-vacuum` or 0. Where the initial piezometric level differs from
+    /// the water table, the drain pulls the soil towards the water table.
+    pub fn drain_pressure(&self, t_new: f64, z0: f64, phreatic: f64, u_hydro: f64) -> f64 {
+        let table = GAMMA_W * (z0 - phreatic).max(0.0);
         if !(t_new > self.t_vacuum_start && t_new <= self.t_vacuum_end) {
-            return 0.0;
+            return table - u_hydro;
         }
-        match self.water_depth {
-            // the water table: exactly the vacuum, as before this option existed
-            None => -self.vacuum,
-            Some(d) => GAMMA_W * (z0 - d).max(0.0) - GAMMA_W * (z0 - phreatic).max(0.0) - self.vacuum,
-        }
+        let water = match self.water_depth {
+            None => table,
+            Some(d) => GAMMA_W * (z0 - d).max(0.0),
+        };
+        (water - u_hydro) - self.vacuum
     }
 
     pub fn de(&self) -> f64 {
@@ -707,7 +713,45 @@ impl Model {
         consolidation: Consolidation,
         tau0: f64,
     ) -> Result<Self, Error> {
+        Self::with_heads(layers, None, phreatic, dz, strain, bottom, consolidation, tau0)
+    }
+
+    /// As `with_tau0`, with an initial pore pressure that is not
+    /// hydrostatic. `heads` gives, per layer, the depth of the piezometric
+    /// level below the surface at the top and at the base of the layer
+    /// [m]; in between it is linear. `None` is the water table everywhere.
+    ///
+    /// The initial pore pressure of a cell below the water table is
+    /// `gamma_w * (z - piezometric depth)`, not below zero. It takes the
+    /// place of the hydrostatic pressure in the effective stress. The
+    /// unknown `u` stays the excess over this initial state, which is taken
+    /// to be a steady state: the flow that belongs to it is not computed
+    /// and does not change. That needs a drained bottom.
+    #[allow(clippy::too_many_arguments)]
+    pub fn with_heads(
+        layers: &[Layer],
+        heads: Option<&[(f64, f64)]>,
+        phreatic: f64,
+        dz: f64,
+        strain: StrainType,
+        bottom: Bottom,
+        consolidation: Consolidation,
+        tau0: f64,
+    ) -> Result<Self, Error> {
         require(positive(tau0), || format!("tau0 must be positive, got {tau0}"))?;
+        if let Some(h) = heads {
+            require(h.len() == layers.len(), || {
+                format!("{} layers but piezometric levels for {}", layers.len(), h.len())
+            })?;
+            require(h.iter().all(|(t, b)| t.is_finite() && b.is_finite()), || {
+                "piezometric levels must be finite numbers".to_string()
+            })?;
+            require(bottom == Bottom::Drained || h.iter().all(|(t, b)| *t == phreatic && *b == phreatic), || {
+                "a piezometric level that differs from the water table needs a drained bottom: \
+                 the initial state is a steady flow"
+                    .to_string()
+            })?;
+        }
         require(!layers.is_empty(), || "column has no layers".into())?;
         require(positive(dz), || format!("cell size dz must be positive, got {dz}"))?;
         require(non_negative(phreatic), || format!("depth of the water table must be >= 0, got {phreatic}"))?;
@@ -728,7 +772,7 @@ impl Model {
         let mut cells = Vec::new();
         let mut z_top = 0.0;
         let mut sig_top = 0.0;
-        for layer in layers {
+        for (i_layer, layer) in layers.iter().enumerate() {
             let n = (layer.thickness / dz).ceil().max(1.0) as usize;
             let h = layer.thickness / n as f64;
             let s = &layer.soil;
@@ -745,7 +789,15 @@ impl Model {
             for i in 0..n {
                 let z = z_top + (i as f64 + 0.5) * h;
                 let sig = sig_at(z);
-                let uh = GAMMA_W * (z - phreatic).max(0.0);
+                let uh = match heads {
+                    None => GAMMA_W * (z - phreatic).max(0.0),
+                    Some(_) if z <= phreatic => 0.0,
+                    Some(h) => {
+                        let (top, base) = h[i_layer];
+                        let level = top + (base - top) * (z - z_top) / layer.thickness;
+                        GAMMA_W * (z - level).max(0.0)
+                    }
+                };
                 let se = (sig - uh).max(SE_MIN);
                 let sigp = match s.precon {
                     Precon::Ocr(ocr) => se * ocr,
@@ -1081,7 +1133,7 @@ impl Model {
                         let kh = c.kh.unwrap_or(f64::NAN) * kf;
                         let de_ = p.de();
                         sink[i] = 8.0 * kh / (GAMMA_W * p.mu(c.z0, kh) * de_ * de_) * h[i];
-                        ud[i] = p.drain_pressure(t_new, c.z0, self.phreatic);
+                        ud[i] = p.drain_pressure(t_new, c.z0, self.phreatic, c.u_hydro);
                     }
                 }
             }
@@ -1232,7 +1284,7 @@ impl Model {
                     let de_ = p.de();
                     let sink = 8.0 * ch * c.mv / (mu * de_ * de_) * c.h0;
                     d += sink;
-                    b += sink * p.drain_pressure(t_new, c.z0, self.phreatic);
+                    b += sink * p.drain_pressure(t_new, c.z0, self.phreatic, c.u_hydro);
                 }
             }
             // upward neighbour or drained surface

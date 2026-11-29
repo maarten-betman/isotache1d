@@ -45,8 +45,8 @@ pub fn example_section() -> Section {
     Section {
         surface: vec![(-40.0, 0.0), (40.0, 0.0)],
         layers: vec![
-            SectionLayer { soil: peat, base: vec![(-40.0, -2.0), (40.0, -4.0)] },
-            SectionLayer { soil: clay, base: vec![(-40.0, -10.0), (40.0, -10.0)] },
+            SectionLayer { soil: peat, base: vec![(-40.0, -2.0), (40.0, -4.0)], head_base: None },
+            SectionLayer { soil: clay, base: vec![(-40.0, -10.0), (40.0, -10.0)], head_base: None },
         ],
         phreatic_level: -0.5,
         strain: StrainType::Natural,

@@ -29,7 +29,7 @@ fn layer(precon: Precon, tau0: f64) -> Section {
     };
     Section {
         surface: vec![(-1.0, 0.0), (1.0, 0.0)],
-        layers: vec![SectionLayer { soil, base: vec![(-1.0, -THICKNESS), (1.0, -THICKNESS)] }],
+        layers: vec![SectionLayer { soil, base: vec![(-1.0, -THICKNESS), (1.0, -THICKNESS)], head_base: None }],
         phreatic_level: 0.0,
         strain: StrainType::Linear,
         consolidation: Consolidation::Darcy,

@@ -539,3 +539,20 @@ fn drain_dewatering_must_be_sensible() {
     });
     rejected("t_vacuum_start < t_vacuum_end", |s| pvd(s).t_vacuum_end = f64::NAN);
 }
+
+/// A piezometric level at a layer base must be a number, and one that
+/// differs from the water table needs a drained bottom.
+#[test]
+fn head_base_is_checked() {
+    rejected("head_base must be a finite number", |s| s.layers[0].head_base = Some(f64::NAN));
+    rejected("needs a drained bottom", |s| {
+        s.bottom = Bottom::Impervious;
+        s.layers[1].head_base = Some(s.phreatic_level + 1.0);
+    });
+    let mut s = example_section();
+    s.layers[1].head_base = Some(s.phreatic_level + 1.0);
+    assert_eq!(s.validate(), Ok(()));
+    s.bottom = Bottom::Impervious;
+    s.layers[1].head_base = Some(s.phreatic_level);
+    assert_eq!(s.validate(), Ok(()));
+}

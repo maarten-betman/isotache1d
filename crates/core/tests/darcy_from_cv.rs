@@ -93,8 +93,8 @@ fn section_reports_darcy_parameters_per_layer() {
     let mut s = Section {
         surface: flat(0.0),
         layers: vec![
-            SectionLayer { soil: soil("top", 0.01, 0.03, Precon::Ocr(1.5)), base: flat(-2.0) },
-            SectionLayer { soil: soil("deep", 0.004, 0.004, Precon::Pop(20.0)), base: flat(-6.0) },
+            SectionLayer { soil: soil("top", 0.01, 0.03, Precon::Ocr(1.5)), base: flat(-2.0), head_base: None },
+            SectionLayer { soil: soil("deep", 0.004, 0.004, Precon::Pop(20.0)), base: flat(-6.0), head_base: None },
         ],
         phreatic_level: 0.0,
         strain: StrainType::Natural,

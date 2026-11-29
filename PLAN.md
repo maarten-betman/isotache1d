@@ -6,7 +6,7 @@ Stop and ask the owner at the points marked **ASK**.
 
 ## Current state
 
-Working and tested (162 Rust tests, 11 Python tests):
+Working and tested (168 Rust tests, 11 Python tests):
 
 - Multilayer 1D consolidation with abc-isotache creep, natural or linear strain
 - NEN-Bjerrum parameters (linear strain) through `trait Constitutive` (WP4)
@@ -466,7 +466,7 @@ Tolerances are set from the table's precision before the test is run and
 are not loosened afterwards. A benchmark that does not come out goes into
 the README with the cause, as in WP8.
 
-### Step 2: small input features that unlock more
+### Step 2: small input features that unlock more (done)
 
 Each one gets a validation rule, a test in `validation.rs`, a closed-form
 test and the user guide. In order of value for the effort:
@@ -489,10 +489,13 @@ test and the user guide. In order of value for the effort:
    manual) and optional keys are added to `[drains]`: `water_level`,
    `t_vacuum_start`, `t_vacuum_end`. A case file without them gives
    bit-for-bit the same result.
-4. **Piezometric head at the base of a layer** different from the water
-   table (initial head linear over the layer). Needed for tutorial 1
-   (0.5 m difference), benchmark 3-11 J and K. Touches convention 1
-   (`u_hydro`); results without the new key must stay bit-for-bit.
+4. **Piezometric head at the base of a layer** (done): `head_base` per
+   `[[layer]]` (`SectionLayer.head_base`, `Model::with_heads`), linear
+   over the layer, taken as a steady initial state. Needed for tutorial 1
+   (0.5 m difference). Results without the key are bit-for-bit unchanged.
+   Tests against hand calculations in `piezometric_head.rs`. Drains are
+   at the pressure of the water table and take a higher level away, as in
+   D-Settlement. Benchmarks 3-11 J and K stay out: they have `a = b`.
 5. **Darcy from `cv`** by equation 17.8 (done, as a helper only):
    `isotache darcy-from-cv` and the Python function `darcy_from_cv` print
    `kv`, `kh` and `ck` per layer of one vertical of a Terzaghi case, for
