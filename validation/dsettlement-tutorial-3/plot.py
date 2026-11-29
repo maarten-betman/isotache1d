@@ -187,7 +187,7 @@ def own_fit():
     curves = [("D-Settlement, initial (3a)", ref_a["t_day"], ref_a["s_x50_m"]),
               ("D-Settlement, after its fit (3b)", ref_b["t_day"], ref_b["s_x50_m"]),
               ("this model, initial (3a)", t0, s0)]
-    fitted = {}
+    fitted, fitted_cases = {}, {}
     natural = copy.deepcopy(case)
     natural["settings"]["ck_natural_strain"] = True
     tn, sn = centre(run(natural))
@@ -203,6 +203,8 @@ def own_fit():
             print(f"correlation between {params[0]} and {params[1]}: {fit.correlation[0][1]:+.2f}")
         t, s = centre(run(apply_fit(start, fit)))
         fitted[(option != "", *params)] = (t, s)
+        if params == FITS[0]:
+            fitted_cases[option != ""] = apply_fit(start, fit)
         curves.append((label, t, s))
     rows = []
     for label, tt, ss in curves:
@@ -221,6 +223,50 @@ def own_fit():
     ax.plot(plates["t_day"], plates["settlement_m"], "k.", markersize=5, label="plate readings of the tutorial")
     ax.set_xscale("log")
     finish(ax, "time [day]", "settlement at x = 50 m [m]", "fit", invert=True, xlim=(15, 1e4))
+    head_with_option({False: case, True: natural}, fitted_cases)
+
+
+def head_curve(case):
+    """Time and excess head [m] at HEAD_Y, x = 50 m, at every time step."""
+    t = centre(run(case, xs=[50.0]))[0][1:]
+    res = run(case, xs=[50.0], times=t)
+    return t, np.array([head_at(res, i) for i in range(len(t))])
+
+
+def head_with_option(initial, fitted_cases):
+    """Excess head with the permeability law of the case file and on natural strain,
+    for the initial prediction and after the fit of k and b of the peat."""
+    fig, axes = plt.subplots(2, 1, figsize=(8, 8), sharex=True)
+    when = (100.0, 153.9, 189.9, 245.9, 287.9, 378.9, 500.0, 537.9, 600.0, 700.0, 900.0)
+    rows = []
+    for ax, cases, name, title in ((axes[0], initial, "3a", "initial prediction"),
+                                   (axes[1], fitted_cases, "3b", "after the fit (each program its own)")):
+        ref = reference(f"dsettlement_{name}_head.csv")
+        excess = ref["head_m"] - ref["head_m"][0]
+        ax.plot(ref["t_day"], excess, color=COLORS["3b"], linestyle=DASH, linewidth=1.2, label=f"D-Settlement, {name}")
+        col = [[float(np.interp(x, ref["t_day"], excess)) for x in when]]
+        peak = [f"D-Settlement {excess.max():.2f} m at day {ref['t_day'][excess.argmax()]:.0f}"]
+        for on, color, label in ((False, COLORS["3a"], "this model, the case file"),
+                                 (True, COLORS["fit"], "this model, ck_natural_strain = true")):
+            t, h = head_curve(cases[on])
+            ax.plot(t, h, color=color, label=label)
+            col.append([float(np.interp(x, t, h)) for x in when])
+            late = t > 100.0
+            peak.append(f"{label} {h[late].max():.2f} m at day {t[late][h[late].argmax()]:.0f}")
+        for i, x in enumerate(when):
+            rows.append((title, f"{x:g}", *[f"{c[i]:.2f}" for c in col]))
+        print(f"{title}: largest excess head after day 100: " + "; ".join(peak))
+        ax.set_title(title, fontsize=10)
+        ax.set_ylabel(f"excess head at {HEAD_Y} m [m]")
+        ax.grid(True, alpha=0.3)
+        ax.legend(fontsize=8)
+    table(f"Excess head at x = 50 m, elevation {HEAD_Y} m [m]",
+          ["", "t [day]", "D-Settlement", "this model, the case file", "this model, ck_natural_strain = true"], rows)
+    axes[1].set_xlabel("time [day]")
+    axes[1].set_xlim(0, 1200)
+    fig.tight_layout()
+    fig.savefig(FIG / "dsettlement_tutorial3_head_option.png", dpi=150)
+    print("[figure] dsettlement_tutorial3_head_option.png")
 
 
 def natural_strain_option():

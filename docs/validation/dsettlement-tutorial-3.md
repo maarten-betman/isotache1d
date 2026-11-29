@@ -300,6 +300,55 @@ after the fit, so over the limit of 0.15 m. D-Settlement has 0.13 to
 0.14 m and passes. With the slower consolidation more of the settlement
 comes after day 1000.
 
+### Pore pressure with and without the setting
+
+![Excess head in the middle of the peat against time, two panels: the initial prediction and after the fit, each with D-Settlement, this model with the case file and this model with ck_natural_strain](../assets/figures/dsettlement_tutorial3_head_option.png)
+
+Excess head at x = 50 m, original elevation -4.875 m. "After the fit"
+is 3b for D-Settlement and the fit of `k` and `b` of the peat for this
+model, each program with its own fitted values.
+
+| | t [day] | D-Settlement [m] | this model, the case file [m] | this model, `ck_natural_strain = true` [m] |
+|---|---|---|---|---|
+| initial prediction | 100 | 0.03 | 0.04 | 0.05 |
+| initial prediction | 153.9 | 0.96 | 0.71 | 0.83 |
+| initial prediction | 189.9 | -0.71 | -2.34 | -1.35 |
+| initial prediction | 245.9 | 1.08 | -2.26 | -0.09 |
+| initial prediction | 287.9 | 0.53 | -2.77 | -0.17 |
+| initial prediction | 378.9 | -1.02 | -3.20 | -1.03 |
+| initial prediction | 500 | -1.28 | -3.27 | -0.85 |
+| initial prediction | 537.9 | -2.21 | -3.38 | -1.59 |
+| initial prediction | 600 | -1.31 | 0.04 | -0.04 |
+| initial prediction | 700 | -0.55 | 0.04 | 0.39 |
+| initial prediction | 900 | -0.07 | 0.03 | 0.39 |
+| after the fit | 100 | 0.02 | 0.13 | 0.09 |
+| after the fit | 153.9 | 0.85 | 1.12 | 1.03 |
+| after the fit | 189.9 | -1.07 | -1.48 | -1.07 |
+| after the fit | 245.9 | 0.63 | -1.57 | -0.07 |
+| after the fit | 287.9 | -0.01 | -2.33 | -0.38 |
+| after the fit | 378.9 | -1.49 | -3.03 | -1.43 |
+| after the fit | 500 | -1.71 | -3.16 | -1.48 |
+| after the fit | 537.9 | -2.58 | -3.33 | -2.16 |
+| after the fit | 600 | -1.45 | 0.04 | -0.19 |
+| after the fit | 700 | -0.55 | 0.08 | 0.30 |
+| after the fit | 900 | -0.06 | 0.06 | 0.30 |
+
+- **During the underpressure (day 154 to 538).** With the setting the
+  head follows D-Settlement: the peaks after each stage and the decay
+  between them. From day 379 to 538 the two are within 0.6 m. The
+  largest excess head after day 100 is 2.8 m at day 246 with the
+  setting, against 3.7 m (3a) and 3.2 m (3b) in D-Settlement. With the
+  case file the peaks are gone within days and the head sits near the
+  underpressure.
+- **After the underpressure stops.** D-Settlement comes back from below
+  over more than a year. This model is back within two months, also with
+  the setting, and with the setting it then holds a positive excess head
+  of 0.3 to 0.4 m until the fill is taken off at day 940. D-Settlement
+  shows no such positive head. This difference is not explained.
+- **After the fit.** Each fit lowers the permeability, so the case-file
+  curve moves up, but it keeps its shape. The curve with the setting
+  changes little.
+
 **Four parameters.** Without the setting the fit reaches the readings
 as closely as D-Settlement does (0.041 m), but with a POP of 79 kPa and
 a creep parameter of 2.8 times the start value, and its prediction for
