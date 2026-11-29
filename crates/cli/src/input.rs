@@ -5,7 +5,7 @@
 
 use crate::CliError;
 use isotache1d::{
-    Bottom, DrainPattern, DrainZone, Error, Fill, Material, McResult, MonteCarlo, Precon, Pvd, Section, SectionLayer, SectionResult, Soil,
+    Bottom, Consolidation, DrainPattern, DrainZone, Error, Fill, Material, McResult, MonteCarlo, Precon, Pvd, Section, SectionLayer, SectionResult, Soil,
     StrainType, StripLoad, Variation,
 };
 use serde::Deserialize;
@@ -61,6 +61,14 @@ enum StrainIn {
     Linear,
 }
 
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum ConsolidationIn {
+    #[default]
+    Darcy,
+    Terzaghi,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum BottomIn {
@@ -100,6 +108,8 @@ struct SettingsIn {
     dt_max: f64,
     #[serde(default)]
     submergence: bool,
+    #[serde(default)]
+    consolidation: ConsolidationIn,
 }
 
 #[derive(Debug, Deserialize)]
@@ -116,8 +126,12 @@ struct SoilIn {
     rr: Option<f64>,
     cr: Option<f64>,
     c_alpha: Option<f64>,
-    kv: f64,
-    kh: f64,
+    // permeabilities [m/day]: required with consolidation = "darcy"
+    kv: Option<f64>,
+    kh: Option<f64>,
+    // coefficients of consolidation [m2/day]: consolidation = "terzaghi"
+    cv: Option<f64>,
+    ch: Option<f64>,
     ck: Option<f64>,
     pop: Option<f64>,
     ocr: Option<f64>,
@@ -216,6 +230,8 @@ impl SoilIn {
             model,
             kv: self.kv,
             kh: self.kh,
+            cv: self.cv,
+            ch: self.ch,
             ck: self.ck,
             precon,
         })
@@ -304,6 +320,10 @@ impl Case {
             strain: match set.strain {
                 StrainIn::Natural => StrainType::Natural,
                 StrainIn::Linear => StrainType::Linear,
+            },
+            consolidation: match set.consolidation {
+                ConsolidationIn::Darcy => Consolidation::Darcy,
+                ConsolidationIn::Terzaghi => Consolidation::Terzaghi,
             },
             bottom: match set.bottom {
                 BottomIn::Drained => Bottom::Drained,

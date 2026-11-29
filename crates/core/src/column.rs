@@ -12,6 +12,12 @@
 //!   volume loss rate = vertical Darcy outflow + drain sink
 //!   drain sink       = 8 kh / (gamma_w * mu * De^2) * h * (u - u_drain)   (Hansbo)
 //!
+//! Consolidation model (`Consolidation`): the above is Darcy, the default.
+//! With Terzaghi the excess pore pressure follows linear diffusion with a
+//! constant cv (ch towards the drains) per soil on the initial geometry,
+//! and the constitutive model is integrated afterwards at the effective
+//! stress that results; see `Model::step_terzaghi` and `storage_from_kv`.
+//!
 //! Strain measure:
 //!   Natural: eps = ln(h0/h); a, b, c are natural parameters; cell thickness
 //!            and drainage distances follow the deformed geometry.
@@ -46,6 +52,19 @@ pub enum StrainType {
     Natural,
 }
 
+/// How the excess pore pressure is computed.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Consolidation {
+    /// Darcy flow coupled to the constitutive model: storage follows from
+    /// the strain of the cell, flow from the permeabilities `kv`, `kh`.
+    #[default]
+    Darcy,
+    /// Terzaghi's theory: linear diffusion of the excess pore pressure with
+    /// a constant coefficient of consolidation `cv` (`ch` towards drains)
+    /// per soil. The strain does not feed back into the pore pressure.
+    Terzaghi,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub enum Precon {
     Ocr(f64),
@@ -59,24 +78,59 @@ pub struct Soil {
     pub gamma_sat: f64,
     /// constitutive model and its parameters
     pub model: Material,
-    /// vertical permeability [m/day]
-    pub kv: f64,
-    /// horizontal permeability [m/day]
-    pub kh: f64,
-    /// optional permeability-strain modulus: k = k0 * 10^(-eps/ck)
+    /// vertical permeability [m/day]. Required with Darcy. With Terzaghi
+    /// it is optional and only sets the storage ratio between soils, see
+    /// `storage_weights`.
+    pub kv: Option<f64>,
+    /// horizontal permeability [m/day]. Required with Darcy. With Terzaghi
+    /// it is only used for the well resistance of drains.
+    pub kh: Option<f64>,
+    /// coefficient of vertical consolidation [m2/day]; Terzaghi only
+    pub cv: Option<f64>,
+    /// coefficient of horizontal consolidation [m2/day], used by the
+    /// drains; Terzaghi only, `cv` when not given
+    pub ch: Option<f64>,
+    /// optional permeability-strain modulus: k = k0 * 10^(-eps/ck); Darcy only
     pub ck: Option<f64>,
     pub precon: Precon,
 }
 
 impl Soil {
-    /// Valid model parameters for this strain measure, positive
-    /// permeabilities and unit weights, `OCR >= 1` or `POP >= 0`.
-    pub fn validate(&self, strain: StrainType) -> Result<(), Error> {
+    /// Valid model parameters for this strain measure, positive unit
+    /// weights, `OCR >= 1` or `POP >= 0`, and the flow parameters that
+    /// belong to the consolidation model: `kv` and `kh` with Darcy (`cv`
+    /// and `ch` are rejected), `cv` with Terzaghi (`ck` is rejected). What
+    /// is given must be positive.
+    pub fn validate(&self, strain: StrainType, consolidation: Consolidation) -> Result<(), Error> {
         let name = &self.name;
         self.model.validate(name, strain)?;
-        require(positive(self.kv) && positive(self.kh), || {
-            format!("soil '{name}': permeabilities must be positive, got kv = {}, kh = {}", self.kv, self.kh)
+        let ok = |v: Option<f64>| v.is_none_or(positive);
+        require(ok(self.kv) && ok(self.kh), || {
+            let show = |v: Option<f64>| v.map_or("none".to_string(), |x| x.to_string());
+            format!("soil '{name}': permeabilities must be positive, got kv = {}, kh = {}", show(self.kv), show(self.kh))
         })?;
+        if let Some(cv) = self.cv {
+            require(positive(cv), || format!("soil '{name}': cv must be positive, got {cv}"))?;
+        }
+        if let Some(ch) = self.ch {
+            require(positive(ch), || format!("soil '{name}': ch must be positive, got {ch}"))?;
+        }
+        match consolidation {
+            Consolidation::Darcy => {
+                require(self.cv.is_none() && self.ch.is_none(), || {
+                    format!("soil '{name}': cv and ch are only used with Terzaghi consolidation; with Darcy give kv and kh")
+                })?;
+                require(self.kv.is_some() && self.kh.is_some(), || {
+                    format!("soil '{name}': kv and kh are required with Darcy consolidation")
+                })?;
+            }
+            Consolidation::Terzaghi => {
+                require(self.cv.is_some(), || format!("soil '{name}': cv is required with Terzaghi consolidation"))?;
+                require(self.ck.is_none(), || {
+                    format!("soil '{name}': ck cannot be used with Terzaghi consolidation (cv is constant)")
+                })?;
+            }
+        }
         require(positive(self.gamma_unsat) && positive(self.gamma_sat), || {
             format!(
                 "soil '{name}': unit weights must be positive, got {} and {}",
@@ -92,6 +146,31 @@ impl Soil {
             }
             Precon::Pop(pop) => require(non_negative(pop), || format!("soil '{name}': POP must be >= 0, got {pop}")),
         }
+    }
+}
+
+/// Terzaghi consolidation: the rule for the storage (`mv`) of the soils of
+/// one column, which decides the flux at a boundary between two layers.
+/// `cv` alone does not give the ratio of permeabilities there.
+///
+/// - No soil gives `kv`: all soils get the same `mv`, so the permeability
+///   ratio at a boundary is the ratio of `cv`. `Ok(false)`.
+/// - Every soil gives `kv`: `mv = kv / (cv * GAMMA_W)` per soil. `Ok(true)`.
+/// - Some do and some do not: rejected.
+///
+/// Only ratios of `mv` matter; with one soil both give the same result.
+pub fn storage_from_kv<'a>(soils: impl IntoIterator<Item = &'a Soil>) -> Result<bool, Error> {
+    let (mut with, mut without) = (None, None);
+    for s in soils {
+        let slot = if s.kv.is_some() { &mut with } else { &mut without };
+        slot.get_or_insert(&s.name);
+    }
+    match (with, without) {
+        (Some(a), Some(b)) => Err(Error::InvalidInput(format!(
+            "Terzaghi consolidation: give kv for every soil (it sets the storage ratio between layers) or for none \
+             (equal storage in all layers); soil '{a}' has kv and soil '{b}' has not"
+        ))),
+        (with, _) => Ok(with.is_some()),
     }
 }
 
@@ -215,8 +294,13 @@ pub struct Cell {
     pub u_hydro: f64,
     pub sigp0: f64,
     pub material: Material,
-    pub kv: f64,
-    pub kh: f64,
+    pub kv: Option<f64>,
+    pub kh: Option<f64>,
+    /// coefficients of consolidation [m2/day]; Terzaghi only
+    pub cv: Option<f64>,
+    pub ch: Option<f64>,
+    /// Terzaghi: relative storage of the cell, see `storage_from_kv`. 1 with Darcy.
+    pub mv: f64,
     pub ck: Option<f64>,
     pub gamma_unsat: f64,
     pub gamma_sat: f64,
@@ -227,6 +311,9 @@ pub struct Cell {
     pub eps: f64,
     pub eps_vp: f64,
     pub u: f64,
+    /// Terzaghi: net increase of total stress (load minus submergence
+    /// relief) at the end of the last step [kPa]. Not used by Darcy.
+    pub dsig: f64,
 }
 
 impl Cell {
@@ -358,16 +445,21 @@ fn solve_dense(mut a: Vec<Vec<f64>>, mut b: Vec<f64>) -> Option<Vec<f64>> {
 ///
 /// The two sets of equations are the storage equation `F(u, r) = 0` and
 /// `r = R(settlement(u + r))`. Linearised:
-///   A0 du + (D/dt) dr = F            A0: the tridiagonal matrix, D = diag(dvol)
+///   A0 du + (D/dt) dr = F            A0: the tridiagonal matrix, D = diag(store)
 ///   dr + G N^T (du + dr) = gap       gap = R - r at the current iterate
 /// Each partly submerged item k adds a column: `G[i][k] = w_k` and
-/// `N[i][k] = dvol_i` for the cells i below the item, 0 above. Eliminating
+/// `N[i][k] = dvol_i` for the cells i below the item, 0 above. `store` is
+/// the storage of a cell per unit of pore pressure and `dvol` its volume
+/// change per unit of effective stress: the same thing with Darcy, where
+/// the constitutive model is the storage, and two different things with
+/// Terzaghi. Eliminating
 /// dr leaves the tridiagonal matrix plus a term of rank p (the number of
 /// such items, rarely more than two), solved with the Woodbury identity
 /// and p + 1 tridiagonal solves. Returns (du, dr).
 fn newton_with_relief(
     tri: &Tridiag,
     f: &[f64],
+    store: &[f64],
     dvol: &[f64],
     dt: f64,
     gap: &[f64],
@@ -404,7 +496,7 @@ fn newton_with_relief(
 
     // [A0 - (D/dt) G K N^T] du = F - (D/dt) (I + G N^T)^-1 gap
     let gap_in = shrink(gap)?;
-    let mut du: Vec<f64> = (0..n).map(|i| f[i] - dvol[i] / dt * gap_in[i]).collect();
+    let mut du: Vec<f64> = (0..n).map(|i| f[i] - store[i] / dt * gap_in[i]).collect();
     tri.solve(&mut du);
     if p > 0 {
         let mut z = Vec::with_capacity(p);
@@ -412,7 +504,7 @@ fn newton_with_relief(
             let mut unit = vec![0.0; p];
             unit[b] = 1.0;
             let col = g_times(&k_times(unit)?);
-            let mut zb: Vec<f64> = (0..n).map(|i| dvol[i] / dt * col[i]).collect();
+            let mut zb: Vec<f64> = (0..n).map(|i| store[i] / dt * col[i]).collect();
             tri.solve(&mut zb);
             z.push(zb);
         }
@@ -461,11 +553,14 @@ pub struct Model {
     /// Account for fill and soil that settle below the water table.
     /// Off by default.
     pub submergence: bool,
+    /// Consolidation model. Set by `new` (Darcy) or `with_consolidation`;
+    /// the soils are checked for it there, so do not change it afterwards.
+    pub consolidation: Consolidation,
 }
 
 impl Model {
-    /// Build the column. `phreatic` is the depth of the water table below
-    /// the surface, `dz` the target cell size.
+    /// Build the column with Darcy consolidation. `phreatic` is the depth
+    /// of the water table below the surface, `dz` the target cell size.
     pub fn new(
         layers: &[Layer],
         phreatic: f64,
@@ -473,17 +568,32 @@ impl Model {
         strain: StrainType,
         bottom: Bottom,
     ) -> Result<Self, Error> {
+        Self::with_consolidation(layers, phreatic, dz, strain, bottom, Consolidation::Darcy)
+    }
+
+    /// As `new`, with the consolidation model given.
+    pub fn with_consolidation(
+        layers: &[Layer],
+        phreatic: f64,
+        dz: f64,
+        strain: StrainType,
+        bottom: Bottom,
+        consolidation: Consolidation,
+    ) -> Result<Self, Error> {
         require(!layers.is_empty(), || "column has no layers".into())?;
         require(positive(dz), || format!("cell size dz must be positive, got {dz}"))?;
         require(non_negative(phreatic), || format!("depth of the water table must be >= 0, got {phreatic}"))?;
         for layer in layers {
-            layer.soil.validate(strain)?;
+            layer.soil.validate(strain, consolidation)?;
             require(positive(layer.thickness), || {
                 format!("layer '{}': thickness must be positive, got {}", layer.soil.name, layer.thickness)
             })?;
         }
         let n_cells: f64 = layers.iter().map(|l| (l.thickness / dz).ceil()).sum();
         require(n_cells <= MAX_CELLS, || format!("dz = {dz} gives {n_cells} cells, more than {MAX_CELLS}"))?;
+
+        let kv_storage =
+            consolidation == Consolidation::Terzaghi && storage_from_kv(layers.iter().map(|l| &l.soil))?;
 
         let mut cells = Vec::new();
         let mut z_top = 0.0;
@@ -492,6 +602,10 @@ impl Model {
             let n = (layer.thickness / dz).ceil().max(1.0) as usize;
             let h = layer.thickness / n as f64;
             let s = &layer.soil;
+            let mv = match (kv_storage, s.kv, s.cv) {
+                (true, Some(kv), Some(cv)) => kv / (cv * GAMMA_W),
+                _ => 1.0,
+            };
             // total stress at depth z inside this layer
             let sig_at = |z: f64| -> f64 {
                 let dry = (z.min(phreatic) - z_top).max(0.0);
@@ -516,6 +630,9 @@ impl Model {
                     material: s.model,
                     kv: s.kv,
                     kh: s.kh,
+                    cv: s.cv,
+                    ch: s.ch,
+                    mv,
                     ck: s.ck,
                     gamma_unsat: s.gamma_unsat,
                     gamma_sat: s.gamma_sat,
@@ -524,6 +641,7 @@ impl Model {
                     eps: 0.0,
                     eps_vp: 0.0,
                     u: 0.0,
+                    dsig: 0.0,
                 });
             }
             sig_top = sig_at(z_top + layer.thickness);
@@ -539,6 +657,7 @@ impl Model {
             tau0: 1.0,
             phreatic,
             submergence: false,
+            consolidation,
         })
     }
 
@@ -548,6 +667,30 @@ impl Model {
         require(positive(self.tau0), || format!("tau0 must be positive, got {}", self.tau0))?;
         if let Some(p) = &self.pvd {
             p.validate()?;
+        }
+        // The soils were checked when the column was built. This catches a
+        // `consolidation` that was changed afterwards, and what depends on
+        // the drains.
+        match self.consolidation {
+            Consolidation::Darcy => {
+                require(self.cells.iter().all(|c| c.kv.is_some() && c.kh.is_some()), || {
+                    "Darcy consolidation needs kv and kh for every soil".into()
+                })?;
+            }
+            Consolidation::Terzaghi => {
+                require(self.cells.iter().all(|c| c.cv.is_some() && c.ck.is_none() && positive(c.mv)), || {
+                    "Terzaghi consolidation needs cv for every soil and no ck; build the column with \
+                     Model::with_consolidation"
+                        .into()
+                })?;
+                if let Some(p) = self.pvd.as_ref().filter(|p| p.qw.is_some()) {
+                    require(self.cells.iter().all(|c| c.z0 >= p.length || c.kh.is_some()), || {
+                        "drains: well resistance (qw) with Terzaghi consolidation needs kh for every soil the drain \
+                         crosses"
+                            .into()
+                    })?;
+                }
+            }
         }
         for s in &self.stages {
             require(non_negative(s.t_start), || format!("load: time must be >= 0, got {}", s.t_start))?;
@@ -734,6 +877,9 @@ impl Model {
     /// One backward Euler step ending at `t_new`. State is only committed
     /// when Newton converges. Returns the number of iterations.
     pub fn step(&mut self, t_new: f64, dt: f64) -> Result<usize, String> {
+        if self.consolidation == Consolidation::Terzaghi {
+            return self.step_terzaghi(t_new, dt);
+        }
         let n = self.cells.len();
         let load = self.load_at(t_new);
         let natural = self.strain == StrainType::Natural;
@@ -774,7 +920,9 @@ impl Model {
                 let eps_new = c.eps + inc.de;
                 thick[i] = self.thickness(c.h0, eps_new);
                 let kf = c.kfac(eps_new);
-                kv[i] = c.kv * kf;
+                // `validate` makes sure that kv and kh are there; without it
+                // the step fails instead of using a made-up value
+                kv[i] = c.kv.unwrap_or(f64::NAN) * kf;
                 if natural {
                     // exact volume change over the step
                     let h_old = c.h0 * (-c.eps).exp();
@@ -789,7 +937,7 @@ impl Model {
                 sink[i] = 0.0;
                 if let Some(p) = &self.pvd {
                     if t_new > p.t_install && c.z0 < p.length {
-                        let kh = c.kh * kf;
+                        let kh = c.kh.unwrap_or(f64::NAN) * kf;
                         let de_ = p.de();
                         sink[i] = 8.0 * kh / (GAMMA_W * p.mu(c.z0, kh) * de_ * de_) * h[i];
                         ud[i] = -p.vacuum;
@@ -849,7 +997,7 @@ impl Model {
             let mut relief_step = Vec::new();
             if self.submergence {
                 let tri = Tridiag::new(&lo, &di, &up);
-                match newton_with_relief(&tri, &rhs, &dvol, dt, &gap, &partly) {
+                match newton_with_relief(&tri, &rhs, &dvol, &dvol, dt, &gap, &partly) {
                     Some((du, dr)) => {
                         rhs.copy_from_slice(&du);
                         relief_step = dr;
@@ -902,6 +1050,146 @@ impl Model {
             }
         }
         Err("Newton did not converge".into())
+    }
+
+    /// One step with Terzaghi consolidation, backward Euler:
+    ///   mv_i h_i (u_i - u_i_old - dsig_step_i)/dt
+    ///       = -sum_j T_ij (u_i - u_j) - sink_i (u_i - u_drain)
+    /// with `dsig_step` the change of the net total stress over the step,
+    /// `T` built as in the Darcy step with `cv*mv` in place of `k/gamma_w`,
+    /// and `sink_i = 8 ch_i mv_i/(mu De^2) h_i`. The geometry is the
+    /// initial one, whatever the strain measure. The system is linear in u:
+    /// one Thomas solve. The constitutive model is then integrated at the
+    /// effective stress that follows from u; strain does not act on u.
+    ///
+    /// With submergence the relief changes the total stress and depends on
+    /// the settlement, so u and the relief are solved together with the
+    /// same Newton step as in the Darcy model (`newton_with_relief`).
+    fn step_terzaghi(&mut self, t_new: f64, dt: f64) -> Result<usize, String> {
+        let n = self.cells.len();
+        let load = self.load_at(t_new);
+        let (mut lo, mut di, mut up) = (vec![0.0; n], vec![0.0; n], vec![0.0; n]);
+        let (mut store, mut base) = (vec![0.0; n], vec![0.0; n]);
+        // resistance of half a cell: (h/2) / (cv mv)
+        let mut half = vec![0.0; n];
+        for (hf, c) in half.iter_mut().zip(&self.cells) {
+            let Some(cv) = c.cv else { return Err("Terzaghi consolidation without cv".into()) };
+            *hf = 0.5 * c.h0 / (cv * c.mv);
+        }
+        for i in 0..n {
+            let c = &self.cells[i];
+            store[i] = c.mv * c.h0;
+            let mut d = store[i] / dt;
+            // what the cell holds when nothing flows: old u plus the load of the step
+            let mut b = d * (c.u + load[i] - c.dsig);
+            if let Some(p) = &self.pvd {
+                if t_new > p.t_install && c.z0 < p.length {
+                    let Some(ch) = c.ch.or(c.cv) else { return Err("Terzaghi consolidation without cv".into()) };
+                    // kh enters mu through the well resistance only;
+                    // `validate` asks for it when the drain has a qw
+                    let mu = p.mu(c.z0, c.kh.unwrap_or(f64::NAN));
+                    let de_ = p.de();
+                    let sink = 8.0 * ch * c.mv / (mu * de_ * de_) * c.h0;
+                    d += sink;
+                    b -= sink * p.vacuum;
+                }
+            }
+            // upward neighbour or drained surface
+            if i == 0 {
+                d += 1.0 / half[0];
+            } else {
+                let t = 1.0 / (half[i] + half[i - 1]);
+                d += t;
+                lo[i] = -t;
+            }
+            // downward neighbour or bottom boundary
+            if i == n - 1 {
+                if self.bottom == Bottom::Drained {
+                    d += 1.0 / half[i];
+                }
+            } else {
+                let t = 1.0 / (half[i] + half[i + 1]);
+                d += t;
+                up[i] = -t;
+            }
+            di[i] = d;
+            base[i] = b;
+        }
+        let tri = Tridiag::new(&lo, &di, &up);
+
+        if !self.submergence {
+            let mut u = base;
+            tri.solve(&mut u);
+            if u.iter().any(|v| !v.is_finite()) {
+                return Err("Terzaghi solve failed".into());
+            }
+            self.commit_terzaghi(&u, &load, dt);
+            return Ok(1);
+        }
+
+        let natural = self.strain == StrainType::Natural;
+        let mut thick: Vec<f64> = self.cells.iter().map(|c| self.thickness(c.h0, c.eps)).collect();
+        let mut relief = self.submergence_relief(t_new, &thick).0;
+        let mut u: Vec<f64> = self.cells.iter().map(|c| c.u).collect();
+        let (mut dsig, mut dvol, mut f) = (vec![0.0; n], vec![0.0; n], vec![0.0; n]);
+        for it in 1..=60 {
+            for i in 0..n {
+                let c = &self.cells[i];
+                dsig[i] = load[i] - relief[i];
+                let se = (c.sig_tot0 + dsig[i] - c.u_hydro - u[i]).max(SE_MIN);
+                let inc = c.increment(se, dt, self.tau0);
+                thick[i] = self.thickness(c.h0, c.eps + inc.de);
+                dvol[i] = if natural { thick[i] * inc.dde_dse } else { c.h0 * inc.dde_dse };
+            }
+            let (r, partly) = self.submergence_relief(t_new, &thick);
+            let gap: Vec<f64> = r.iter().zip(&relief).map(|(a, b)| a - b).collect();
+            let drelief = gap.iter().fold(0.0, |m: f64, g| m.max(g.abs()));
+            // residual of the linear system at this iterate
+            for i in 0..n {
+                let mut au = di[i] * u[i];
+                if i > 0 {
+                    au += lo[i] * u[i - 1];
+                }
+                if i < n - 1 {
+                    au += up[i] * u[i + 1];
+                }
+                f[i] = base[i] - store[i] / dt * relief[i] - au;
+            }
+            let Some((du, dr)) = newton_with_relief(&tri, &f, &store, &dvol, dt, &gap, &partly) else {
+                return Err("singular submergence coupling".into());
+            };
+            let mut dmax: f64 = 0.0;
+            for (ui, d) in u.iter_mut().zip(&du) {
+                *ui += d;
+                dmax = dmax.max(d.abs());
+            }
+            if !dmax.is_finite() {
+                return Err("Newton diverged".into());
+            }
+            if dmax < 1e-9 && drelief < RELIEF_TOL {
+                self.commit_terzaghi(&u, &dsig, dt);
+                return Ok(it);
+            }
+            for (r, d) in relief.iter_mut().zip(&dr) {
+                *r += d;
+            }
+        }
+        Err("Newton did not converge".into())
+    }
+
+    /// Integrate the constitutive model of every cell over the step at the
+    /// effective stress that belongs to `u` and `dsig`, and store the state.
+    fn commit_terzaghi(&mut self, u: &[f64], dsig: &[f64], dt: f64) {
+        let tau0 = self.tau0;
+        for ((c, &ui), &ds) in self.cells.iter_mut().zip(u).zip(dsig) {
+            let s = (c.sig_tot0 + ds - c.u_hydro - ui).max(SE_MIN);
+            let inc = c.increment(s, dt, tau0);
+            c.eps += inc.de;
+            c.eps_vp += inc.dvp;
+            c.sig_eff = s;
+            c.u = ui;
+            c.dsig = ds;
+        }
     }
 
     fn advance(&mut self, t: f64, dt: f64, depth: u32) -> Result<(), Error> {
@@ -1027,8 +1315,10 @@ mod tests {
             gamma_unsat: 15.0,
             gamma_sat: 15.0,
             model: Material::abc(a, b, c),
-            kv,
-            kh,
+            kv: Some(kv),
+            kh: Some(kh),
+            cv: None,
+            ch: None,
             ck: None,
             precon: Precon::Ocr(ocr),
         }

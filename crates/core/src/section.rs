@@ -6,7 +6,7 @@
 //! interact only through the spread of the strip loads. There is no
 //! horizontal flow between verticals and no lateral deformation.
 
-use crate::column::{record_at, Bottom, Layer, Model, Profile, Pvd, Record, Soil, StrainType};
+use crate::column::{record_at, storage_from_kv, Bottom, Consolidation, Layer, Model, Profile, Pvd, Record, Soil, StrainType};
 use crate::error::{non_negative, positive, require, Error};
 use crate::load::StripLoad;
 
@@ -52,6 +52,8 @@ pub struct Section {
     /// elevation of the water table
     pub phreatic_level: f64,
     pub strain: StrainType,
+    /// consolidation model of all verticals
+    pub consolidation: Consolidation,
     pub bottom: Bottom,
     pub drains: Option<DrainZone>,
     pub loads: Vec<StripLoad>,
@@ -95,8 +97,12 @@ impl Section {
         check_polyline("surface", &self.surface)?;
         require(!self.layers.is_empty(), || "section has no layers".into())?;
         for l in &self.layers {
-            l.soil.validate(self.strain)?;
+            l.soil.validate(self.strain, self.consolidation)?;
             check_polyline(&format!("base of layer '{}'", l.soil.name), &l.base)?;
+        }
+        if self.consolidation == Consolidation::Terzaghi {
+            // one rule for the whole section, so that all verticals agree
+            storage_from_kv(self.layers.iter().map(|l| &l.soil))?;
         }
         require(self.phreatic_level.is_finite(), || "phreatic level must be a finite number".into())?;
         require(positive(self.dz), || format!("cell size dz must be positive, got {}", self.dz))?;
@@ -121,7 +127,8 @@ impl Section {
         let layers = self.profile(x);
         require(!layers.is_empty(), || format!("no soil at x = {x}"))?;
         let phreatic = (interp(&self.surface, x) - self.phreatic_level).max(0.0);
-        let mut m = Model::new(&layers, phreatic, self.dz, self.strain, self.bottom)?;
+        let mut m =
+            Model::with_consolidation(&layers, phreatic, self.dz, self.strain, self.bottom, self.consolidation)?;
         m.x = x;
         m.submergence = self.submergence;
         if let Some(d) = &self.drains {
@@ -245,8 +252,10 @@ mod tests {
             gamma_unsat: 15.0,
             gamma_sat: 15.0,
             model: Material::abc(b / 10.0, b, b / 20.0),
-            kv,
-            kh: kv,
+            kv: Some(kv),
+            kh: Some(kv),
+            cv: None,
+            ch: None,
             ck: None,
             precon: Precon::Pop(10.0),
         }
@@ -265,6 +274,7 @@ mod tests {
             drains: None,
             loads: vec![load],
             submergence: false,
+            consolidation: Consolidation::Darcy,
             dz: 0.25,
         }
     }

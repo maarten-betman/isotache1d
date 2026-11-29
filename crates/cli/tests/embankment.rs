@@ -46,6 +46,58 @@ fn example_file_equals_core_example() {
     }
 }
 
+/// The example as a Terzaghi case: `consolidation = "terzaghi"`, cv (and
+/// ch for the peat) instead of kv and kh.
+fn terzaghi_text() -> String {
+    let text = example_text()
+        .replace("dz = 0.1 ", "consolidation = \"terzaghi\"\ndz = 0.1 ")
+        .replace("kv = 8.64e-4 ", "cv = 0.05 ")
+        .replace("kh = 1.728e-3 ", "ch = 0.1 ")
+        .replace("kv = 4.32e-5 ", "cv = 0.004 ")
+        .replace("kh = 8.64e-5 ", "# no ch: cv is used ");
+    assert!(text.contains("terzaghi") && text.matches("cv = ").count() == 2 && !text.contains("\nkv = "));
+    text
+}
+
+/// A Terzaghi case file gives the section that the core would build, and
+/// the settings and soil keys are checked against each other.
+#[test]
+fn terzaghi_case_file() {
+    let case = Case::from_toml(&terzaghi_text()).unwrap();
+    assert_eq!(case.section.consolidation, isotache1d::Consolidation::Terzaghi);
+    let (peat, clay) = (&case.section.layers[0].soil, &case.section.layers[1].soil);
+    assert_eq!((peat.cv, peat.ch, peat.kv, peat.kh), (Some(0.05), Some(0.1), None, None));
+    assert_eq!((clay.cv, clay.ch, clay.kv, clay.kh), (Some(0.004), None, None, None));
+
+    let mut section = example_section();
+    section.consolidation = isotache1d::Consolidation::Terzaghi;
+    for (l, (cv, ch)) in section.layers.iter_mut().zip([(0.05, Some(0.1)), (0.004, None)]) {
+        l.soil.kv = None;
+        l.soil.kh = None;
+        l.soil.cv = Some(cv);
+        l.soil.ch = ch;
+    }
+    let from_file = case.run().unwrap();
+    let from_code = section.run(&case.xs, &case.times, case.dt0, case.growth, case.dt_max).unwrap();
+    assert_eq!(from_file.settlement, from_code.settlement);
+    assert!(from_file.settlement[6][3] > 1.0);
+    // Monte Carlo runs on it: the variation of kv and kh acts on cv and ch
+    assert!(case.run_monte_carlo().is_ok());
+
+    // the default is Darcy, and each model rejects the keys of the other
+    assert_eq!(Case::load(&example_path()).unwrap().section.consolidation, isotache1d::Consolidation::Darcy);
+    let message = |text: &str| match Case::from_toml(text) {
+        Err(CliError::Model(Error::InvalidInput(msg))) => msg,
+        other => panic!("expected InvalidInput, got {:?}", other.map(|c| c.xs)),
+    };
+    assert!(message(&example_text().replace("kv = 8.64e-4 ", "cv = 0.05 ")).contains("only used with Terzaghi"));
+    assert!(message(&terzaghi_text().replace("cv = 0.004 ", "")).contains("cv is required"));
+    assert!(message(&terzaghi_text().replace("cv = 0.05 ", "cv = 0.05\nck = 0.5 ")).contains("ck cannot be used"));
+    assert!(message(&terzaghi_text().replace("cv = 0.05 ", "cv = 0.05\nkv = 1e-4 ")).contains("for every soil"));
+    let unknown = Case::from_toml(&terzaghi_text().replace("\"terzaghi\"", "\"biot\""));
+    assert!(matches!(unknown, Err(CliError::Parse(msg)) if msg.contains("darcy") && msg.contains("terzaghi")));
+}
+
 #[test]
 fn output_files() {
     let mut case = Case::load(&example_path()).unwrap();

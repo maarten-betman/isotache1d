@@ -424,8 +424,9 @@ mod isotache_settlement {
 
     /// Monte Carlo over the soils that have a `variation` table.
     ///
-    /// Each soil's `variation` gives coefficients of variation for kv, kh,
-    /// b, c and pop around the values in the case. `realisations`, `seed`
+    /// Each soil's `variation` gives coefficients of variation for kv, kh
+    /// (with Terzaghi consolidation they act on cv, ch), b, c and pop
+    /// around the values in the case. `realisations`, `seed`
     /// and `residual` (a pair of times: also report the settlement between
     /// them) override the `[monte_carlo]` table of the case. The same seed
     /// gives the same result. Returns a MonteCarloResult with `p5`, `p50`
@@ -457,7 +458,8 @@ mod isotache_settlement {
     ///
     /// `plates`: rows of x, t, settlement[, weight] (list or 2D array), or
     /// the path of a CSV file. `soils`: names of the soils to fit, default
-    /// all. `params`: any of "k" (kv and kh together), "b", "c"
+    /// all. `params`: any of "k" (kv and kh together; with
+    /// Terzaghi consolidation cv and ch), "b", "c"
     /// (multipliers) and "pop" (shift in kPa) per soil, default k and pop.
     #[pyfunction]
     #[pyo3(signature = (case, plates, soils=None, params=None))]

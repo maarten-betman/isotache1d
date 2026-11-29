@@ -65,7 +65,7 @@ enum Command {
 
 #[derive(Clone, Copy, PartialEq, ValueEnum)]
 enum FitKind {
-    /// multiplier on kv and kh together
+    /// multiplier on kv and kh together (with Terzaghi consolidation: cv and ch)
     K,
     /// multiplier on b (or CR)
     B,

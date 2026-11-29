@@ -86,6 +86,38 @@ def test_errors():
         iso.fit(EXAMPLE, [[0.0, 10.0, 0.1]] * 5, params=["kv"])
 
 
+def test_terzaghi_consolidation():
+    # the dict has the keys of the TOML file: settings.consolidation, soil.cv, soil.ch
+    case = example_dict()
+    case["settings"]["consolidation"] = "terzaghi"
+    for soil, cv in zip(case["soil"], [0.05, 0.004]):
+        del soil["kv"], soil["kh"]
+        soil["cv"] = cv
+    case["soil"][0]["ch"] = 0.1
+    res = iso.run(case)
+    assert np.all(np.diff(res.settlement[6]) > 0) and res.settlement[6, -1] > 1.0
+    assert res.u_avg[6, 0] > res.u_avg[6, -1] >= 0.0
+
+    # twice the cv: the same pore pressure at half the time, without drains
+    case["drains"]["x_min"], case["drains"]["x_max"] = 100.0, 101.0
+    case["load"] = case["load"][:1]
+    slow = iso.column(case, 0.0, t_end=400.0)
+    for soil in case["soil"]:
+        soil["cv"] *= 2
+        soil.pop("ch", None)
+    fast = iso.column(case, 0.0, t_end=200.0)
+    assert slow.u_avg[-1] > 1.0 and slow.u_avg[-1] == pytest.approx(fast.u_avg[-1], rel=0.01)
+
+    # each consolidation model rejects the keys of the other
+    case["settings"]["consolidation"] = "darcy"
+    with pytest.raises(ValueError, match="only used with Terzaghi"):
+        iso.run(case)
+    case = example_dict()
+    case["settings"]["consolidation"] = "terzaghi"
+    with pytest.raises(ValueError, match="cv is required"):
+        iso.run(case)
+
+
 def test_fit_recovers_known_parameters(tmp_path):
     # readings from a case with the peat twice as permeable and POP + 5 kPa
     truth = example_dict()

@@ -1,7 +1,8 @@
 //! Monte Carlo over soil parameters.
 //!
 //! Per soil and per realisation one value is drawn for each of: the
-//! permeability (kv and kh move together), b, c and POP. The value in the
+//! permeability (kv and kh move together; with Terzaghi consolidation the
+//! same factors act on cv and ch), b, c and POP. The value in the
 //! section is the mean; the spread is a coefficient of variation.
 //!
 //! - kv, kh, b, c: lognormal with the given mean and coefficient of
@@ -170,8 +171,16 @@ impl MonteCarlo {
         let mut clamped = false;
         for ((name, v), d) in self.variations.iter().zip(draws) {
             for soil in out.layers.iter_mut().map(|l| &mut l.soil).filter(|s| &s.name == name) {
-                soil.kv *= lognormal_factor(v.kv, d.k);
-                soil.kh *= lognormal_factor(v.kh, d.k);
+                // The permeability variation acts on whatever sets the rate
+                // of consolidation: kv and kh, and with Terzaghi cv and ch.
+                // kv and cv move together, so their ratio (the storage) stays.
+                let (fv, fh) = (lognormal_factor(v.kv, d.k), lognormal_factor(v.kh, d.k));
+                for k in soil.kv.iter_mut().chain(&mut soil.cv) {
+                    *k *= fv;
+                }
+                for k in soil.kh.iter_mut().chain(&mut soil.ch) {
+                    *k *= fh;
+                }
                 let (a, b, c) = match &mut soil.model {
                     Material::Abc(m) => (m.a, &mut m.b, &mut m.c),
                     Material::NenBjerrum(m) => (m.rr, &mut m.cr, &mut m.c_alpha),
@@ -424,6 +433,71 @@ mod tests {
         let width = |p: Percentiles| (p.p95 - p.p5) / p.p50;
         assert!(width(early) > 3.0 * width(late), "early {early:?}, late {late:?}");
         assert!(res.residual.is_none());
+    }
+
+    /// The example with Terzaghi consolidation.
+    fn terzaghi_section() -> Section {
+        let mut s = section();
+        s.consolidation = crate::Consolidation::Terzaghi;
+        for (l, (cv, kv)) in s.layers.iter_mut().zip([(0.05, 2e-4), (0.004, 1e-5)]) {
+            l.soil.kv = Some(kv);
+            l.soil.kh = None;
+            l.soil.cv = Some(cv);
+        }
+        s.layers[0].soil.ch = Some(0.1);
+        s
+    }
+
+    /// With Terzaghi the permeability variation acts on cv and ch. kv, when
+    /// given, moves with cv, so the storage ratio between the layers stays.
+    /// The other parameters get the factors they get with Darcy.
+    #[test]
+    fn permeability_variation_acts_on_cv_with_terzaghi() {
+        let v = Variation { kv: 0.5, kh: 0.3, b: 0.1, c: 0.1, pop: 0.1 };
+        let mc = MonteCarlo { realisations: 1, seed: 3, variations: vec![("peat".into(), v)], residual: None };
+        let d = Draw { k: 0.7, b: -0.2, c: 0.4, pop: 1.1 };
+        let base = terzaghi_section();
+        let (out, _) = mc.realise(&base, &[d]);
+        let (p0, p1) = (&base.layers[0].soil, &out.layers[0].soil);
+        let (fv, fh) = (lognormal_factor(0.5, 0.7), lognormal_factor(0.3, 0.7));
+        assert!(fv != 1.0 && fh != fv);
+        assert_eq!(p1.cv, Some(0.05 * fv));
+        assert_eq!(p1.ch, Some(0.1 * fh));
+        assert_eq!(p1.kv, Some(2e-4 * fv));
+        assert_eq!(p1.kh, None);
+        assert!((p1.kv.unwrap() / p1.cv.unwrap() / (p0.kv.unwrap() / p0.cv.unwrap()) - 1.0).abs() < 1e-14);
+        // b, c and POP as in a Darcy section with the same draw
+        let (darcy, _) = mc.realise(&section(), &[d]);
+        assert_eq!(p1.model, darcy.layers[0].soil.model);
+        assert!(matches!((p1.precon, darcy.layers[0].soil.precon), (Precon::Pop(x), Precon::Pop(y)) if x == y));
+        // the clay has no variation
+        assert_eq!((out.layers[1].soil.cv, out.layers[1].soil.kv), (base.layers[1].soil.cv, base.layers[1].soil.kv));
+    }
+
+    /// Terzaghi: no variation is the deterministic run, bit for bit, and
+    /// permeability alone changes the rate, not the end value.
+    #[test]
+    fn terzaghi_zero_variation_and_rate() {
+        let s = terzaghi_section();
+        let times = [60.0, 10_000.0];
+        let go = |v: Variation| {
+            let mc = MonteCarlo {
+                realisations: 40,
+                seed: 1,
+                variations: vec![("peat".into(), v), ("clay".into(), v)],
+                residual: None,
+            };
+            monte_carlo(&s, &[0.0], &times, EXAMPLE_DT0, EXAMPLE_GROWTH, EXAMPLE_DT_MAX, &mc).unwrap()
+        };
+        let det = s.run(&[0.0], &times, EXAMPLE_DT0, EXAMPLE_GROWTH, EXAMPLE_DT_MAX).unwrap();
+        let fixed = go(Variation::default());
+        for (p, want) in fixed.settlement[0].iter().zip(&det.settlement[0]) {
+            assert_eq!((p.p5, p.p50, p.p95), (*want, *want, *want));
+        }
+        let res = go(Variation { kv: 0.5, kh: 0.5, ..Variation::default() });
+        let width = |p: Percentiles| (p.p95 - p.p5) / p.p50;
+        let (early, late) = (res.settlement[0][0], res.settlement[0][1]);
+        assert!(width(early) > 0.02 && width(early) > 3.0 * width(late), "early {early:?}, late {late:?}");
     }
 
     /// Extreme spread pushes b and POP against their limits; that is

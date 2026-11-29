@@ -22,8 +22,10 @@ pub fn example_section() -> Section {
         gamma_unsat: 10.5,
         gamma_sat: 10.5,
         model: Material::abc(0.03, 0.30, 0.020),
-        kv: 1e-8 * ms_to_md,
-        kh: 2e-8 * ms_to_md,
+        kv: Some(1e-8 * ms_to_md),
+        kh: Some(2e-8 * ms_to_md),
+        cv: None,
+        ch: None,
         ck: None,
         precon: Precon::Pop(10.0),
     };
@@ -32,8 +34,10 @@ pub fn example_section() -> Section {
         gamma_unsat: 15.0,
         gamma_sat: 15.0,
         model: Material::abc(0.012, 0.12, 0.006),
-        kv: 5e-10 * ms_to_md,
-        kh: 1e-9 * ms_to_md,
+        kv: Some(5e-10 * ms_to_md),
+        kh: Some(1e-9 * ms_to_md),
+        cv: None,
+        ch: None,
         ck: None,
         precon: Precon::Pop(10.0),
     };
@@ -69,6 +73,7 @@ pub fn example_section() -> Section {
             StripLoad::trapezoid(90.0, -14.0, -5.0, 5.0, 14.0, 36.0),
         ],
         submergence: false,
+        consolidation: Consolidation::Darcy,
         dz: 0.1,
     }
 }
