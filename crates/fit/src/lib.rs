@@ -1,7 +1,8 @@
 //! Calibration of a cross-section on settlement plates.
 //!
 //! Fit parameters act per soil:
-//! - `Permeability`: multiplier on `kv` and `kh` together
+//! - `Permeability`: multiplier on `kv` and `kh` together; with Terzaghi
+//!   consolidation on `cv` and `ch` (and on a `kv`, `kh` that is given)
 //! - `B`: multiplier on b (or CR)
 //! - `C`: multiplier on c (or C_alpha)
 //! - `Pop`: shift added to POP [kPa]
@@ -143,8 +144,10 @@ pub fn apply(section: &Section, params: &[FitParam], values: &[f64]) -> Result<S
             found = true;
             match p.kind {
                 ParamKind::Permeability => {
-                    soil.kv *= v;
-                    soil.kh *= v;
+                    // with Terzaghi the rate is set by cv and ch
+                    for k in [&mut soil.kv, &mut soil.kh, &mut soil.cv, &mut soil.ch].into_iter().flatten() {
+                        *k *= v;
+                    }
                 }
                 ParamKind::B => match &mut soil.model {
                     Material::Abc(m) => m.b *= v,

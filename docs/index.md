@@ -96,7 +96,7 @@ file `LICENSE` in the repository.
 ## References
 
 - Den Haan, E.J. (1996). A compression model for non-brittle soft clays and
-  peat. *Géotechnique* 46(1).
+  peat. *Géotechnique* 46(1), 1-16.
 - Hansbo, S. (1981). Consolidation of fine-grained soils by prefabricated
   drains. *Proceedings of the 10th International Conference on Soil
-  Mechanics and Foundation Engineering*, Stockholm, Vol. 3. Balkema.
+  Mechanics and Foundation Engineering*, Stockholm, Vol. 3, 677-682.

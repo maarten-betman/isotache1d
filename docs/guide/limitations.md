@@ -99,10 +99,45 @@ spread of the strip loads with depth. Everything else is one-dimensional.
 
 ## Flow and drains
 
-- **Darcy flow of saturated soil.** There is no Terzaghi consolidation
-  coefficient as input and no compressibility of pore water. Soil above
-  the water table follows the same flow equations as soil below it; there
-  is no unsaturated flow.
+- **Saturated soil.** There is no compressibility of pore water. Soil
+  above the water table follows the same flow equations as soil below it;
+  there is no unsaturated flow.
+- **Two consolidation models**, chosen with `settings.consolidation`:
+  Darcy flow coupled to the compression law (the default, input `kv` and
+  `kh`) and Terzaghi consolidation (input `cv` and `ch`). The points below
+  on the Terzaghi model do not apply to Darcy. See
+  [Consolidation and vertical drains](../theory/consolidation.md).
+- **Terzaghi: not coupled.** The pore pressure follows linear diffusion
+  and the compression law is applied afterwards. Creep produces no excess
+  pore pressure, and a soil that becomes softer past its preconsolidation
+  stress does not consolidate more slowly. In the Darcy model creep holds
+  some excess pore pressure up late in the process; here it does not.
+  Unloading and reloading
+  consolidate at the same rate as virgin loading.
+- **Terzaghi: constant `cv` and `ch`.** One value per soil for all
+  stresses and strains. In the soil it changes with stress and drops
+  sharply at the preconsolidation stress; the value must be chosen for
+  the stress range of the project. `ck` is rejected with Terzaghi.
+- **Terzaghi: fixed flow geometry.** The cell thickness in the flow
+  equation is the initial one, also with natural strain. The drainage
+  length does not shorten with settlement, so the faster consolidation
+  that the Darcy model with natural strain gets from the shorter flow
+  path is absent.
+- **Terzaghi: layer boundaries.** `cv` does not give the permeability.
+  Without `kv` all soils of a vertical get the same compressibility, so a
+  layer with a ten times higher `cv` counts as ten times more permeable.
+  This is wrong where layers differ much in stiffness, such as sand
+  between clay layers. Give `kv` for every soil in that case. A mix of
+  soils with and without `kv` is rejected.
+- **Terzaghi: well resistance needs `kh`** for every soil that the drain
+  crosses.
+- **Terzaghi is not the Terzaghi model of MSettle.** MSettle 8.2
+  multiplies the drained settlement by a degree of consolidation; this
+  model solves the pore pressure per cell. The settlement during
+  consolidation differs between the two methods: by up to 0.13 m on a
+  final settlement of 1.12 m in the single-layer comparison on the page
+  [Consolidation and vertical drains](../theory/consolidation.md), where
+  the hand method was computed by a script, not with MSettle.
 - **The surface is always drained.** Only the bottom boundary can be
   chosen.
 - **Hansbo's equal-strain sink.** The drain is a sink term per cell, not a
@@ -118,8 +153,8 @@ spread of the strip loads with depth. Everything else is one-dimensional.
 - **`ck` with OCR at the surface is rejected.** In a layer at the surface
   that is defined with OCR, `ck` gives a settlement that keeps falling
   with smaller `dz`, so the input is refused. Use POP there.
-- **Permeability change** is only the log-linear `ck` relation with
-  strain, \( k = k_0 \, 10^{-\varepsilon/c_k} \), with the strain of the
+- **Permeability change** (Darcy only) is only the log-linear `ck`
+  relation with strain, \( k = k_0 \, 10^{-\varepsilon/c_k} \), with the strain of the
   chosen strain measure. With natural strain this is not the usual
   e-log k law, which is linear in void ratio and so in linear strain;
   According to the MSettle manual, D-Settlement's predecessor uses linear
@@ -188,7 +223,9 @@ What has been checked, with the numbers, is on the
 - **Closed-form solutions**: Terzaghi consolidation, a ramp load, radial
   consolidation to drains, creep at constant stress, submergence and the
   strip load stresses. These are tests in the repository with fixed
-  tolerances.
+  tolerances. The Terzaghi consolidation model has its own set, with a
+  two-layer solution and a comparison with the Darcy model at constant
+  stiffness (`crates/core/tests/terzaghi_model.rs`).
 - **MSettle manual benchmarks**: the benchmarks that this model can
   express were rebuilt from the tables printed in the manual (Visschedijk
   and Trompille, 2009). According to `benchmarks/README.md` the strip load
@@ -202,6 +239,9 @@ What has been checked, with the numbers, is on the
 
 What has not been checked:
 
+- **No MSettle or D-Settlement result with Terzaghi consolidation.** The
+  Terzaghi benchmarks of the MSettle manual have not been rebuilt, and
+  MSettle's Terzaghi model is a different method.
 - **No comparison with D-Settlement on a full embankment case.** No input
   or output files of D-Settlement were available. The drain formulation is
   the part most likely to differ: D-Settlement solves the drain as a

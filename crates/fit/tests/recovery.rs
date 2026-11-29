@@ -131,10 +131,32 @@ fn apply_changes_only_the_named_soil() {
     ];
     let out = apply(&base, &params, &[2.0, 5.0]).unwrap();
     let (peat0, peat1) = (&base.layers[0].soil, &out.layers[0].soil);
-    assert_eq!((peat1.kv, peat1.kh), (2.0 * peat0.kv, 2.0 * peat0.kh));
+    assert_eq!((peat1.kv, peat1.kh), (peat0.kv.map(|k| 2.0 * k), peat0.kh.map(|k| 2.0 * k)));
     assert!(matches!(peat1.precon, Precon::Pop(p) if p == 15.0));
     assert_eq!(out.layers[1].soil.kv, base.layers[1].soil.kv);
     assert_eq!(out.layers[1].soil.model, base.layers[1].soil.model);
+}
+
+/// With Terzaghi consolidation the permeability multiplier acts on cv and
+/// ch; a kv that is given moves along, so the storage ratio stays.
+#[test]
+fn permeability_multiplier_acts_on_cv_with_terzaghi() {
+    let mut base = section();
+    base.consolidation = isotache1d::Consolidation::Terzaghi;
+    for (l, kv) in base.layers.iter_mut().zip([Some(1e-4), Some(2e-5)]) {
+        l.soil.kv = kv;
+        l.soil.kh = None;
+        l.soil.cv = Some(4e-3);
+    }
+    base.layers[0].soil.ch = Some(8e-3);
+    let params = vec![FitParam::new(&base, "peat", ParamKind::Permeability).unwrap()];
+    let out = apply(&base, &params, &[2.0]).unwrap();
+    let peat = &out.layers[0].soil;
+    assert_eq!((peat.cv, peat.ch, peat.kv, peat.kh), (Some(8e-3), Some(1.6e-2), Some(2e-4), None));
+    assert_eq!(out.layers[1].soil.cv, Some(4e-3));
+    // twice the cv: less excess pore pressure left after 30 days
+    let run = |s: &Section| s.run(&[0.0], &[30.0], GRID.dt0, GRID.growth, GRID.dt_max).unwrap().u_avg[0][0];
+    assert!(run(&out) < run(&base));
 }
 
 #[test]

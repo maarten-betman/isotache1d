@@ -1,7 +1,12 @@
 # Consolidation and vertical drains
 
 This page gives the background of the consolidation part of the model and
-then states what `crates/core/src/column.rs` solves. The compression law is
+then states what `crates/core/src/column.rs` solves. The model has two
+consolidation models. Darcy flow coupled to the compression law is the
+default, and most of this page describes it. Terzaghi consolidation with a
+coefficient of consolidation per soil is the second; see
+[The Terzaghi consolidation model](#the-terzaghi-consolidation-model). The
+compression law is
 on the page [Compression and creep](constitutive.md), the stress increase
 and submergence on [Loads, stress distribution and submergence](loads.md),
 and the solver on [Numerical method](numerics.md).
@@ -36,10 +41,17 @@ All soil behaviour is in the single constant \( c_v \). The degree of
 consolidation then depends only on the time factor
 \( T_v = c_v t / H^2 \), with \( H \) the drainage length.
 
-This model keeps assumptions 1 and 2 and Darcy's law. It drops the constant
-permeability, the linear compression law without creep, the small strains
-and the constant load. A coefficient of consolidation is therefore not an
-input and does not appear in the code.
+The default model (`settings.consolidation = "darcy"`) keeps assumptions 1
+and 2 and Darcy's law. It drops the constant permeability, the linear
+compression law without creep, the small strains and the constant load. A
+coefficient of consolidation is therefore not an input of that model. The
+sections that follow describe it.
+
+With `settings.consolidation = "terzaghi"` the model keeps assumptions 1 to
+5 for the pore pressure, with \( c_v \) as input, and drops only
+assumption 6. The compression law is then applied to the effective stress
+that results. See
+[The Terzaghi consolidation model](#the-terzaghi-consolidation-model).
 
 ## The storage equation that is solved
 
@@ -482,6 +494,501 @@ depth), when the drains are installed after loading has started, when the
 load is a ramp, or when the soil is non-linear or creeps. The sink
 formulation needs none of these restrictions.
 
+## The Terzaghi consolidation model
+
+With `settings.consolidation = "terzaghi"` each soil gets a coefficient of
+consolidation `cv` and, for the flow to drains, `ch` [m2/day]. `ch` is
+`cv` when it is not given. This is the value that oedometer tests,
+dissipation tests and most site reports give. A value in m2/year or m2/s
+must be converted to m2/day.
+
+### Equation
+
+The excess pore pressure follows linear diffusion with a source for the
+load and a sink for the drains:
+
+\[
+\frac{\partial u}{\partial t}
+= c_v \frac{\partial^2 u}{\partial z^2}
+- \frac{8\, c_h}{\mu\, D_e^2}\,(u - u_d)
++ \frac{\partial \sigma}{\partial t}
+\]
+
+\( \sigma \) is the total stress: the load \( \Delta\sigma(t) \) and, when
+submergence is on, minus the relief. The first term is Terzaghi's equation
+of the first section. The second is the differential form of Hansbo's
+solution, as in [The drain as a sink term](#the-drain-as-a-sink-term). The
+third lets the load change in time, so ramps and stages need no separate
+formula.
+
+The equation does not contain the strain. The pore pressure is computed
+first, and the compression law is then integrated at the effective stress
+that follows from it:
+
+\[
+\sigma' = \sigma_{tot,0} + \Delta\sigma(t) - u_{hydro} - u
+\]
+
+The strain does not act back on the pore pressure. This is Terzaghi's
+theory: the soil that stores the water is linear, whatever the compression
+law does with the stress afterwards.
+
+### Discrete form
+
+The unknown is again \( u_i \) per cell at the end of the step, with
+backward Euler. For cell \( i \):
+
+\[
+m_{v,i}\, h_{0,i}\, \frac{u_i - u_i^{old} - \Delta\sigma_i^{step}}{\Delta t}
+= - \sum_{j = i \pm 1} T_{ij}\,(u_i - u_j) - S_i\,(u_i - u_d)
+\]
+
+\[
+T_{i,i+1} = \frac{1}{\dfrac{h_{0,i}}{2\, c_{v,i}\, m_{v,i}}
++ \dfrac{h_{0,i+1}}{2\, c_{v,i+1}\, m_{v,i+1}}},
+\qquad
+S_i = \frac{8\, c_{h,i}\, m_{v,i}}{\mu_i\, D_e^2}\; h_{0,i}
+\]
+
+\( \Delta\sigma_i^{step} \) is the change of the total stress in the cell
+over the step. The transmissibility is that of the Darcy model with
+\( c_v m_v \) in place of \( k_v/\gamma_w \), and the sink is that of the
+Darcy model with \( c_h m_v \) in place of \( k_h/\gamma_w \). The boundary
+conditions, the load timing, the time grid, the drain length, the
+installation time and the vacuum are those of the Darcy model.
+
+Differences with the Darcy step:
+
+- The system is linear in \( u \). One tridiagonal solve gives the step.
+  There is no Newton iteration and no step can fail to converge, except
+  with submergence (see below).
+- The geometry is the initial one, \( h_0 \), also with natural strain.
+  The drainage length does not shorten with settlement.
+- \( u \) is not limited. The effective stress is kept above
+  \( 10^{-3} \) kPa for the compression law only.
+- After the solve, each cell gets the backward Euler strain increment of
+  the compression law at its new effective stress, with the implicit creep
+  increment of [Numerical method](numerics.md).
+
+### Layer boundaries
+
+Inside one soil \( m_v \) drops out of the equation. At a boundary between
+two soils it does not. The flux through the boundary is
+\( (k_v/\gamma_w)\,\partial u/\partial z = c_v m_v\,\partial u/\partial z \),
+so the ratio of the two permeabilities is needed, and \( c_v \) alone does
+not give it. The rule is:
+
+- **No soil gives `kv`.** All soils get the same \( m_v \). The ratio of
+  the permeabilities at a boundary is then the ratio of the \( c_v \)
+  values.
+- **Every soil gives `kv`.** Each soil gets
+  \( m_v = k_v / (c_v\, \gamma_w) \). The flux at a boundary then follows
+  the permeabilities, and each layer keeps its own \( c_v \).
+- **Some soils give `kv` and some do not.** The case is rejected.
+
+Only the ratios of \( m_v \) between the soils of one vertical matter. In
+a vertical with one soil, `kv` makes no difference.
+
+The first rule is an assumption about the soil, not a property of
+Terzaghi's theory. It says that a layer with a ten times higher \( c_v \)
+is ten times more permeable. That is wrong for a stiff, permeable layer
+next to a soft one: sand between clay layers has a high \( c_v \) mostly
+through its stiffness. When the layers differ much in stiffness, give
+`kv` for every soil.
+
+Both rules are checked against the exact solution of a two-layer column
+(test `two_layers_against_eigenfunctions`).
+
+### Drains
+
+The sink uses \( c_h \) and the same \( \mu \) and \( D_e \) as the Darcy
+model. Smear enters through the ratio `kh_ks` and needs no permeability.
+Well resistance does: the term \( \pi z (2l - z)\, k_h/q_w \) contains
+\( k_h \) itself. A drain with `qw` therefore needs `kh` for every soil
+that the drain crosses. Without `qw`, `kh` is not used.
+
+Drains over part of the depth, the installation time and the vacuum work
+as described under [Vertical drains](#vertical-drains), because the sink
+is a term in the same equation. With a constant \( \lambda \) the model
+gives Carrillo's product rule, see
+[Combined vertical and radial flow](#combined-vertical-and-radial-flow).
+
+### Combination with creep
+
+Terzaghi's theory has no creep. In the isotache model creep runs during
+and after consolidation (Den Haan, 1996). The two are combined in the
+simplest way: the pore pressure from the diffusion equation sets the
+effective stress, and the compression law, creep included, is integrated
+at that stress.
+
+What this leaves out:
+
+- Creep produces no excess pore pressure. In the Darcy model the creep
+  rate is a source of water; it holds the pore pressure up and slows the
+  last part of consolidation. Here the pore pressure decays as the
+  closed forms say.
+- A change of stiffness does not change the rate. In the Darcy model a
+  cell that passes its preconsolidation stress becomes softer and its
+  consolidation slows down. Here the rate is set by `cv` alone.
+- Unloading and reloading consolidate at the same rate as virgin loading.
+
+The settlement at a given degree of consolidation still follows the
+compression law per cell, with the local effective stress. Cells near a
+drained boundary are at their final stress early and yield early. The
+settlement is therefore not the degree of consolidation times a final
+settlement; see [The degree of consolidation applied to the
+load](#the-degree-of-consolidation-applied-to-the-load).
+
+### Submergence
+
+Submergence can be used with the Terzaghi model. The relief lowers the
+total stress and depends on the settlement, so it enters the source term
+\( \partial\sigma/\partial t \). The pore pressure and the relief are then
+solved together with the Newton step of the Darcy model, see
+[Numerical method](numerics.md). The storage in that step is
+\( m_v h_0 \) and does not come from the compression law.
+
+### What is rejected
+
+- `ck` with Terzaghi: \( c_v \) is constant.
+- `cv` or `ch` with Darcy, so that a value is never silently ignored.
+- `cv` missing with Terzaghi.
+- `kv` for some soils only, see [Layer boundaries](#layer-boundaries).
+- `qw` without `kh` for a soil that the drain crosses.
+
+In a fit, the permeability multiplier acts on `cv` and `ch`. In a Monte
+Carlo run the permeability variation does the same. See
+[Calibration and Monte Carlo](probabilistic.md).
+
+### Relation to the Darcy model
+
+The Darcy model has no \( c_v \), but an equivalent value follows from
+its storage. Below the preconsolidation stress the stiffness is
+\( a/\sigma' \). On the virgin line it is close to \( b/\sigma' \); it is
+not exactly that, because the plastic strain is creep and depends on the
+rate. In the chosen strain measure:
+
+\[
+c_v \approx \frac{k_v\, \sigma'}{\gamma_w\, a}
+\quad \text{(overconsolidated)},
+\qquad
+c_v \approx \frac{k_v\, \sigma'}{\gamma_w\, b}
+\quad \text{(virgin)}
+\]
+
+This equivalent \( c_v \) rises with stress, drops by the factor
+\( b/a \) when a cell passes its preconsolidation stress, and drops
+further when `ck` lowers the permeability. One `cv` per soil cannot
+follow that. The value must represent the stress range of the project.
+For a load that takes the soil past its preconsolidation stress, that is
+the value on the virgin line.
+
+When the Darcy model has a constant stiffness, the two models are the
+same. The test `matches_darcy_with_constant_stiffness` runs both on two
+layers with drains over part of the depth, an installation time, a vacuum
+and a ramp, with `kv = cv * mv * gamma_w`.
+
+### Which model to choose
+
+Choose **Terzaghi** when:
+
+- the site data give \( c_v \) and \( c_h \), and no permeability;
+- a calculation made with a degree of consolidation, by hand or with
+  another program, has to be followed;
+- rate and magnitude are to be calibrated apart: `cv` sets the rate and
+  does not depend on a, b and c.
+
+Choose **Darcy** when:
+
+- the permeability is known, or the change of the consolidation rate with
+  stress matters: soft soil that is loaded far past its preconsolidation
+  stress, large strains, `ck`;
+- the pore pressure late in the process matters, where creep holds it up;
+- unloading and reloading are part of the load history.
+
+The limitations of the Terzaghi model are listed in
+[Limitations](../guide/limitations.md).
+
+## The degree of consolidation applied to the load
+
+The classic way to use Terzaghi's theory does not solve a pore pressure
+field. It computes one number per layer, the degree of consolidation
+\( U(t) \), and applies it to the load or to the settlement. Hand
+calculations work this way. This model does not, but the method is
+described here because results are often compared with it.
+
+### The method
+
+1. Compute the degree of consolidation of the layer from closed forms.
+2. Set the effective stress at every depth of the layer to
+
+    \[
+    \sigma'(z,t) = \sigma'_0(z) + U(t)\, \Delta\sigma(z)
+    \]
+
+3. Compute the strain from the compression law at that stress, and sum
+   over the depth.
+
+A second variant skips step 2. It computes the settlement of the layer as
+if it were drained, \( s_{drained}(t) \), creep included, and multiplies:
+\( s(t) = U(t)\, s_{drained}(t) \).
+
+### Closed forms
+
+All of these hold for one layer with constant \( c_v \) and \( c_h \).
+\( d \) is the drainage length: the layer thickness with one drained
+side, half of it with two. \( T_v = c_v t/d^2 \) and
+\( M = \tfrac{\pi}{2}(2m+1) \).
+
+Instant load (Terzaghi 1925, 1943):
+
+\[
+U_v = 1 - \sum_{m=0}^{\infty} \frac{2}{M^2}\, e^{-M^2 T_v}
+\]
+
+For \( U_v < 0.6 \) this is close to \( \sqrt{4 T_v/\pi} \) (Taylor,
+1948).
+
+Load that grows linearly up to \( t_c \) (Olson, 1977), with
+\( T_c = c_v t_c/d^2 \). \( U_v \) is the settlement over the final
+settlement under the full load:
+
+\[
+U_v = \frac{1}{T_c}\left[ T_v - \sum_{m=0}^{\infty} \frac{2}{M^4}
+\left( 1 - e^{-M^2 T_v} \right) \right]
+\quad (T_v \le T_c)
+\]
+
+\[
+U_v = 1 - \frac{1}{T_c} \sum_{m=0}^{\infty} \frac{2}{M^4}
+\left( e^{M^2 T_c} - 1 \right) e^{-M^2 T_v}
+\quad (T_v > T_c)
+\]
+
+These are the expressions of [`olson_ramp`](#olson_ramp), written for
+\( U_v \) instead of \( \bar{u}/q \): during the ramp
+\( U_v = T_v/T_c - \bar{u}/q \), after it \( U_v = 1 - \bar{u}/q \).
+
+Radial flow to drains with equal strain (Barron 1948, Hansbo 1981), with
+\( \mu \) as under [Vertical drains](#vertical-drains):
+
+\[
+U_h = 1 - \exp\left( -\frac{8\, c_h\, t}{\mu\, D_e^2} \right)
+\]
+
+Vertical and radial flow together (Carrillo, 1942):
+
+\[
+1 - U = (1 - U_v)(1 - U_h)
+\]
+
+Several load stages are superposed: each stage gets its own \( U \) from
+its own start time.
+
+### Why it was not chosen
+
+The closed forms cover one homogeneous layer with drains over its full
+depth that work from the start. Every case outside that needs an extra
+rule. Solving the diffusion equation on the cells needs none, uses the
+load, boundary and drain input as it is, and converges to the closed
+forms where they hold. It also gives the pore pressure per cell, so the
+compression law gets the local effective stress.
+
+### Where the results differ
+
+**Pore pressure against depth.** The method gives every depth the same
+share \( U \) of the load. With vertical flow that is not what happens:
+soil near a drained boundary is consolidated long before the middle of
+the layer. With a non-linear compression law the settlement then differs,
+also in one homogeneous layer. See the comparison below.
+
+**Layered profiles.** A closed form needs one \( c_v \) and one drainage
+length. Layers are replaced by an equivalent layer, or each layer gets
+its own drainage length. Neither satisfies the flux condition at the
+boundaries in general. The model solves the layers together, with the
+rule of [Layer boundaries](#layer-boundaries).
+
+**Drains over part of the depth.** The product rule holds for a layer
+with drains over its full depth. Below the drain tip the soil drains
+vertically to the drained zone, which is itself still consolidating. The
+hand method needs an assumption for the drainage length of that zone.
+The model has the sink in the cells above the tip only and the vertical
+flow between the zones in the same equation.
+
+**Installation time.** The product rule assumes that vertical and radial
+flow start together from a uniform pore pressure. With drains installed
+after loading, the pore pressure at installation is no longer uniform.
+A hand calculation usually restarts \( U_h \) at installation for the
+remaining excess pore pressure, which is an approximation. In the model the sink
+is switched on in the step that starts at `t_install`.
+
+**Vacuum.** A vacuum is not a load on the surface. It lowers the pore
+pressure through the drains and is lost in part through the drained top.
+A hand calculation usually treats it as an extra load with the same
+\( U \). The
+model puts the drain pressure \( u_d = -p_{vac} \) in the sink.
+
+No comparison was computed for the last four points. The differences are
+those between a general solution of the equation and a closed form used
+outside its conditions.
+
+### Comparison for one layer
+
+The script `docs/scripts/consolidation_terzaghi.py` computes the hand
+method without the model and compares it with the model. The case is one
+clay layer of 6 m, drained at the top and impervious at the base, with
+the water table at the surface, under an instant uniform load of 40 kPa.
+The parameters are illustrative, not site data.
+
+| Parameter | Value |
+|---|---|
+| unit weight | 15 kN/m3 |
+| a, b, c (linear strain) | 0.02, 0.15, 0.008 |
+| POP | 15 kPa |
+| \( c_v \), \( c_h \) | 0.01, 0.02 m2/day |
+| drains | triangular, spacing 1.5 m, \( d_w \) = 0.066 m, \( d_s \) = 0.15 m, \( k_h/k_s \) = 3, full depth |
+| \( D_e \), \( \mu \) | 1.575 m, 4.064 |
+
+\( T_v = 1 \) is at 3600 days and \( U_h = 0.5 \) at 43.7 days.
+
+The hand calculation takes \( U(t) \) from the closed forms above. It
+divides the layer in sublayers of 0.05 m and sets the stress of each to
+\( \sigma'_0 + U(t)\,q \). For a known stress history the creep law can
+be integrated exactly, which gives the strain
+
+\[
+\varepsilon(t) = a \ln\frac{\sigma'(t)}{\sigma'_0}
++ c \ln\left( 1 + \frac{1}{\tau_0} \int_0^t
+\left( \frac{\sigma'(s)}{\sigma'_{p0}} \right)^{(b-a)/c} ds \right)
+\]
+
+The integral is computed with the trapezium rule. The model runs with
+`dz = 0.05`, `dt0 = 1e-3` and `growth = 1.02`, which gives 617 steps to
+10 000 days.
+
+**Degree of consolidation.** The model value is
+\( 1 - \bar{u}/q \). The two agree in all three variants. The largest
+difference after the first step is 0.0027 with drains only, 0.0024 with
+drains and vertical flow, and 0.0022 with vertical flow only. This is the
+error of the time step.
+
+| t [day] | Drains only, hand | model | Drains and vertical, hand | model | Vertical only, hand | model |
+|---|---|---|---|---|---|---|
+| 10 | 0.1468 | 0.1466 | 0.1975 | 0.1972 | 0.0595 | 0.0593 |
+| 30 | 0.3789 | 0.3781 | 0.4428 | 0.4419 | 0.1030 | 0.1028 |
+| 100 | 0.7955 | 0.7929 | 0.8339 | 0.8315 | 0.1881 | 0.1878 |
+| 300 | 0.9914 | 0.9905 | 0.9942 | 0.9935 | 0.3257 | 0.3253 |
+| 1000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 0.5914 | 0.5904 |
+| 3000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 0.8963 | 0.8941 |
+| 10000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 0.9991 | 0.9989 |
+
+"Drains only" has \( c_v = 10^{-9} \) m2/day.
+
+**Settlement.** "A, stress" is the method above. "A, U x drained" is the
+second variant. "B" is the model. Values in m.
+
+| t [day] | Drains only: A, stress | A, U x drained | B | Vertical only: A, stress | A, U x drained | B |
+|---|---|---|---|---|---|---|
+| 10 | 0.0631 | 0.1161 | 0.0630 | 0.0331 | 0.0470 | 0.0692 |
+| 30 | 0.1940 | 0.3195 | 0.1941 | 0.0506 | 0.0869 | 0.1125 |
+| 100 | 0.6664 | 0.7167 | 0.6637 | 0.0925 | 0.1694 | 0.1945 |
+| 300 | 0.9056 | 0.9456 | 0.9036 | 0.2476 | 0.3107 | 0.3305 |
+| 1000 | 1.0012 | 1.0115 | 1.0002 | 0.6014 | 0.5982 | 0.6294 |
+| 3000 | 1.0611 | 1.0643 | 1.0604 | 0.9217 | 0.9539 | 0.9309 |
+| 10000 | 1.1211 | 1.1221 | 1.1206 | 1.0960 | 1.1211 | 1.0967 |
+
+![Settlement against time for three variants: the hand method with the degree of consolidation on the stress, the hand method with the degree of consolidation times the drained settlement, and the model](../assets/figures/consolidation_terzaghi.png)
+
+What the comparison shows:
+
+- **Drains only.** The pore pressure is uniform over the depth, so
+  \( \sigma'_0 + U q \) is the effective stress of every cell. Method A
+  on the stress and the model are then the same calculation. They differ
+  by at most 0.0027 m, around day 135, and by 0.0005 m at 10 000 days.
+  This is the case where the two should agree, and they do.
+- **Vertical flow only.** The degree of consolidation agrees, the
+  settlement does not. The model is ahead of method A by up to 0.110 m,
+  at day 158: 0.19 m against 0.09 m at 100 days. The soil near the
+  drained top carries the full load early and yields, while method A
+  gives all depths 19 % of the load, which is below the preconsolidation
+  stress almost everywhere. The two meet again when consolidation ends:
+  1.097 m and 1.096 m at 10 000 days.
+- **Drains and vertical flow.** The difference is the same early on,
+  +0.036 m at 10 days and at most +0.045 m around day 17. It is gone at
+  300 days, because the drains make the pore pressure nearly uniform.
+- **U times the drained settlement** differs from the model in all three
+  variants: by up to 0.131 m with drains only (day 26) and 0.093 m with
+  drains and vertical flow (day 23), both too much settlement, and by up
+  to 0.038 m with vertical flow only. With a compression law that is not
+  linear in the stress, a share of the load does not give the same share
+  of the settlement. The drained settlement at 10 000 days is 1.122 m.
+
+For a linear soil without creep all three give \( s(t) = U(t)\,s_\infty \)
+(test `settlement_without_creep`).
+
+### MSettle and D-Settlement
+
+The MSettle 8.2 manual (Visschedijk and Trompille, 2009) was read for
+this section. MSettle is the predecessor of D-Settlement. According to
+the manual:
+
+- The Terzaghi model of MSettle is a degree-of-consolidation method. It
+  does not compute a pore pressure distribution. The layer deformation is
+  the degree of consolidation times the deformation under fully drained
+  conditions, for the Isotache and NEN-Bjerrum models:
+  \( \Delta h = U(t)\, \Delta h_{drained}(\sigma', t) \) (section 15.2.1,
+  equation 19). The effective stress in that calculation disregards the
+  excess pore pressure (section 15.2.4). This is the variant "U times the
+  drained settlement" above, not the Terzaghi model of this page.
+- Layers between drained boundaries are replaced by one fictitious layer
+  with an equivalent coefficient, from
+  \( \sum h_i / \sqrt{c_{v,eq}} = \sum h_i/\sqrt{c_{v,i}} \), and the
+  same for \( c_h \) (section 15.2.2, equation 21).
+- With drains, the influence of drains and dewatering is averaged along
+  a full layer, which the manual calls a limitation "especially
+  important for the layer in which the vertical drain ends" (section
+  1.5.1). Drains are a leakage term \( (\varphi - \varphi_{drain})/\lambda^2 \)
+  in the consolidation equation (section 15.4.1, equation 31). For radial
+  flow the leakage length is
+  \( \lambda^2 = D_e^2 k_y F(n) / (8 k_x) \), with the \( F(n) \) of
+  Barron given under [Vertical drains](#vertical-drains) (section 15.4.2,
+  equation 33). That is the sink of this page without smear and well
+  resistance; equation 33 has no term for either.
+- Submerging with Terzaghi is an initial load reduction from the final
+  settlement (sections 1.5 and 13.7.1).
+- The manual names as limitations of its Terzaghi model, against its
+  Darcy model: the settlement after consolidation always equals the
+  drained settlement, also when unloading followed shortly after
+  loading; the same consolidation period for loading and for
+  un/reloading; and less accuracy with layers of different
+  \( c_v \) and with drains (section 1.5.1). It recommends the Darcy
+  model "under most circumstances".
+
+What follows from this for a comparison:
+
+- A calculation of MSettle with Terzaghi cannot be reproduced exactly
+  with the Terzaghi model of this page. The two agree in the degree of
+  consolidation of one homogeneous layer. They differ in the settlement
+  during consolidation, as the columns "A, U x drained" and "B" of the
+  table show for one case.
+- At layer boundaries the two differ as well. A homogeneous layer in the
+  scaled depth \( z/\sqrt{c_v} \) has a continuous gradient in that
+  depth. That equals the flux condition only when
+  \( m_v \sqrt{c_v} \) is the same in the layers. The rule of this model
+  without `kv` assumes equal \( m_v \). This remark is a derivation made
+  for this page, not a statement of the manual.
+- The Darcy model of MSettle accepts \( c_v \) as input for the storage
+  (manual, section 1.4, version 8.2). That is closer to the Terzaghi
+  model of this page than MSettle's own Terzaghi model is, but the
+  manual text on it was not worked through for this page.
+
+!!! note "What has not been compared"
+    No manual of D-Settlement itself was read, and no MSettle or
+    D-Settlement result with Terzaghi was computed against this model.
+    Whether the present D-Settlement still works as MSettle 8.2 is not
+    known here. The Terzaghi benchmarks of the MSettle manual (3-8, 3-11,
+    3-12, 3-14, 4-9, 4-10) have not been rebuilt.
+
 ## What the model does not have
 
 - **Horizontal flow between verticals.** Each vertical is solved on its
@@ -497,6 +1004,9 @@ formulation needs none of these restrictions.
 - **Gas.** The pore fluid is incompressible. Gas in peat or organic clay,
   which lowers the pore pressure response to a load, is not modelled.
 - **Non-Darcy flow**, such as a threshold gradient.
+- **Coupling in the Terzaghi model.** With
+  `settings.consolidation = "terzaghi"` creep and changes of stiffness
+  produce no pore pressure, and the flow geometry is the initial one.
 - **Drain details**: no free-strain solution, no loss of discharge
   capacity with time or with kinking, no change of drain length with
   settlement, one drain system per section.
@@ -607,6 +1117,28 @@ c_h = \frac{k_h \sigma'}{\gamma_w a} = 0.2039\ \text{m}^2/\text{day},
 
 The test runs to the times at which \( U_h \) is 0.3 and 0.9 and compares
 \( \bar{u}/q \) with 0.7 and 0.1.
+
+### Tests of the Terzaghi model
+
+The tests in `crates/core/tests/terzaghi_model.rs` run the model with
+`Consolidation::Terzaghi`, cells of 0.05 m and a time step that grows by
+1 % per step:
+
+| Test | Compared with |
+|---|---|
+| `instant_load_single_and_double_drainage` | the series for \( \bar{u} \) and \( u(z) \) at \( T_v \) = 0.05, 0.2, 0.8 |
+| `ramp_load_olson` | Olson (1977), \( T_c = 0.2 \) |
+| `radial_flow_hansbo` | \( 1 - \exp(-8 T_h/\mu) \), with \( \mu \) and \( D_e \) written out |
+| `combined_flow_carrillo` | Carrillo's product rule |
+| `two_stages_superpose` | the sum of an instant and a ramp solution |
+| `settlement_without_creep` | \( a \ln(\sigma'/\sigma'_0) \) per cell, with \( u \) from the series |
+| `matches_darcy_with_constant_stiffness` | the Darcy model with `kv = cv * mv * gamma_w` |
+| `two_layers_against_eigenfunctions` | the exact two-layer solution, for both rules at the boundary |
+| `single_soil_kv_makes_no_difference` | the same column without `kv` |
+| `well_resistance_uses_kh` | \( 1 - \exp(-8 T_h/\mu) \) with the well resistance term in \( \mu \) |
+| `submerged_fill_end_state` | the fixed point of the final settlement, and the Darcy model |
+| `submerged_fill_during_consolidation` | the stress balance at every output time |
+| `large_steps_are_stable` | steps far larger than the consolidation time |
 
 ## Check through the Python package
 
@@ -735,6 +1267,9 @@ Notes on the table:
 - Carrillo, N. (1942). Simple two and three dimensional cases in the
   theory of consolidation of soils. *Journal of Mathematics and Physics*,
   21, 1-5.
+- Den Haan, E.J. (1996). A compression model for non-brittle soft clays
+  and peat. *Géotechnique*, 46(1), 1-16. (Cited for the isotache model;
+  not opened for this page.)
 - Gibson, R.E., England, G.L. and Hussey, M.J.L. (1967). The theory of
   one-dimensional consolidation of saturated clays. I. Finite non-linear
   consolidation of thin homogeneous layers. *Géotechnique*, 17(3), 261-273.
@@ -754,3 +1289,5 @@ Notes on the table:
   Franz Deuticke, Leipzig and Vienna.
 - Terzaghi, K. (1943). *Theoretical Soil Mechanics*. John Wiley & Sons,
   New York.
+- Visschedijk, M.A.T. and Trompille, V. (eds.) (2009). *MSettle Version
+  8.2. Embankment Design and Soil Settlement Prediction*. Deltares, Delft.

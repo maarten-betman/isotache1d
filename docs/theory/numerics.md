@@ -11,6 +11,11 @@ In short: cells in depth, backward Euler in time, one Newton iteration per
 time step for the excess pore pressure of all cells, a tridiagonal matrix
 solved with the Thomas algorithm, and a time step that grows geometrically.
 
+The page describes the default consolidation model, Darcy. The step of the
+Terzaghi consolidation model is linear and is described in
+[The Terzaghi step](#the-terzaghi-step). Cells, time grid, output and
+errors are the same for both.
+
 ## Cells
 
 Every layer of a vertical is divided into cells of equal thickness. With
@@ -332,6 +337,49 @@ changes the converged solution.
 
 With `submergence` off, the plain Thomas solve is used and the code path of
 this section is not executed.
+
+## The Terzaghi step
+
+With `settings.consolidation = "terzaghi"` a step has two parts
+(`step_terzaghi` and `commit_terzaghi` in `column.rs`). The equations are on
+[Consolidation and vertical drains](consolidation.md#the-terzaghi-consolidation-model).
+
+1. **Pore pressure.** The backward Euler equation of cell \(i\) is
+
+    \[
+    \Bigl(\frac{m_{v,i} h_{0,i}}{\Delta t} + \sum_j T_{ij} + S_i\Bigr) u_i
+    - \sum_j T_{ij}\, u_j
+    = \frac{m_{v,i} h_{0,i}}{\Delta t}\,\bigl(u_i^\text{old} + \Delta\sigma_i^\text{step}\bigr)
+    + S_i\, u_d .
+    \]
+
+    The matrix is tridiagonal with a positive diagonal and non-positive
+    off-diagonals. It does not depend on \(u\) or on the strain, so one
+    Thomas solve gives \(u\) at \(t_\text{new}\). There is no iteration,
+    no convergence test and no step halving. \(\Delta\sigma_i^\text{step}\)
+    is the total stress of the cell at \(t_\text{new}\) minus the value
+    stored at the end of the previous step.
+2. **Strain.** Each cell gets the strain increment of the compression law
+   at \(\sigma'_i = \max(\sigma_{v0,i} + \Delta\sigma_i - u_{\text{hydro},i} - u_i,\ 10^{-3})\),
+   with the implicit creep increment of
+   [The implicit creep increment](#the-implicit-creep-increment). The state
+   is stored. The strain is not used in part 1 of this or any later step.
+
+The cell thickness in \(T\) and \(S\) is \(h_0\), with both strain
+measures.
+
+With `submergence` on, the total stress depends on the settlement through
+the relief, so part 1 is no longer linear. \(u\) and the relief are then
+solved together with the Newton step of
+[Submergence coupling](#submergence-coupling). The matrix \(A\) is the
+constant matrix above. The storage that multiplies the relief is
+\(m_v h_0/\Delta t\), and the change of the cell thicknesses with \(u\)
+comes from the compression law. A step that does not converge in 60
+iterations is halved.
+
+The Darcy step is not changed by this option: with
+`settings.consolidation = "darcy"` the results are bit-for-bit those of
+before.
 
 ## Output between steps
 

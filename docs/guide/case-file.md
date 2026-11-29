@@ -10,7 +10,9 @@ The Python functions accept the same layout as a dict, see
 ## Conventions
 
 - **Units**: m, day, kPa, kN/m3. Permeability in m/day
-  (1 m/s = 86 400 m/day). The unit weight of water is fixed at 9.81 kN/m3.
+  (1 m/s = 86 400 m/day). Coefficient of consolidation in m2/day
+  (1 m2/year = 2.738e-3 m2/day, 1 m2/s = 86 400 m2/day). The unit weight
+  of water is fixed at 9.81 kN/m3.
 - **Coordinates**: `x` is horizontal. Elevations are positive upwards.
   Depths (`length` of the drains, `z0` in the output) are positive
   downwards from the original surface.
@@ -33,7 +35,7 @@ The Python functions accept the same layout as a dict, see
 |---|---|---|
 | `surface` | yes | elevation of the ground surface |
 | `phreatic_level` | yes | elevation of the water table |
-| `[settings]` | yes | strain measure, bottom boundary, cell size, time grid |
+| `[settings]` | yes | strain measure, consolidation model, bottom boundary, cell size, time grid |
 | `[[soil]]` | yes, one or more | soil parameters |
 | `[[layer]]` | yes, one or more | which soil lies where |
 | `[drains]` | no | vertical drains |
@@ -45,7 +47,8 @@ In TOML the top-level keys `surface` and `phreatic_level` must come before
 the first table header.
 
 A complete, commented example is `examples/embankment.toml`. A minimal case
-is at the [end of this page](#a-minimal-case).
+is at the [end of this page](#a-minimal-case), followed by
+[a case with Terzaghi consolidation](#a-case-with-terzaghi-consolidation).
 
 ## Top-level keys
 
@@ -68,6 +71,7 @@ of the soil.
 | Key | Type | Unit | Default | Rule |
 |---|---|---|---|---|
 | `strain` | `"natural"` or `"linear"` | | required | |
+| `consolidation` | `"darcy"` or `"terzaghi"` | | `"darcy"` | decides which flow keys a soil needs |
 | `bottom` | `"drained"` or `"impervious"` | | required | |
 | `dz` | float | m | required | positive; at most 1 000 000 cells per vertical |
 | `t_end` | float | day | largest of `output.times` | positive; no output time beyond it |
@@ -81,6 +85,22 @@ of the soil.
   \( (h_0-h)/h_0 \) and the geometry stays fixed. The soil parameters a, b,
   c belong to this choice and are not converted. See
   [Compression and creep](../theory/constitutive.md).
+- **`consolidation`**. How the excess pore pressure is computed.
+    - `"darcy"`: flow follows from the permeabilities `kv` and `kh`, and
+      the storage from the compression of the soil. Pore pressure and
+      strain are solved together. The rate of consolidation changes with
+      the stress state.
+    - `"terzaghi"`: the excess pore pressure follows Terzaghi's linear
+      diffusion equation with a constant coefficient of consolidation `cv`
+      per soil, and `ch` towards the drains. The compression and creep of
+      each cell are computed afterwards, at the effective stress that this
+      pore pressure gives. The strain does not act back on the pore
+      pressure. The flow uses the initial layer thicknesses, also with
+      `strain = "natural"`. `submergence` can be used.
+
+    The choice decides which flow keys a soil must have and may have, see
+    [`[[soil]]`](#soil). See
+    [Consolidation and vertical drains](../theory/consolidation.md).
 - **`bottom`**. The boundary under the lowest layer. The surface is always
   drained.
 - **`dz`** is a target cell size. Each layer in a vertical is divided into
@@ -117,9 +137,11 @@ One table per soil. A soil is used by naming it in a `[[layer]]`.
 | `gamma_sat` | float | kN/m3 | required | positive |
 | `a`, `b`, `c` | float | - | see below | 0 < a < b; c not negative |
 | `rr`, `cr`, `c_alpha` | float | - | see below | 0 < rr < cr; c_alpha not negative; `strain = "linear"` only |
-| `kv` | float | m/day | required | positive |
-| `kh` | float | m/day | required | positive |
-| `ck` | float | - | none | positive; not together with `ocr` in a layer at the surface |
+| `kv` | float | m/day | see below | positive |
+| `kh` | float | m/day | see below | positive |
+| `cv` | float | m2/day | see below | positive; `consolidation = "terzaghi"` only |
+| `ch` | float | m2/day | `cv` | positive; `consolidation = "terzaghi"` only |
+| `ck` | float | - | none | positive; `consolidation = "darcy"` only; not together with `ocr` in a layer at the surface |
 | `pop` | float | kPa | see below | not negative |
 | `ocr` | float | - | see below | >= 1 |
 | `variation` | table | | none | see below |
@@ -139,9 +161,20 @@ keys of it:
   used as a = rr / ln 10, b = cr / ln 10, c = c_alpha / ln 10 in linear
   strain. They are rejected with `strain = "natural"`.
 
-**Permeability.** `kv` drives the vertical flow, `kh` the flow to the
-drains. `kh` is required even without drains. With `ck` the permeability
-falls with strain:
+**Flow parameters.** Which keys a soil needs depends on
+`settings.consolidation`:
+
+| Key | `"darcy"` | `"terzaghi"` |
+|---|---|---|
+| `kv` | required | optional, for every soil or for none |
+| `kh` | required | optional; needed for well resistance |
+| `cv` | rejected | required |
+| `ch` | rejected | optional, default `cv` |
+| `ck` | optional | rejected |
+
+**Permeability** (`"darcy"`). `kv` drives the vertical flow, `kh` the flow
+to the drains. `kh` is required even without drains. With `ck` the
+permeability falls with strain:
 
 \[
 k = k_0 \cdot 10^{-\varepsilon / c_k}
@@ -155,6 +188,43 @@ With `ocr` the preconsolidation stress goes to zero at the surface, the top
 cells strain without bound under a load, and with `ck` their permeability
 then falls so far that the result depends on `dz`. Give `pop` for such a
 soil, or leave `ck` out. Below another layer `ck` with `ocr` is accepted.
+
+**Coefficient of consolidation** (`"terzaghi"`). `cv` sets the rate of the
+vertical flow and `ch` the rate of the flow to the drains. Without `ch` the
+drains use `cv`. Both are constant: they do not change with stress or
+strain, so `ck` is rejected.
+
+The unit is m2/day. Site reports mostly give m2/year or m2/s:
+
+| Value in | Multiply by | Example |
+|---|---|---|
+| m2/year | 1 / 365.25 = 2.738e-3 | 2 m2/year = 5.476e-3 m2/day |
+| m2/s | 86 400 | 1e-7 m2/s = 8.64e-3 m2/day |
+
+A value that is entered in m2/year without conversion makes consolidation
+365 times too fast.
+
+`kv` and `kh` have two uses with `"terzaghi"`:
+
+- **`kv` at layer boundaries.** `cv` alone does not say how much water
+  crosses a boundary between two soils; that takes the permeability, or
+  the compressibility \( m_v = k_v / (c_v \gamma_w) \), of both.
+    - No soil has `kv`: all soils get the same \( m_v \). The ratio of
+      the permeabilities of two layers is then the ratio of their `cv`.
+    - Every soil has `kv`: \( m_v = k_v / (c_v \gamma_w) \) per soil.
+    - Some soils have `kv` and some do not: rejected.
+
+    A case with more than one soil and no `kv` is accepted with a warning
+    on stderr, because equal \( m_v \) is an assumption and not a property
+    of the ground. Sand between clay, for example, has a much higher
+    permeability than the ratio of `cv` gives; give `kv` there.
+    `examples/terzaghi.toml` has no `kv` and gets this warning.
+
+    Only the ratio of \( m_v \) between soils matters. With one soil
+    `kv` changes nothing. `kv` does not change the rate inside a layer and
+    does not change the compression: that comes from a, b, c as always.
+- **`kh` for well resistance.** A drain with `qw` needs `kh` for every
+  soil that it crosses. Without `qw`, `kh` is not used.
 
 **Preconsolidation.** Give exactly one of `pop` and `ocr`. The initial
 preconsolidation stress of a cell is the initial vertical effective stress
@@ -202,7 +272,9 @@ Coefficients of variation for `isotache mc`. `isotache run` and
 | `pop` | float | 0 | not negative; must be 0 for a soil defined with `ocr` |
 
 The values of the soil are the means. `b` and `c` stand for `cr` and
-`c_alpha` in a NEN-Bjerrum soil. A key left out does not vary. The
+`c_alpha` in a NEN-Bjerrum soil. With `consolidation = "terzaghi"` the
+keys keep their names: `kv` varies `cv` and `kh` varies `ch`, see
+[Monte Carlo](monte-carlo.md#what-varies). A key left out does not vary. The
 distributions are described in [Monte Carlo](monte-carlo.md).
 
 ```toml
@@ -265,7 +337,11 @@ Optional. One zone of prefabricated vertical drains. Verticals with
   smear zone, **`kh_ks`** the ratio of `kh` to the permeability of the
   smear zone. For no smear use `ds = dw` and `kh_ks = 1.0`.
 - **`qw`** is the discharge capacity of the drain. Without it there is no
-  well resistance.
+  well resistance. With `consolidation = "terzaghi"` a drain with `qw`
+  needs `kh` for every soil that it crosses: well resistance depends on
+  the permeability itself, not on `ch`. A soil is crossed where one of its
+  cells has its centre above the drain tip, anywhere between `x_min` and
+  `x_max`.
 - **`length`** is the depth of the drain tip below the original surface.
   Cells with their centre above the tip drain to the drain.
 - **`t_install`**. The drains act in steps that end after `t_install`.
@@ -393,6 +469,7 @@ All commands read and validate the whole file.
 
 `isotache check` parses the file and applies the rules for the surface, the
 layers and their soils, the drains, the loads and the Monte Carlo settings.
+This includes the flow keys that belong to `settings.consolidation`.
 These rules are applied later, when a command solves the case:
 
 - `output.xs` and `output.times` are not empty;
@@ -401,6 +478,11 @@ These rules are applied later, when a command solves the case:
 - `dt0`, `dt_max` positive and `growth >= 1`;
 - soil is present at every output x;
 - `dz` does not give more than 1 000 000 cells in a vertical.
+
+The rule that a drain with `qw` needs `kh` (Terzaghi) is checked at the two
+ends of the drain zone, at every point of the surface and of the layer
+bases in between, and halfway between those. It is checked again for each
+vertical that is solved.
 
 A soil that no layer uses is not validated.
 
@@ -428,6 +510,8 @@ error: invalid input: soil 'clay': OCR must be >= 1, got 0.9
 error: invalid input: drains: need 0 < dw <= ds < De, got dw = 0.066, ds = 2, De = 1.13
 error: invalid input: load: ramp ends at 5, before it starts at 10
 error: invalid input: layer refers to unknown soil 'sand'
+error: invalid input: soil 'peat': cv is required with Terzaghi consolidation
+error: invalid input: soil 'peat': cv and ch are only used with Terzaghi consolidation; with Darcy give kv and kh
 ```
 
 Each rule of the core has a test in `crates/core/tests/validation.rs`.
@@ -476,6 +560,79 @@ $ isotache run minimal.toml --no-files
 ```
 
 The parameters are illustrative.
+
+## A case with Terzaghi consolidation
+
+Peat over clay with drains, `cv` per soil and `ch` for the peat. No soil
+has `kv`, so both get the same compressibility at their boundary. The file
+is `examples/terzaghi.toml`:
+
+```toml
+surface = [[-40.0, 0.0], [40.0, 0.0]]
+phreatic_level = -0.5
+
+[settings]
+strain = "natural"
+consolidation = "terzaghi"  # default "darcy"
+bottom = "drained"
+dz = 0.1
+
+[[soil]]
+name = "peat"
+gamma_unsat = 10.5
+gamma_sat = 10.5
+a = 0.03
+b = 0.30
+c = 0.020
+cv = 2.738e-2           # 10 m2/year
+ch = 5.476e-2           # 20 m2/year; optional, default cv
+pop = 10.0
+
+[[soil]]
+name = "clay"
+gamma_unsat = 15.0
+gamma_sat = 15.0
+a = 0.012
+b = 0.12
+c = 0.006
+cv = 2.738e-3           # 1 m2/year; no ch: the drains use cv
+pop = 10.0
+
+[[layer]]
+soil = "peat"
+base = [[-40.0, -3.0], [40.0, -3.0]]
+
+[[layer]]
+soil = "clay"
+base = [[-40.0, -10.0], [40.0, -10.0]]
+
+[drains]
+x_min = -20.0
+x_max = 20.0
+spacing = 1.0
+pattern = "triangular"
+dw = 0.066
+ds = 0.132
+kh_ks = 2.0
+length = 10.0
+
+[[load]]
+time = 0.0
+t_end = 30.0
+points = [[-14.0, 0.0], [-5.0, 54.0], [5.0, 54.0], [14.0, 0.0]]
+
+[output]
+xs = [-10.0, 0.0, 10.0]
+times = [90.0, 365.0, 1000.0, 10000.0]
+```
+
+```
+$ isotache check examples/terzaghi.toml
+examples/terzaghi.toml: ok (2 layers, 1 loads, 3 verticals, 4 output times)
+```
+
+A test keeps this listing equal to the file. The parameters are
+illustrative.
 
 ## References
 

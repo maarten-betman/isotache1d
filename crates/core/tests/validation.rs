@@ -1,7 +1,7 @@
 //! Bad input gives `Error::InvalidInput`, never a panic. One case per rule.
 
 use isotache1d::examples::{example_section, EXAMPLE_DT0, EXAMPLE_DT_MAX, EXAMPLE_GROWTH};
-use isotache1d::{AbcIsotache, Bottom, Error, Layer, Material, Model, Section, StrainType};
+use isotache1d::{AbcIsotache, Bottom, Consolidation, Error, Layer, Material, Model, Section, StrainType};
 
 /// The example section with one thing broken must be rejected with a
 /// message that contains `needle`.
@@ -66,12 +66,208 @@ fn nen_bjerrum_parameters_are_checked() {
 
 #[test]
 fn soil_kv_must_be_positive() {
-    rejected("permeabilities", |s| s.layers[0].soil.kv = 0.0);
+    rejected("permeabilities", |s| s.layers[0].soil.kv = Some(0.0));
 }
 
 #[test]
 fn soil_kh_must_be_positive() {
-    rejected("permeabilities", |s| s.layers[1].soil.kh = -1e-4);
+    rejected("permeabilities", |s| s.layers[1].soil.kh = Some(-1e-4));
+}
+
+/// The example with Terzaghi consolidation: cv instead of kv and kh.
+fn terzaghi_example() -> Section {
+    let mut s = example_section();
+    s.consolidation = Consolidation::Terzaghi;
+    for (l, cv) in s.layers.iter_mut().zip([0.05, 0.004]) {
+        l.soil.kv = None;
+        l.soil.kh = None;
+        l.soil.cv = Some(cv);
+    }
+    s
+}
+
+/// `rejected` for the Terzaghi example.
+fn terzaghi_rejected(needle: &str, spoil: impl FnOnce(&mut Section)) {
+    let mut s = terzaghi_example();
+    spoil(&mut s);
+    match s.run(&[0.0], &[100.0], EXAMPLE_DT0, EXAMPLE_GROWTH, EXAMPLE_DT_MAX) {
+        Err(Error::InvalidInput(msg)) => assert!(msg.contains(needle), "'{msg}' does not mention '{needle}'"),
+        other => panic!("expected InvalidInput about '{needle}', got {:?}", other.map(|r| r.settlement)),
+    }
+}
+
+#[test]
+fn terzaghi_example_is_valid() {
+    let s = terzaghi_example();
+    assert_eq!(s.validate(), Ok(()));
+    let res = s.run(&[0.0], &[100.0, 3000.0], EXAMPLE_DT0, EXAMPLE_GROWTH, EXAMPLE_DT_MAX).unwrap();
+    assert!(res.settlement[0][0] > 0.1 && res.settlement[0][1] > res.settlement[0][0]);
+    assert!(res.u_avg[0][0] > res.u_avg[0][1]);
+}
+
+/// Several soils with cv and no kv are accepted, with a remark on the equal
+/// compressibility that is then assumed. No remark with kv for every soil,
+/// with one soil, or with Darcy.
+#[test]
+fn terzaghi_without_kv_warns_for_several_soils() {
+    let s = terzaghi_example();
+    let w = s.warnings();
+    assert_eq!(w.len(), 1);
+    assert!(w[0].contains("equal compressibility") && w[0].contains("kv"), "{}", w[0]);
+    assert_eq!(s.validate(), Ok(()));
+
+    let mut with_kv = terzaghi_example();
+    for l in &mut with_kv.layers {
+        l.soil.kv = Some(1e-4);
+    }
+    assert!(with_kv.warnings().is_empty());
+
+    let mut one_soil = terzaghi_example();
+    one_soil.layers[1].soil = one_soil.layers[0].soil.clone();
+    assert!(one_soil.warnings().is_empty());
+
+    assert!(example_section().warnings().is_empty());
+}
+
+#[test]
+fn darcy_needs_kv_and_kh() {
+    rejected("kv and kh are required", |s| s.layers[0].soil.kv = None);
+    rejected("kv and kh are required", |s| s.layers[1].soil.kh = None);
+}
+
+#[test]
+fn darcy_rejects_cv_and_ch() {
+    rejected("only used with Terzaghi", |s| s.layers[0].soil.cv = Some(0.01));
+    rejected("only used with Terzaghi", |s| s.layers[1].soil.ch = Some(0.01));
+}
+
+#[test]
+fn terzaghi_needs_cv() {
+    terzaghi_rejected("cv is required", |s| s.layers[1].soil.cv = None);
+    // ch alone does not replace it
+    terzaghi_rejected("cv is required", |s| {
+        s.layers[1].soil.cv = None;
+        s.layers[1].soil.ch = Some(0.01)
+    });
+}
+
+#[test]
+fn soil_cv_must_be_positive() {
+    for bad in [0.0, -0.01, f64::NAN, f64::INFINITY] {
+        terzaghi_rejected("cv must be positive", |s| s.layers[0].soil.cv = Some(bad));
+    }
+}
+
+#[test]
+fn soil_ch_must_be_positive() {
+    for bad in [0.0, -0.01, f64::NAN, f64::INFINITY] {
+        terzaghi_rejected("ch must be positive", |s| s.layers[0].soil.ch = Some(bad));
+    }
+}
+
+#[test]
+fn terzaghi_rejects_ck() {
+    terzaghi_rejected("ck cannot be used with Terzaghi", |s| s.layers[0].soil.ck = Some(0.5));
+}
+
+/// kv sets the storage ratio between layers: for every soil or for none.
+#[test]
+fn terzaghi_kv_for_all_soils_or_none() {
+    terzaghi_rejected("for every soil", |s| s.layers[0].soil.kv = Some(1e-4));
+    let mut all = terzaghi_example();
+    all.layers[0].soil.kv = Some(1e-4);
+    all.layers[1].soil.kv = Some(1e-5);
+    assert_eq!(all.validate(), Ok(()));
+    // the same rule for a column built directly
+    let layers: Vec<Layer> = terzaghi_example().layers.iter().map(|l| Layer { thickness: 2.0, soil: l.soil.clone() }).collect();
+    let build = |layers: &[Layer]| {
+        Model::with_consolidation(layers, 0.5, 0.1, StrainType::Natural, Bottom::Drained, Consolidation::Terzaghi)
+            .map(|_| ())
+    };
+    assert_eq!(build(&layers), Ok(()));
+    let mut mixed = layers.clone();
+    mixed[1].soil.kv = Some(1e-5);
+    assert!(matches!(build(&mixed), Err(Error::InvalidInput(msg)) if msg.contains("for every soil")));
+}
+
+/// What is given must be positive, also where it is optional.
+#[test]
+fn terzaghi_checks_given_permeabilities() {
+    terzaghi_rejected("permeabilities", |s| {
+        s.layers[0].soil.kv = Some(-1e-4);
+        s.layers[1].soil.kv = Some(1e-4)
+    });
+    terzaghi_rejected("permeabilities", |s| s.layers[0].soil.kh = Some(0.0));
+}
+
+/// Well resistance needs the permeability itself, not only ch.
+#[test]
+fn terzaghi_well_resistance_needs_kh() {
+    terzaghi_rejected("needs kh", |s| pvd(s).qw = Some(50.0));
+    let mut ok = terzaghi_example();
+    pvd(&mut ok).qw = Some(50.0);
+    for l in &mut ok.layers {
+        l.soil.kh = Some(1e-4);
+    }
+    assert!(ok.run(&[0.0], &[100.0], EXAMPLE_DT0, EXAMPLE_GROWTH, EXAMPLE_DT_MAX).is_ok());
+    // the column checks it too, for drains that are set on it directly
+    let mut m = terzaghi_example().column(0.0).unwrap();
+    m.pvd.as_mut().unwrap().qw = Some(50.0);
+    assert!(matches!(m.validate(), Err(Error::InvalidInput(msg)) if msg.contains("needs kh")));
+}
+
+/// The section finds the missing kh without a run, also for a vertical
+/// outside the drains: the rule is about the drain zone, not about the
+/// verticals that are asked for.
+#[test]
+fn terzaghi_well_resistance_is_checked_for_the_section() {
+    let needs_kh = |s: &Section, soil: &str| match s.validate() {
+        Err(Error::InvalidInput(msg)) => {
+            assert!(msg.contains("needs kh") && msg.contains(&format!("soil '{soil}'")), "{msg}")
+        }
+        other => panic!("expected InvalidInput about kh of '{soil}', got {other:?}"),
+    };
+    let mut s = terzaghi_example();
+    pvd(&mut s).qw = Some(50.0);
+    needs_kh(&s, "peat");
+    assert!(s.run(&[30.0], &[100.0], EXAMPLE_DT0, EXAMPLE_GROWTH, EXAMPLE_DT_MAX).is_err());
+    // without qw, or with Darcy, there is nothing to ask for
+    assert_eq!(terzaghi_example().validate(), Ok(()));
+    let mut darcy = example_section();
+    pvd(&mut darcy).qw = Some(50.0);
+    assert_eq!(darcy.validate(), Ok(()));
+
+    // kh for the peat only: the drain reaches the clay, 10 m against a
+    // peat base at 2.5 to 3.5 m in the zone
+    s.layers[0].soil.kh = Some(1e-3);
+    needs_kh(&s, "clay");
+    // a drain that ends in the peat does not ask for the kh of the clay
+    pvd(&mut s).length = 2.0;
+    assert_eq!(s.validate(), Ok(()));
+    assert!(s.run(&[0.0], &[100.0], EXAMPLE_DT0, EXAMPLE_GROWTH, EXAMPLE_DT_MAX).is_ok());
+    // the rule is the one of the column: a cell centre above the tip. The
+    // peat base is at 2.5 m at x_min = -20, where it is highest; the first
+    // clay cell is 0.1 m thick.
+    // clay cell is 0.1 m thick, with its centre at 2.55 m.
+    pvd(&mut s).length = 2.52;
+    assert_eq!(s.validate(), Ok(()));
+    pvd(&mut s).length = 2.58;
+    needs_kh(&s, "clay");
+    assert!(s.run(&[-20.0], &[100.0], EXAMPLE_DT0, EXAMPLE_GROWTH, EXAMPLE_DT_MAX).is_err());
+    // a narrower zone, where the peat is at least 2.75 m thick
+    s.drains.as_mut().unwrap().x_min = -10.0;
+    assert_eq!(s.validate(), Ok(()));
+}
+
+/// A column built for one consolidation model does not run as the other.
+#[test]
+fn consolidation_is_fixed_when_the_column_is_built() {
+    let mut m = example_section().column(0.0).unwrap();
+    m.consolidation = Consolidation::Terzaghi;
+    assert!(matches!(m.run(100.0, 0.01, 1.15, 250.0), Err(Error::InvalidInput(msg)) if msg.contains("needs cv")));
+    let mut m = terzaghi_example().column(0.0).unwrap();
+    m.consolidation = Consolidation::Darcy;
+    assert!(matches!(m.run(100.0, 0.01, 1.15, 250.0), Err(Error::InvalidInput(msg)) if msg.contains("needs kv and kh")));
 }
 
 #[test]

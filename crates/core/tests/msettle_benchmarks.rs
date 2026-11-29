@@ -18,8 +18,10 @@ fn soil(model: Material, k: f64) -> Soil {
         gamma_unsat: 18.0,
         gamma_sat: 18.0,
         model,
-        kv: k,
-        kh: k,
+        kv: Some(k),
+        kh: Some(k),
+        cv: None,
+        ch: None,
         ck: None,
         precon: Precon::Ocr(1.0),
     }

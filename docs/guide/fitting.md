@@ -20,6 +20,11 @@ The fit works per soil. Four parameters can be fitted:
 - `a` (or `rr`), the unit weights, `ck` and the drain parameters are not
   fitted.
 - The ratio `kh / kv` of a soil stays as it is in the case.
+- With `consolidation = "terzaghi"` the name `k` stays, and the factor
+  multiplies `cv` and `ch`. A `kv` or `kh` that the soil has is multiplied
+  too, so the ratio `kv / cv` (the compressibility that is used at layer
+  boundaries) and the ratio `ch / cv` stay as they are. The report still
+  says `k multiplier`.
 - `pop` cannot be fitted for a soil defined with `ocr`.
 - A soil has the same fitted values everywhere in the section.
 - The lower bound of `b` keeps b above a. The lower bound of the POP shift

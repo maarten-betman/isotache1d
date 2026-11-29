@@ -6,7 +6,10 @@
 //! interact only through the spread of the strip loads. There is no
 //! horizontal flow between verticals and no lateral deformation.
 
-use crate::column::{check_surface_layer, record_at, Bottom, Layer, Model, Profile, Pvd, Record, Soil, StrainType};
+use crate::column::{
+    check_surface_layer, record_at, storage_from_kv, Bottom, Consolidation, Layer, Model, Profile, Pvd, Record, Soil,
+    StrainType,
+};
 use crate::error::{non_negative, positive, require, Error};
 use crate::load::StripLoad;
 
@@ -52,6 +55,8 @@ pub struct Section {
     /// elevation of the water table
     pub phreatic_level: f64,
     pub strain: StrainType,
+    /// consolidation model of all verticals
+    pub consolidation: Consolidation,
     pub bottom: Bottom,
     pub drains: Option<DrainZone>,
     pub loads: Vec<StripLoad>,
@@ -90,13 +95,41 @@ impl Section {
         out
     }
 
+    /// Remarks on a valid section: input that is accepted but rests on an
+    /// assumption the user should know about. Empty for most cases.
+    ///
+    /// - Terzaghi consolidation with more than one soil and no `kv`: the
+    ///   same compressibility is assumed in all soils, so the permeability
+    ///   ratio at a layer boundary is the ratio of `cv`.
+    pub fn warnings(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        if self.consolidation == Consolidation::Terzaghi {
+            let mut names: Vec<&str> = self.layers.iter().map(|l| l.soil.name.as_str()).collect();
+            names.sort_unstable();
+            names.dedup();
+            if names.len() > 1 && self.layers.iter().all(|l| l.soil.kv.is_none()) {
+                out.push(
+                    "Terzaghi consolidation with several soils and no kv: equal compressibility is assumed in all \
+                     soils, so the permeability ratio at a layer boundary is the ratio of cv; give kv for every \
+                     soil to set it"
+                        .into(),
+                );
+            }
+        }
+        out
+    }
+
     /// Check the whole section: geometry, soils, drains and loads.
     pub fn validate(&self) -> Result<(), Error> {
         check_polyline("surface", &self.surface)?;
         require(!self.layers.is_empty(), || "section has no layers".into())?;
         for l in &self.layers {
-            l.soil.validate(self.strain)?;
+            l.soil.validate(self.strain, self.consolidation)?;
             check_polyline(&format!("base of layer '{}'", l.soil.name), &l.base)?;
+        }
+        if self.consolidation == Consolidation::Terzaghi {
+            // one rule for the whole section, so that all verticals agree
+            storage_from_kv(self.layers.iter().map(|l| &l.soil))?;
         }
         // The layer at the surface, at every point of the polylines. A layer
         // that comes to the surface only between two points is caught when
@@ -114,8 +147,44 @@ impl Section {
             require(d.x_min.is_finite() && d.x_max.is_finite() && d.x_min <= d.x_max, || {
                 format!("drains: need x_min <= x_max, got {} and {}", d.x_min, d.x_max)
             })?;
+            if self.consolidation == Consolidation::Terzaghi && d.pvd.qw.is_some() {
+                self.check_well_resistance(d)?;
+            }
         }
         self.loads.iter().try_for_each(StripLoad::validate)
+    }
+
+    /// Terzaghi with well resistance: every soil that the drain crosses
+    /// needs `kh`. The rule is that of `Model::validate` (a cell with its
+    /// centre above the drain tip), applied to verticals in the drain zone:
+    /// its two ends, every point of the surface and of the layer bases in
+    /// between, and the middle of each interval between those. A vertical
+    /// that is rejected here would be rejected when it is run; a layer
+    /// that the drain reaches only between the verticals tried is left to
+    /// that check.
+    fn check_well_resistance(&self, d: &DrainZone) -> Result<(), Error> {
+        let inside = |x: &f64| *x > d.x_min && *x < d.x_max;
+        let lines = std::iter::once(&self.surface).chain(self.layers.iter().map(|l| &l.base));
+        let mut xs: Vec<f64> = lines.flatten().map(|p| p.0).filter(inside).chain([d.x_min, d.x_max]).collect();
+        xs.sort_by(f64::total_cmp);
+        xs.dedup();
+        let mid: Vec<f64> = xs.windows(2).map(|w| 0.5 * (w[0] + w[1])).collect();
+        for x in xs.into_iter().chain(mid) {
+            // top of the layer below the surface, as the column is built
+            let mut z_top = 0.0;
+            for l in self.profile(x) {
+                let cell = l.thickness / (l.thickness / self.dz).ceil().max(1.0);
+                require(z_top + 0.5 * cell >= d.pvd.length || l.soil.kh.is_some(), || {
+                    format!(
+                        "drains: well resistance (qw) with Terzaghi consolidation needs kh for every soil the drain \
+                         crosses; soil '{}' has none (x = {x})",
+                        l.soil.name
+                    )
+                })?;
+                z_top += l.thickness;
+            }
+        }
+        Ok(())
     }
 
     /// Build the 1D model for the vertical at x, with all loads applied.
@@ -130,7 +199,8 @@ impl Section {
         let layers = self.profile(x);
         require(!layers.is_empty(), || format!("no soil at x = {x}"))?;
         let phreatic = (interp(&self.surface, x) - self.phreatic_level).max(0.0);
-        let mut m = Model::new(&layers, phreatic, self.dz, self.strain, self.bottom)?;
+        let mut m =
+            Model::with_consolidation(&layers, phreatic, self.dz, self.strain, self.bottom, self.consolidation)?;
         m.x = x;
         m.submergence = self.submergence;
         if let Some(d) = &self.drains {
@@ -254,8 +324,10 @@ mod tests {
             gamma_unsat: 15.0,
             gamma_sat: 15.0,
             model: Material::abc(b / 10.0, b, b / 20.0),
-            kv,
-            kh: kv,
+            kv: Some(kv),
+            kh: Some(kv),
+            cv: None,
+            ch: None,
             ck: None,
             precon: Precon::Pop(10.0),
         }
@@ -274,6 +346,7 @@ mod tests {
             drains: None,
             loads: vec![load],
             submergence: false,
+            consolidation: Consolidation::Darcy,
             dz: 0.25,
         }
     }
