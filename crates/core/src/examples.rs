@@ -75,5 +75,6 @@ pub fn example_section() -> Section {
         submergence: false,
         consolidation: Consolidation::Darcy,
         dz: 0.1,
+        tau0: 1.0,
     }
 }

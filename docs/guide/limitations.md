@@ -74,8 +74,9 @@ spread of the strip loads with depth. Everything else is one-dimensional.
   the creep term. With `c = 0` only `a` acts, and `b`, OCR and POP have no
   effect. A rate-independent parameter set therefore still needs a small
   positive `c`.
-- **Reference time fixed at 1 day.** The creep law uses a reference time
-  \( \tau_0 \) of 1 day. It cannot be set in the case file or from Python.
+- **One reference time for all soils.** The reference time
+  \( \tau_0 \) of the creep law is a setting of the case
+  (`settings.tau0`, 1 day unless given), not a soil parameter.
 - **Unloading and reloading are simple.** On unloading, the direct strain
   \( a \ln \sigma' \) is recovered, so the model gives heave. The creep
   term stays in the same form and is never negative: it only slows down
@@ -232,8 +233,7 @@ What has been checked, with the numbers, is on the
   stresses agree at the 0.01 kPa of the tables, the oedometer settlements
   of benchmarks 3-2 and 3-3 within 0.005 mm, and the heads of the Darcy
   consolidation benchmark 3-9 within 0.8 %. Benchmarks 3-2 and 3-3 need a
-  reference time of 4 days, which is set in the test code and is not
-  available in the case file. Most benchmarks of the manual could not be
+  reference time of 4 days (`settings.tau0`). Most benchmarks of the manual could not be
   reproduced, because they use models or load types this model does not
   have, or because the manual does not print the full input.
 

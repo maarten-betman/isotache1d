@@ -40,7 +40,8 @@ Cargo workspace.
   - `src/error.rs`    `Error::{InvalidInput, NoConvergence}` and the validation helpers
   - `src/examples.rs` example section shared by the tests
   - `tests/`          regression numbers, one test per validation rule, MSettle manual benchmarks,
-    the Terzaghi consolidation model against closed forms (`terzaghi_model.rs`)
+    the Terzaghi consolidation model against closed forms (`terzaghi_model.rs`),
+    the reference time and the equivalent age (`reference_time.rs`)
 - `crates/fit` (`isotache-fit`): calibration on settlement plates, no third-party dependencies
   - `src/lm.rs`       Levenberg-Marquardt with bounds, finite-difference Jacobian
   - `src/lib.rs`      fit parameters per soil, residuals, `fit()`
@@ -113,7 +114,12 @@ upwards. Compression and settlement are positive.
    low-rank term is added for the partly submerged items (see 9); without
    it the plain Thomas solve is used and results are bit-for-bit as before.
 8. **Creep starts at t = 0** from the initial OCR/POP state, so an unloaded
-   column settles slightly. This is intended.
+   column settles slightly. This is intended. The reference time `tau0`
+   (`Section.tau0`, `settings.tau0`, default 1 day) and the
+   preconsolidation stress act only as the product
+   `tau0 * sigp0^((b-a)/c)`. An equivalent age (`Precon::Age`, `t_age`) is
+   `OCR = (t_age/tau0)^(c/(b-a))`, fixed when the column is built
+   (`Model::with_tau0`); its result does not depend on `tau0`.
 
 9. **Submergence** (`Model.submergence`, off by default) reduces total
    stress by `gamma_unsat - gamma_sat + GAMMA_W` per metre of fill or soil
@@ -166,7 +172,7 @@ upwards. Compression and settlement are positive.
   independent numerical check, not only a regression number.
 - The verification tests (`terzaghi`, `terzaghi_profile`, `olson_ramp`, `submerged_fill`,
   `submerged_crust`, `hansbo`, `mu_is_the_mean_of_the_radial_solution`, `creep`, `nen_bjerrum_creep`, the `bm*` tests in `msettle_benchmarks.rs`, the `load` tests, `wide_load_matches_1d`,
-  the tests in `terzaghi_model.rs`) keep their tolerances. If one fails, the change is
+  the tests in `terzaghi_model.rs` and `reference_time.rs`) keep their tolerances. If one fails, the change is
   wrong; do not loosen the tolerance.
 - The solver core (`column.rs`, `load.rs`) stays free of third-party
   dependencies. Dependencies are allowed in I/O, CLI and binding crates.

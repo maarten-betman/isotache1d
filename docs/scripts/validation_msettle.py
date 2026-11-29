@@ -13,16 +13,16 @@ Run from the repository root:
 Writes docs/assets/figures/msettle_*.png and prints the tables of
 docs/validation/msettle.md.
 
-Two things the Rust tests set directly cannot be set in a case file. This
+One thing the Rust tests set directly cannot be set in a case file. This
 script reaches the same state in another way:
 
 * Uniform initial effective stress. The soil under test has
   gamma_sat = 9.81 kN/m3 below the water table (no submerged weight) and a
   thin, stiff, permeable cap on top carries the wanted stress.
-* Reference time tau0 = 4 days (benchmarks 3-2 and 3-3). The case file has
-  no tau0; the model uses 1 day. In the creep law only the product
-  tau0 * sigp0^((b-a)/c) appears, so tau0 = 4 with preconsolidation stress
-  sigp is the same as tau0 = 1 with sigp * 4^(c/(b-a)).
+
+The reference time of 4 days of benchmarks 3-2, 3-3, 3-8 and 3-14 is
+`settings.tau0`, and the equivalent age of cases 3-2 d and 3-3 d is
+`t_age`.
 """
 
 from pathlib import Path
@@ -134,15 +134,15 @@ STEPS = [5.0, -5.0, 5.0, 5.0, -5.0, 5.0, 10.0, 20.0]  # kPa, one per day
 SIGMA_0, TAU_0, SAMPLE, OED_CAP = 0.28, 4.0, 0.02, 1e-4
 
 
-def oedometer(model, strain, sig_p, ratio, every_step=False):
+def oedometer(model, strain, sig_p, every_step=False):
     """Settlement [mm] after 3 and 8 days. `model` holds a, b, c or rr, cr,
-    c_alpha; `ratio` is c/(b-a). sig_p is the preconsolidation stress of
-    the benchmark, for tau0 = 4 days."""
-    sig_p_tau1 = sig_p * TAU_0**ratio
-    sample = dict(name="sample", gamma_unsat=GAMMA_W, gamma_sat=GAMMA_W, kv=1.0, kh=1.0, pop=sig_p_tau1 - SIGMA_0, **model)
+    c_alpha. sig_p is the preconsolidation stress of the benchmark, or
+    None for an equivalent age of 10 days."""
+    precon = dict(t_age=10.0) if sig_p is None else dict(pop=sig_p - SIGMA_0)
+    sample = dict(name="sample", gamma_unsat=GAMMA_W, gamma_sat=GAMMA_W, kv=1.0, kh=1.0, **precon, **model)
     case = dict(
         surface=flat(0.0), phreatic_level=0.0,
-        settings=dict(strain=strain, bottom="drained", dz=0.005, dt0=1e-6, growth=1.05, dt_max=0.001),
+        settings=dict(strain=strain, bottom="drained", dz=0.005, dt0=1e-6, growth=1.05, dt_max=0.001, tau0=TAU_0),
         soil=[cap_soil(SIGMA_0, OED_CAP), sample],
         layer=[dict(soil="cap", base=flat(OED_CAP)), dict(soil="sample", base=flat(OED_CAP + SAMPLE))],
         load=[dict(time=float(day), points=[[-WIDE, q], [WIDE, q]]) for day, q in enumerate(STEPS)],
@@ -167,15 +167,15 @@ def oedometers():
         ("3-2 Pc", abc, "natural", r_abc, 8.0, (0.72, 2.86), (0.72, 2.86)),
         ("3-2 POP", abc, "natural", r_abc, SIGMA_0 + 5.0, (0.89, 3.46), (0.89, 3.46)),
         ("3-2 OCR", abc, "natural", r_abc, 1.2 * SIGMA_0, (4.42, 7.08), (4.43, 7.08)),
-        ("3-2 equivalent age", abc, "natural", r_abc, SIGMA_0 * (10 / TAU_0) ** r_abc, (4.10, 6.81), (4.12, 6.82)),
+        ("3-2 equivalent age", abc, "natural", r_abc, None, (4.10, 6.81), (4.12, 6.82)),
         ("3-3a Pc", index, "linear", r_index, 8.0, (0.18, 1.55), (0.18, 1.55)),
         ("3-3b POP", ratio, "linear", r_ratio, SIGMA_0 + 5.0, (0.60, 4.32), (0.60, 4.32)),
         ("3-3c OCR", index, "linear", r_index, 1.2 * SIGMA_0, (2.45, 4.23), (2.46, 4.24)),
-        ("3-3d equivalent age", ratio, "linear", r_ratio, SIGMA_0 * (10 / TAU_0) ** r_ratio, (5.47, 9.29), (5.48, 9.31)),
+        ("3-3d equivalent age", ratio, "linear", r_ratio, None, (5.47, 9.29), (5.48, 9.31)),
     ]
     rows, ref_all, got_all, ms_all = [], [], [], []
     for name, model, strain, r, sig_p, ref, msettle in cases:
-        got = oedometer(model, strain, sig_p, r)
+        got = oedometer(model, strain, sig_p)
         for day, w, ms, g in zip([3, 8], ref, msettle, got):
             rows.append((name, day, f"{w:.2f}", f"{ms:.2f}", f"{g:.3f}", f"{g - w:+.3f}"))
             ref_all.append(w), got_all.append(g), ms_all.append(ms)
@@ -190,7 +190,7 @@ def oedometers():
     for ax, group, title in [(axes[0], cases[:4], "3-2: abc-isotache, natural strain"),
                              (axes[1], cases[4:], "3-3: NEN-Bjerrum, linear strain")]:
         for (name, model, strain, r, sig_p, ref, _), ls in zip(group, ["-", "--", "-.", ":"]):
-            t, s = oedometer(model, strain, sig_p, r, every_step=True)
+            t, s = oedometer(model, strain, sig_p, every_step=True)
             ax.plot(t, s, color=MODEL, linestyle=ls, linewidth=1.3, label=name.split(" ", 1)[1])
             ax.plot([3, 8], ref, color=REFERENCE, marker="o", linestyle="none", markerfacecolor="none",
                     markeredgewidth=1.5, label="manual" if ls == ":" else None)
@@ -347,15 +347,14 @@ CV_SAMPLE = 1e-10 * 86400 / TAU_0   # D-Settlement divides cv by the reference t
 
 def terzaghi_sample(bottom, loads, times, dz=0.00004, dt_max=0.02):
     """The 20 mm sample of 3-2 with Terzaghi consolidation (3-8 b, 3-14 a)."""
-    ratio = 0.04 / (0.1 - 0.01)
-    pop = 1.2 * SIGMA_0 * TAU_0**ratio - SIGMA_0
+    pop = 1.2 * SIGMA_0 - SIGMA_0
     cap = dict(cap_soil(SIGMA_0, OED_CAP), cv=1e3)
     del cap["kv"], cap["kh"]
     sample = dict(name="sample", gamma_unsat=GAMMA_W, gamma_sat=GAMMA_W, a=0.01, b=0.1, c=0.04, cv=CV_SAMPLE, pop=pop)
     case = dict(
         surface=flat(0.0), phreatic_level=0.0,
         settings=dict(strain="natural", consolidation="terzaghi", bottom=bottom, dz=dz, dt0=1e-5, growth=1.005,
-                      dt_max=dt_max),
+                      dt_max=dt_max, tau0=TAU_0),
         soil=[cap, sample],
         layer=[dict(soil="cap", base=flat(OED_CAP)), dict(soil="sample", base=flat(OED_CAP + SAMPLE))],
         load=[dict(time=float(t), points=[[-WIDE, q], [WIDE, q]]) for t, q in loads],

@@ -69,6 +69,28 @@ pub enum Consolidation {
 pub enum Precon {
     Ocr(f64),
     Pop(f64),
+    /// Equivalent age [day]: the time the soil would have crept at its
+    /// present stress to reach its present state, so that the creep rate
+    /// at the start is `c/t_age`. The same as
+    /// `Ocr((t_age/tau0)^(c/(b-a)))`; needs `c > 0` and `t_age >= tau0`.
+    Age(f64),
+}
+
+impl Precon {
+    /// The overconsolidation ratio that an equivalent age stands for.
+    pub fn ocr_from_age(t_age: f64, tau0: f64, material: &Material) -> f64 {
+        (t_age / tau0).powf(material.creep_ratio())
+    }
+}
+
+/// An equivalent age below the reference time would be an OCR below 1.
+pub(crate) fn check_age(soil: &Soil, tau0: f64) -> Result<(), Error> {
+    match soil.precon {
+        Precon::Age(t) => require(t >= tau0, || {
+            format!("soil '{}': the equivalent age must be >= tau0 ({tau0} day), got {t}", soil.name)
+        }),
+        _ => Ok(()),
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -145,6 +167,13 @@ impl Soil {
                 require(ocr.is_finite() && ocr >= 1.0, || format!("soil '{name}': OCR must be >= 1, got {ocr}"))
             }
             Precon::Pop(pop) => require(non_negative(pop), || format!("soil '{name}': POP must be >= 0, got {pop}")),
+            Precon::Age(t) => {
+                require(positive(t), || format!("soil '{name}': the equivalent age must be positive, got {t}"))?;
+                let ratio = self.model.creep_ratio();
+                require(ratio.is_finite() && ratio > 0.0, || {
+                    format!("soil '{name}': an equivalent age needs creep (c or c_alpha > 0); give pop or ocr instead")
+                })
+            }
         }
     }
 }
@@ -181,9 +210,9 @@ pub fn storage_from_kv<'a>(soils: impl IntoIterator<Item = &'a Soil>) -> Result<
 /// collapses, the drained surface seals itself and the settlement does not
 /// converge with `dz`. With POP the strain stays bounded.
 pub(crate) fn check_surface_layer(soil: &Soil) -> Result<(), Error> {
-    require(!(soil.ck.is_some() && matches!(soil.precon, Precon::Ocr(_))), || {
+    require(!(soil.ck.is_some() && matches!(soil.precon, Precon::Ocr(_) | Precon::Age(_))), || {
         format!(
-            "soil '{}': ck cannot be combined with OCR in a layer at the surface \
+            "soil '{}': ck cannot be combined with OCR or an equivalent age in a layer at the surface \
              (the result would depend on dz); give POP instead, or leave ck out",
             soil.name
         )
@@ -572,7 +601,12 @@ pub struct Model {
     /// horizontal position of this vertical in the cross-section [m]
     pub x: f64,
     pub stages: Vec<Stage>,
+    /// Reference time of the creep law [day]. A soil with an equivalent
+    /// age (`Precon::Age`) gets its preconsolidation stress from the value
+    /// given to `with_tau0`; `validate` refuses a different value here.
     pub tau0: f64,
+    /// `tau0` when the column was built, if a soil has an equivalent age
+    age_tau0: Option<f64>,
     /// depth of the water table below the original surface [m]
     pub phreatic: f64,
     /// Account for fill and soil that settle below the water table.
@@ -605,11 +639,28 @@ impl Model {
         bottom: Bottom,
         consolidation: Consolidation,
     ) -> Result<Self, Error> {
+        Self::with_tau0(layers, phreatic, dz, strain, bottom, consolidation, 1.0)
+    }
+
+    /// As `with_consolidation`, with the reference time of the creep law
+    /// [day]. Needed at this point when a soil has an equivalent age,
+    /// because its preconsolidation stress depends on it.
+    pub fn with_tau0(
+        layers: &[Layer],
+        phreatic: f64,
+        dz: f64,
+        strain: StrainType,
+        bottom: Bottom,
+        consolidation: Consolidation,
+        tau0: f64,
+    ) -> Result<Self, Error> {
+        require(positive(tau0), || format!("tau0 must be positive, got {tau0}"))?;
         require(!layers.is_empty(), || "column has no layers".into())?;
         require(positive(dz), || format!("cell size dz must be positive, got {dz}"))?;
         require(non_negative(phreatic), || format!("depth of the water table must be >= 0, got {phreatic}"))?;
         for layer in layers {
             layer.soil.validate(strain, consolidation)?;
+            check_age(&layer.soil, tau0)?;
             require(positive(layer.thickness), || {
                 format!("layer '{}': thickness must be positive, got {}", layer.soil.name, layer.thickness)
             })?;
@@ -646,6 +697,7 @@ impl Model {
                 let sigp = match s.precon {
                     Precon::Ocr(ocr) => se * ocr,
                     Precon::Pop(pop) => se + pop,
+                    Precon::Age(t) => se * Precon::ocr_from_age(t, tau0, &s.model),
                 };
                 cells.push(Cell {
                     h0: h,
@@ -680,7 +732,8 @@ impl Model {
             pvd: None,
             x: 0.0,
             stages: Vec::new(),
-            tau0: 1.0,
+            tau0,
+            age_tau0: layers.iter().any(|l| matches!(l.soil.precon, Precon::Age(_))).then_some(tau0),
             phreatic,
             submergence: false,
             consolidation,
@@ -691,6 +744,15 @@ impl Model {
     /// `run` calls this first.
     pub fn validate(&self) -> Result<(), Error> {
         require(positive(self.tau0), || format!("tau0 must be positive, got {}", self.tau0))?;
+        if let Some(built) = self.age_tau0 {
+            require(self.tau0 == built, || {
+                format!(
+                    "tau0 was changed from {built} to {} after the column was built, but a soil has an \
+                     equivalent age; give tau0 to Model::with_tau0",
+                    self.tau0
+                )
+            })?;
+        }
         if let Some(p) = &self.pvd {
             p.validate()?;
         }

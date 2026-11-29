@@ -66,9 +66,9 @@ reference.
 
 ## How the benchmarks are built in Python
 
-The Rust tests set two things directly that a case file cannot set. The
-script reaches the same state in another way. This is also how a user would
-have to set up such a case.
+The Rust tests set the initial stress directly, which a case file cannot
+do. The script reaches the same state in another way. This is also how a
+user would have to set up such a case.
 
 **Uniform initial effective stress.** The oedometer and consolidation
 benchmarks assume one effective stress over the whole layer. The script
@@ -76,18 +76,17 @@ gives the soil `gamma_sat = 9.81` kN/m3 below the water table, so that it
 has no submerged weight, and puts a thin cap on top that weighs the wanted
 stress. The cap is stiff (`a = 1e-9`) and permeable (`kv = 1000` m/day).
 
-**Reference time of 4 days.** Benchmarks 3-2 and 3-3 use a creep reference
-time \(\tau_0\) of 4 days. The case file has no entry for \(\tau_0\); the
-model uses 1 day. In the creep law of the model, \(\tau_0\) and the initial
-preconsolidation stress \(\sigma'_{p0}\) appear only as the product
-\(\tau_0\,\sigma_{p0}'^{\,(b-a)/c}\). A calculation with \(\tau_0\) = 4 days
-and \(\sigma'_{p0}\) is therefore the same as one with \(\tau_0\) = 1 day and
+**Reference time of 4 days.** Benchmarks 3-2, 3-3, 3-8 and 3-14 use a
+creep reference time \(\tau_0\) of 4 days. The script sets
+`settings.tau0 = 4.0`; the Rust tests set `Model.tau0 = 4.0`. The
+equivalent age of 10 days of cases 3-2 d and 3-3 d is entered as
+`t_age = 10.0`.
 
-\[
-\sigma'_{p0}\cdot 4^{\,c/(b-a)}
-\]
-
-The script enters this value as POP. The Rust tests set `Model.tau0 = 4.0`.
+Before the case file had these two keys the script reached the same state
+with \(\tau_0\) = 1 day and a preconsolidation stress multiplied by
+\(4^{\,c/(b-a)}\), because the two appear in the creep law only as the
+product \(\tau_0\,\sigma_{p0}'^{\,(b-a)/c}\). The output of the script did
+not change in any digit when it was switched over.
 
 ## Stress under strip loads (1-2, 1-7, 1-8, 1-9)
 

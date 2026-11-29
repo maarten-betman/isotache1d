@@ -159,7 +159,7 @@ fn case_file_mistakes_are_reported() {
     let text = example_text();
     expect_invalid(&text.replace("soil = \"clay\"", "soil = \"klei\""), "unknown soil 'klei'");
     expect_invalid(&text.replace("name = \"clay\"", "name = \"peat\""), "defined twice");
-    expect_invalid(&text.replace("pop = 10.0              #", "pop = 10.0\nocr = 1.2 #"), "either pop or ocr");
+    expect_invalid(&text.replace("pop = 10.0              #", "pop = 10.0\nocr = 1.2 #"), "exactly one of pop, ocr and t_age");
     expect_invalid(&text.replace("a = 0.012", "a = 0.5"), "0 < a < b");
     expect_invalid(&text.replace("time = 90.0", "time = -90.0"), "time must be >= 0");
     expect_parse_error(&text.replace("dz = 0.1", "dzz = 0.1"), "dzz");
@@ -215,6 +215,31 @@ fn optional_settings() {
     let early = example_text().replace("dz = 0.1", "dz = 0.5\nt_end = 500.0");
     let err = Case::from_toml(&early).unwrap().run().unwrap_err();
     assert!(matches!(err, CliError::Model(Error::InvalidInput(_))), "{err}");
+}
+
+/// `settings.tau0` and `soil.t_age` reach the model: an equivalent age
+/// gives the same result as the OCR it stands for, (t_age/tau0)^(c/(b-a)).
+#[test]
+fn reference_time_and_equivalent_age() {
+    // without the variation of POP, which needs a soil defined with POP
+    let text = example_text().replace(", pop = 0.2 }", " }");
+    assert!(text.contains("pop = 10.0              #"), "the example changed; adapt this test");
+    let case = Case::from_toml(&text).unwrap();
+    assert_eq!(case.section.tau0, 1.0);
+
+    let with = |precon: &str| {
+        let t = text.replace("dz = 0.1", "dz = 0.5\ntau0 = 4.0").replacen("pop = 10.0              #", precon, 1);
+        let mut case = Case::from_toml(&t).unwrap();
+        assert_eq!(case.section.tau0, 4.0);
+        case.xs = vec![0.0];
+        case.run().unwrap().settlement[0].clone()
+    };
+    let peat = &case.section.layers[0].soil.model;
+    let ocr = (400.0f64 / 4.0).powf(peat.creep_ratio());
+    assert_eq!(with("t_age = 400.0 #"), with(&format!("ocr = {ocr:?} #")));
+
+    expect_invalid(&text.replacen("pop = 10.0              #", "t_age = 0.5 #", 1), "equivalent age must be >= tau0");
+    expect_invalid(&text.replace("dz = 0.1", "dz = 0.1\ntau0 = 0.0"), "tau0 must be positive");
 }
 
 fn isotache(args: &[&str]) -> std::process::Output {

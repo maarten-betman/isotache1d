@@ -153,7 +153,7 @@ impl MonteCarlo {
                 format!("monte carlo: coefficients of variation of soil '{name}' must be >= 0")
             })?;
             require(v.pop == 0.0 || matches!(soil.precon, Precon::Pop(_)), || {
-                format!("monte carlo: soil '{name}' is defined with OCR, so its POP cannot vary")
+                format!("monte carlo: soil '{name}' is defined with OCR or an equivalent age, so its POP cannot vary")
             })?;
         }
         if let Some((t1, t2)) = self.residual {

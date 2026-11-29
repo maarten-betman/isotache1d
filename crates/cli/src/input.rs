@@ -92,6 +92,9 @@ fn default_growth() -> f64 {
 fn default_dt_max() -> f64 {
     250.0
 }
+fn default_tau0() -> f64 {
+    1.0
+}
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -110,6 +113,9 @@ struct SettingsIn {
     submergence: bool,
     #[serde(default)]
     consolidation: ConsolidationIn,
+    // reference time of the creep law [day]
+    #[serde(default = "default_tau0")]
+    tau0: f64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -135,6 +141,8 @@ struct SoilIn {
     ck: Option<f64>,
     pop: Option<f64>,
     ocr: Option<f64>,
+    // equivalent age [day]
+    t_age: Option<f64>,
     variation: Option<VariationIn>,
 }
 
@@ -208,10 +216,11 @@ fn invalid(msg: String) -> CliError {
 
 impl SoilIn {
     fn into_soil(self) -> Result<Soil, CliError> {
-        let precon = match (self.pop, self.ocr) {
-            (Some(pop), None) => Precon::Pop(pop),
-            (None, Some(ocr)) => Precon::Ocr(ocr),
-            _ => return Err(invalid(format!("soil '{}': give either pop or ocr, not both or neither", self.name))),
+        let precon = match (self.pop, self.ocr, self.t_age) {
+            (Some(pop), None, None) => Precon::Pop(pop),
+            (None, Some(ocr), None) => Precon::Ocr(ocr),
+            (None, None, Some(t_age)) => Precon::Age(t_age),
+            _ => return Err(invalid(format!("soil '{}': give exactly one of pop, ocr and t_age", self.name))),
         };
         let model = match (self.a, self.b, self.c, self.rr, self.cr, self.c_alpha) {
             (Some(a), Some(b), Some(c), None, None, None) => Material::abc(a, b, c),
@@ -333,6 +342,7 @@ impl Case {
             loads,
             submergence: set.submergence,
             dz: set.dz,
+            tau0: set.tau0,
         };
         section.validate()?;
         let mc = file.monte_carlo;

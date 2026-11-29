@@ -6,7 +6,7 @@
 //! interact only through the spread of the strip loads. There is no
 //! horizontal flow between verticals and no lateral deformation.
 
-use crate::column::{
+use crate::column::{check_age, 
     check_surface_layer, record_at, storage_from_kv, Bottom, Consolidation, Layer, Model, Profile, Pvd, Record, Soil,
     StrainType,
 };
@@ -64,6 +64,9 @@ pub struct Section {
     pub submergence: bool,
     /// target cell size [m]
     pub dz: f64,
+    /// reference time of the creep law [day], 1 unless the parameters were
+    /// derived with another value
+    pub tau0: f64,
 }
 
 #[derive(Clone, Debug)]
@@ -121,10 +124,12 @@ impl Section {
 
     /// Check the whole section: geometry, soils, drains and loads.
     pub fn validate(&self) -> Result<(), Error> {
+        require(positive(self.tau0), || format!("tau0 must be positive, got {}", self.tau0))?;
         check_polyline("surface", &self.surface)?;
         require(!self.layers.is_empty(), || "section has no layers".into())?;
         for l in &self.layers {
             l.soil.validate(self.strain, self.consolidation)?;
+            check_age(&l.soil, self.tau0)?;
             check_polyline(&format!("base of layer '{}'", l.soil.name), &l.base)?;
         }
         if self.consolidation == Consolidation::Terzaghi {
@@ -200,7 +205,7 @@ impl Section {
         require(!layers.is_empty(), || format!("no soil at x = {x}"))?;
         let phreatic = (interp(&self.surface, x) - self.phreatic_level).max(0.0);
         let mut m =
-            Model::with_consolidation(&layers, phreatic, self.dz, self.strain, self.bottom, self.consolidation)?;
+            Model::with_tau0(&layers, phreatic, self.dz, self.strain, self.bottom, self.consolidation, self.tau0)?;
         m.x = x;
         m.submergence = self.submergence;
         if let Some(d) = &self.drains {
@@ -348,6 +353,7 @@ mod tests {
             submergence: false,
             consolidation: Consolidation::Darcy,
             dz: 0.25,
+            tau0: 1.0,
         }
     }
 

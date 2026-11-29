@@ -6,7 +6,7 @@ Stop and ask the owner at the points marked **ASK**.
 
 ## Current state
 
-Working and tested (148 Rust tests, 10 Python tests):
+Working and tested (156 Rust tests, 10 Python tests):
 
 - Multilayer 1D consolidation with abc-isotache creep, natural or linear strain
 - NEN-Bjerrum parameters (linear strain) through `trait Constitutive` (WP4)
@@ -471,12 +471,14 @@ the README with the cause, as in WP8.
 Each one gets a validation rule, a test in `validation.rs`, a closed-form
 test and the user guide. In order of value for the effort:
 
-1. **`settings.tau0`** in the case file and the Python dict (the core has
-   `Model.tau0`). Makes the oedometer benchmarks 3-2, 3-3 and 4-12
-   runnable as case files.
-2. **Preconsolidation by equivalent age** next to `pop` and `ocr`
-   (`OCR = (t_age/tau0)^(c/(b-a))`). Used by benchmarks 3-2 d, 4-12 and
-   tutorial 1e.
+1. **`settings.tau0`** (done) in the case file and the Python dict;
+   `Section.tau0` and `Model::with_tau0` in the core. Makes the oedometer
+   benchmarks 3-2, 3-3 and 4-12 runnable as case files.
+2. **Preconsolidation by equivalent age** (done): `t_age` next to `pop`
+   and `ocr`, `Precon::Age`, `OCR = (t_age/tau0)^(c/(b-a))`. Used by
+   benchmarks 3-2 d, 4-12 and tutorial 1e. Closed-form tests in
+   `crates/core/tests/reference_time.rs`; `validation_msettle.py` now uses
+   both keys and its output did not change.
 3. **Head in the drain**: a water level in the drain and an underpressure
    with begin and end time, `phi_drain = max(y, y_water) - p_air/gamma_w`
    (manual 17.14). Benchmark 3-10 gives the stationary head along the

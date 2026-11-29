@@ -79,6 +79,7 @@ of the soil.
 | `growth` | float | - | 1.15 | >= 1 |
 | `dt_max` | float | day | 250.0 | positive |
 | `submergence` | bool | | `false` | |
+| `tau0` | float | day | 1.0 | positive |
 
 - **`strain`**. With `"natural"` the strain is \( \ln(h_0/h) \) and the
   flow terms use the deformed cell thickness. With `"linear"` the strain is
@@ -114,6 +115,13 @@ of the soil.
   installation time. During a load ramp the step is at most 1/20 of the
   ramp duration. Output times do not change the grid. See
   [Numerical method](../theory/numerics.md).
+- **`tau0`** is the reference time of the creep law. Leave it at 1 day
+  unless the soil parameters were derived with another reference time: the
+  preconsolidation stress and `tau0` belong together. An `ocr` or `pop`
+  that was determined with a reference time of 4 days gives another creep
+  rate with 1 day. With a larger `tau0` and the same preconsolidation the
+  soil creeps more slowly. See
+  [Compression and creep](../theory/constitutive.md).
 - **`submergence`**. When `true`, fill and soil that started above the
   water table lose weight when they settle below it. Only loads with a
   `fill` table can submerge. See
@@ -141,9 +149,10 @@ One table per soil. A soil is used by naming it in a `[[layer]]`.
 | `kh` | float | m/day | see below | positive |
 | `cv` | float | m2/day | see below | positive; `consolidation = "terzaghi"` only |
 | `ch` | float | m2/day | `cv` | positive; `consolidation = "terzaghi"` only |
-| `ck` | float | - | none | positive; `consolidation = "darcy"` only; not together with `ocr` in a layer at the surface |
+| `ck` | float | - | none | positive; `consolidation = "darcy"` only; not together with `ocr` or `t_age` in a layer at the surface |
 | `pop` | float | kPa | see below | not negative |
 | `ocr` | float | - | see below | >= 1 |
+| `t_age` | float | day | see below | >= `settings.tau0`; needs `c` or `c_alpha` > 0 |
 | `variation` | table | | none | see below |
 
 **Unit weights.** `gamma_unsat` applies above the water table, `gamma_sat`
@@ -188,6 +197,7 @@ With `ocr` the preconsolidation stress goes to zero at the surface, the top
 cells strain without bound under a load, and with `ck` their permeability
 then falls so far that the result depends on `dz`. Give `pop` for such a
 soil, or leave `ck` out. Below another layer `ck` with `ocr` is accepted.
+The same holds for `t_age`, which is an `ocr`.
 
 **Coefficient of consolidation** (`"terzaghi"`). `cv` sets the rate of the
 vertical flow and `ch` the rate of the flow to the drains. Without `ch` the
@@ -226,10 +236,23 @@ A value that is entered in m2/year without conversion makes consolidation
 - **`kh` for well resistance.** A drain with `qw` needs `kh` for every
   soil that it crosses. Without `qw`, `kh` is not used.
 
-**Preconsolidation.** Give exactly one of `pop` and `ocr`. The initial
-preconsolidation stress of a cell is the initial vertical effective stress
-plus `pop`, or times `ocr`. Use `pop = 0.0` or `ocr = 1.0` for a normally
-consolidated soil.
+**Preconsolidation.** Give exactly one of `pop`, `ocr` and `t_age`. The
+initial preconsolidation stress of a cell is the initial vertical effective
+stress plus `pop`, or times `ocr`. Use `pop = 0.0` or `ocr = 1.0` for a
+normally consolidated soil.
+
+`t_age` is the equivalent age in days: the time the soil would have crept
+at its present stress to reach its present state. The creep rate at the
+start is then `c / t_age`, whatever `tau0` is. It is the same as
+
+\[
+\text{ocr} = \left( \frac{t_{age}}{\tau_0} \right)^{c/(b-a)}
+\]
+
+with `c_alpha`, `cr` and `rr` in place of `c`, `b` and `a` for NEN-Bjerrum.
+A soil without creep has no equivalent age. `isotache fit` cannot fit the
+POP of a soil with `ocr` or `t_age`, and the Monte Carlo variation of
+`pop` must be 0 for it.
 
 ```toml
 [[soil]]
@@ -269,7 +292,7 @@ Coefficients of variation for `isotache mc`. `isotache run` and
 | `kh` | float | 0 | not negative |
 | `b` | float | 0 | not negative |
 | `c` | float | 0 | not negative |
-| `pop` | float | 0 | not negative; must be 0 for a soil defined with `ocr` |
+| `pop` | float | 0 | not negative; must be 0 for a soil defined with `ocr` or `t_age` |
 
 The values of the soil are the means. `b` and `c` stand for `cr` and
 `c_alpha` in a NEN-Bjerrum soil. With `consolidation = "terzaghi"` the
@@ -497,7 +520,7 @@ error: cannot read case file: TOML parse error at line 8, column 1
   |
 8 | foo = 1
   | ^^^
-unknown field `foo`, expected one of `strain`, `bottom`, `dz`, `t_end`, `dt0`, `growth`, `dt_max`, `submergence`
+unknown field `foo`, expected one of `strain`, `bottom`, `dz`, `t_end`, `dt0`, `growth`, `dt_max`, `submergence`, `consolidation`, `tau0`
 ```
 
 A number that breaks a rule gives `invalid input` with the item and the
@@ -505,7 +528,7 @@ rule:
 
 ```
 error: invalid input: soil 'clay': NEN-Bjerrum parameters are defined for linear strain only
-error: invalid input: soil 'clay': give either pop or ocr, not both or neither
+error: invalid input: soil 'clay': give exactly one of pop, ocr and t_age
 error: invalid input: soil 'clay': OCR must be >= 1, got 0.9
 error: invalid input: drains: need 0 < dw <= ds < De, got dw = 0.066, ds = 2, De = 1.13
 error: invalid input: load: ramp ends at 5, before it starts at 10
