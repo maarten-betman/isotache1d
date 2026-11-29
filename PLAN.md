@@ -6,7 +6,7 @@ Stop and ask the owner at the points marked **ASK**.
 
 ## Current state
 
-Working and tested (142 Rust tests, 10 Python tests):
+Working and tested (147 Rust tests, 10 Python tests):
 
 - Multilayer 1D consolidation with abc-isotache creep, natural or linear strain
 - NEN-Bjerrum parameters (linear strain) through `trait Constitutive` (WP4)
@@ -21,7 +21,8 @@ Working and tested (142 Rust tests, 10 Python tests):
 - Python package `isotache-settlement` with `run`, `column`, `fit`,
   `monte_carlo` (WP6)
 - Monte Carlo over soil parameters, `isotache mc` (WP7)
-- Benchmarks from the MSettle 8.2 manual (WP8, see `benchmarks/README.md`)
+- Benchmarks from the MSettle 8.2 manual (WP8) and the D-Settlement 23.2
+  verification report (WP11 step 1), see `benchmarks/README.md`
 - Terzaghi consolidation with `cv` and `ch` as a second consolidation model
   (WP10, issue 46)
 
@@ -401,8 +402,11 @@ What reading them showed:
   consolidation (WP10), and that the tutorials and theory chapters of the
   user manual were not used before.
 - **The drain formulation is the same as ours for strip and column
-  drains.** The leakage length of the manual (17.15) is
-  `lambda^2 = (kv/kh) * De^2 * mu / 8` with `mu` of Hansbo without smear,
+  drains, except for the short form of `mu`.** The leakage length of the
+  manual (17.15) is `lambda^2 = (kv/kh) * De^2 * mu / 8` with the full
+  `mu = n^2/(n^2-1) ln n - 3/4 + 1/(4 n^2)`; this model has Hansbo's short
+  form `ln n - 3/4` (found in step 1: 0.3 to 0.7 % shorter leakage length
+  for n = 10.5 to 15). Without smear,
   `De = 1.05 D` (triangular) or `1.13 D` (rectangular) and
   `dw = 2 (w + t) / pi` for a strip. Checked by hand: the seven values of
   Table 3.27 that were tried agree to 0.001 m. The statement in
@@ -423,7 +427,18 @@ What reading them showed:
   (equation 17.8): `k0 = CR*gamma_w*cv/(ln10*sig_p) * OCR^(RR/CR)` and a
   loss of one decade per `CR` of strain, so `kv` and `ck` per depth.
 
-### Step 1: benchmarks that need no new feature
+### Step 1: benchmarks that need no new feature (tests and README done)
+
+Done: five tests in `msettle_benchmarks.rs` (3-4 F, 3-8 b, 3-14 a, 3-9 A
+with 4-1, 3-10) and `benchmarks/README.md`. Two things did not come out as
+planned below and are recorded in the README instead of loosened: the
+settlement of 4-1 during consolidation (1.4 % above the table, a
+difference of method), and the leakage length (short form of `mu`).
+**ASK** the owner whether `Pvd::mu` should get the full expression; it
+changes every result with drains slightly and touches convention 6.
+Still to do for step 1: `docs/validation/msettle.md` with its script, and
+the comparison of the settlements of 3-8 b and 3-14 a in
+`docs/theory/consolidation.md`.
 
 New tests in `crates/core/tests/msettle_benchmarks.rs`, rows in
 `benchmarks/README.md` and `docs/validation/msettle.md`:

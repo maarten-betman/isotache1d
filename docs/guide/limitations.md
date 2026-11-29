@@ -239,13 +239,16 @@ What has been checked, with the numbers, is on the
 
 What has not been checked:
 
-- **No MSettle or D-Settlement result with Terzaghi consolidation.** The
-  Terzaghi benchmarks of the MSettle manual have not been rebuilt, and
-  MSettle's Terzaghi model is a different method.
-- **No comparison with D-Settlement on a full embankment case.** No input
-  or output files of D-Settlement were available. The drain formulation is
-  the part most likely to differ: D-Settlement solves the drain as a
-  leakage term, this model uses Hansbo's sink.
+- **Terzaghi consolidation against D-Settlement: pore pressures only.**
+  According to `benchmarks/README.md` the degree of consolidation of
+  benchmarks 3-8 b and 3-14 a and the heads of 3-9 A of the D-Settlement
+  23.2 verification report are reproduced at the precision of the tables.
+  Settlements during consolidation are not comparable in general:
+  D-Settlement's Terzaghi model is a different method.
+- **No comparison with D-Settlement on a full embankment case.** The drain
+  term of D-Settlement (a leakage length) is the sink of this model with
+  the full expression for `mu` instead of Hansbo's short form; the head in
+  the drain during dewatering is modelled differently.
 - **Prediction without calibration is not validated.** One laboratory
   series and four field cases from the literature were computed with
   published parameters. Only one of them, peat with wick drains at
