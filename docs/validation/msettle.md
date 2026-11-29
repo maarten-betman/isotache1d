@@ -303,7 +303,7 @@ reproduced, for these reasons:
 | 3-4, settlements | The soil of the benchmark is not printed; only its loads could be checked |
 | 3-4 A, B, C, E | Approximate submerging (from the final settlement), not implemented |
 | 3-5, 3-6, 3-13 | Multi-layer stress tables with water loads and load columns specific to MSettle |
-| 3-8, 3-11, 3-12, 3-14, 4-9, 4-10 | Terzaghi consolidation model; this model has Darcy only |
+| 3-8, 3-11, 3-12, 3-14, 4-9, 4-10 | Terzaghi consolidation model. Not rebuilt: the benchmarks date from before this model had Terzaghi consolidation, and MSettle applies a degree of consolidation to the drained settlement where this model solves the pore pressure per cell; see [Consolidation and vertical drains](../theory/consolidation.md) |
 | 3-9 A, B | Storage given as a consolidation coefficient, not as a permeability |
 | 3-10 | Drain as a leakage term with a water level in the drain and dewatering stages; this model has the Hansbo sink with an optional vacuum |
 | 3-15, 4-3 to 4-6 | FOSM, maintain profile, fit factors, imaginary surface, initial load: features of MSettle |

@@ -6,7 +6,8 @@ the detail:
 - [Compression and creep](constitutive.md): the abc-isotache model, natural
   and linear strain, NEN-Bjerrum parameters.
 - [Consolidation and vertical drains](consolidation.md): the storage
-  equation, Darcy flow, the drain sink.
+  equation, Darcy flow, the drain sink, and Terzaghi consolidation as the
+  second consolidation model.
 - [Loads, stress distribution and submergence](loads.md): initial stresses,
   strip loads, staged construction, submergence.
 - [Numerical method](numerics.md): cells, backward Euler, Newton, time grid.
@@ -60,6 +61,13 @@ while excess pore pressure is present and while no load is applied.
 The equations are integrated in time with backward Euler. Each step is a
 non-linear system in \( u \), solved with Newton's method.
 
+This is the default, `settings.consolidation = "darcy"`. With
+`settings.consolidation = "terzaghi"` the excess pore pressure follows
+linear diffusion with a coefficient of consolidation per soil, and the
+compression law is applied afterwards to the effective stress that
+results. Each step is then one linear solve. See
+[Consolidation and vertical drains](consolidation.md).
+
 ## Assumptions
 
 1. Strain and flow in the soil are vertical. Water also flows horizontally
@@ -68,14 +76,16 @@ non-linear system in \( u \), solved with Newton's method.
 2. The soil is saturated for the flow calculation. Water and grains are
    incompressible.
 3. Darcy's law holds. The permeability is constant or falls with strain
-   (`ck`).
+   (`ck`). With Terzaghi consolidation the coefficient of consolidation
+   is constant instead, and strain does not act on the pore pressure.
 4. All irreversible compression is creep. There is no separate plastic
    strain and no yield condition. Creep starts at \( t = 0 \) from the
    state set by OCR or POP.
 5. The parameters \( a \), \( b \), \( c \) are constants of a soil. They
    belong to the chosen strain measure and are never converted.
 6. With natural strain the geometry of the cells follows the compression.
-   With linear strain the geometry is fixed.
+   With linear strain the geometry is fixed. With Terzaghi consolidation
+   the flow always uses the initial geometry.
 7. Drains follow Hansbo's equal-strain solution, with smear and optional
    well resistance. The pressure in the drain is uniform.
 8. The stress increase from a load follows the elastic half-space solution
@@ -120,6 +130,8 @@ column gives the name in the code or in the case file.
 | RR, CR, \( C_\alpha \) | `rr`, `cr`, `c_alpha` | - | NEN-Bjerrum parameters on log10, linear strain |
 | \( k_v \), \( k_h \) | `kv`, `kh` | m/day | vertical and horizontal permeability |
 | \( c_k \) | `ck` | - | permeability-strain modulus, \( k = k_0\,10^{-\varepsilon/c_k} \) |
+| \( c_v \), \( c_h \) | `cv`, `ch` | m2/day | coefficients of vertical and horizontal consolidation; Terzaghi consolidation only |
+| \( m_v \) | `mv` | - | storage of a cell relative to the other soils of the vertical; Terzaghi consolidation only |
 | \( \gamma_w \) | `GAMMA_W` | kN/m3 | unit weight of water, 9.81 |
 | \( \gamma_{unsat} \), \( \gamma_{sat} \) | `gamma_unsat`, `gamma_sat` | kN/m3 | unit weight above and below the water table |
 | \( D_e \) | `de()` | m | diameter of the soil cylinder drained by one drain |

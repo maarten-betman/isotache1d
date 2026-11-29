@@ -6,7 +6,7 @@ Stop and ask the owner at the points marked **ASK**.
 
 ## Current state
 
-Working and tested (105 Rust tests, 9 Python tests):
+Working and tested (135 Rust tests, 10 Python tests):
 
 - Multilayer 1D consolidation with abc-isotache creep, natural or linear strain
 - NEN-Bjerrum parameters (linear strain) through `trait Constitutive` (WP4)
@@ -22,10 +22,14 @@ Working and tested (105 Rust tests, 9 Python tests):
   `monte_carlo` (WP6)
 - Monte Carlo over soil parameters, `isotache mc` (WP7)
 - Benchmarks from the MSettle 8.2 manual (WP8, see `benchmarks/README.md`)
+- Terzaghi consolidation with `cv` and `ch` as a second consolidation model
+  (WP10, issue 46)
 
 Known gaps: no comparison of full settlement curves with D-Settlement on a
-real case (needs files from the owner). Not yet released on PyPI (needs the
-PyPI trusted publisher and a first tag `v*`). Licence: MIT.
+real case (needs files from the owner). No MSettle or D-Settlement result
+with Terzaghi consolidation has been compared (see WP10). Not yet released
+on PyPI (needs the PyPI trusted publisher and a first tag `v*`). Licence:
+MIT.
 
 ## WP0 Baseline and guard rails (done)
 
@@ -320,10 +324,70 @@ Findings that are not yet addressed in the code:
     `monte_carlo(residual=None)` cannot switch off a residual period.
   - A bad plates file is reported as "cannot read case file".
 
+## WP10 Terzaghi consolidation (done)
+
+GitHub issue 46. `cv` is what oedometer tests, dissipation tests and site
+reports give; the Darcy model needs a permeability and has no constant `cv`.
+
+Design:
+- `Consolidation::{Darcy, Terzaghi}` on `Model` and `Section`, default Darcy;
+  `cv` and `ch` on `Soil` (m2/day, `ch` defaults to `cv`), `kv` and `kh`
+  optional with Terzaghi. Input: `settings.consolidation = "terzaghi"`,
+  `soil.cv`, `soil.ch`; the Python dict has the same keys.
+- Option B of the issue: the diffusion equation is solved on the existing
+  cells (`step_terzaghi`), backward Euler, one Thomas solve per step; the
+  constitutive model with implicit creep is integrated afterwards at the
+  effective stress that results (`commit_terzaghi`). Strain does not feed
+  back into `u`; the flow geometry is the initial one. Option A (a degree of
+  consolidation applied to the load) is not built; it is described and
+  compared in `docs/theory/consolidation.md`.
+- Layer boundaries (`storage_from_kv`): no soil gives `kv` -> equal `mv`;
+  every soil gives `kv` -> `mv = kv/(cv*GAMMA_W)`; a mix is rejected.
+- `ck` rejected with Terzaghi, `cv`/`ch` rejected with Darcy; `qw` with
+  Terzaghi needs `kh` on the soils the drain crosses.
+- Submergence works: `u` and the relief are solved together with
+  `newton_with_relief`, which now takes the storage and the constitutive
+  volume change as separate arguments.
+- Fit multiplier `k` and Monte Carlo permeability variation act on `cv`, `ch`.
+- Darcy results are bit-for-bit unchanged (CLAUDE.md convention 11).
+
+Tests (`crates/core/tests/terzaghi_model.rs`): instant load with single and
+double drainage against the series (average and profile), Olson ramp, Hansbo,
+Carrillo, superposition of two stages, settlement without creep, the Darcy
+model with constant stiffness, the exact two-layer eigenfunction solution
+for both boundary rules, well resistance, submergence (end state against a
+fixed point and against Darcy, and the stress balance during
+consolidation), stability with large steps. Validation rules in
+`crates/core/tests/validation.rs`.
+
+Docs: theory in `docs/theory/consolidation.md` and `numerics.md`, the
+comparison of the hand method with the model in
+`docs/scripts/consolidation_terzaghi.py`, the user guide, an example case
+`examples/terzaghi.toml`, `docs/guide/limitations.md`.
+
+Findings and open points:
+
+- The degree of consolidation by hand (Terzaghi series, Hansbo, Carrillo)
+  agrees with the model within 0.003 for one layer. The settlement agrees
+  only when the pore pressure is uniform over the depth (drains only). With
+  vertical flow and a non-linear soil the model is up to 0.11 m ahead on
+  1.1 m, because cells near the drained boundary yield early.
+- The Terzaghi model of MSettle 8.2 is not this model: according to the
+  manual (sections 1.5.1 and 15.2) it multiplies the drained deformation by
+  a degree of consolidation and uses an equivalent `cv` for layers. Its
+  Terzaghi benchmarks (3-8, 3-11, 3-12, 3-14, 4-9, 4-10) are not rebuilt and
+  would not be reproduced by option B as it is. The D-Settlement manual
+  itself was not read. **ASK** the owner whether reproducing D-Settlement's
+  Terzaghi results is wanted; that needs option A (U times the drained
+  settlement) as a third consolidation model.
+- No closed-form test of Terzaghi with vacuum or with a drain installation
+  time on their own; both are covered only by the comparison with the Darcy
+  model at constant stiffness.
+
 ## Order and dependencies
 
 WP0 -> WP1 -> WP2 -> WP3 -> WP4 -> WP5 -> WP6 -> WP7. WP8 can start any time
-after WP3 once reference data is available. WP1 and WP2 change results of
+after WP3 once reference data is available. WP10 was done after WP9. WP1 and WP2 change results of
 real cases the most; WP3 is the largest refactor.
 
 ## Later, not planned in detail

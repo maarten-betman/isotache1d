@@ -1,8 +1,9 @@
 # isotache1d
 
 Quasi-2D settlement model in Rust: abc-isotache creep, prefabricated vertical
-drains (PVD), natural or linear strain, backward Euler. Comparable in scope to
-Deltares D-Settlement (Isotache + Darcy + vertical drains).
+drains (PVD), natural or linear strain, backward Euler. Consolidation by
+Darcy flow (default) or Terzaghi with `cv`/`ch`. Comparable in scope to
+Deltares D-Settlement (Isotache + Darcy or Terzaghi + vertical drains).
 
 The roadmap is in `PLAN.md`. Work through it one work package at a time.
 
@@ -30,14 +31,16 @@ python3 docs/scripts/merge_references.py          # after changing a page's Refe
 Cargo workspace.
 
 - `crates/core` (`isotache1d`): the model, no third-party dependencies
-  - `src/column.rs`   one vertical: soil cells, Newton solver, time loop
+  - `src/column.rs`   one vertical: soil cells, Newton solver, time loop; the
+    consolidation model (`Consolidation::{Darcy, Terzaghi}`, `step_terzaghi`)
   - `src/material.rs` constitutive models behind `trait Constitutive`, held in the `Material` enum
   - `src/load.rs`     strip loads and stress distribution with depth
   - `src/section.rs`  cross-section geometry, builds and runs the verticals
   - `src/montecarlo.rs` seeded Monte Carlo over soil parameters (own xorshift generator)
   - `src/error.rs`    `Error::{InvalidInput, NoConvergence}` and the validation helpers
   - `src/examples.rs` example section shared by the tests
-  - `tests/`          regression numbers, one test per validation rule, MSettle manual benchmarks
+  - `tests/`          regression numbers, one test per validation rule, MSettle manual benchmarks,
+    the Terzaghi consolidation model against closed forms (`terzaghi_model.rs`)
 - `crates/fit` (`isotache-fit`): calibration on settlement plates, no third-party dependencies
   - `src/lm.rs`       Levenberg-Marquardt with bounds, finite-difference Jacobian
   - `src/lib.rs`      fit parameters per soil, residuals, `fit()`
@@ -64,6 +67,9 @@ Cargo workspace.
   The pages are `docs/validation/<id>.md`
 - `examples/embankment.toml`: the example case; must stay equal to
   `examples::example_section()` (a CLI test checks this)
+- `examples/terzaghi.toml`: example case with Terzaghi consolidation; the
+  listing in `docs/guide/case-file.md` must stay equal to it (a CLI test
+  checks this)
 
 ## Units
 
@@ -123,12 +129,41 @@ upwards. Compression and settlement are positive.
     on does not change the draws of the others. A coefficient of variation
     of 0 leaves a parameter bit-for-bit unchanged.
 
+11. **Terzaghi consolidation** (`Consolidation::Terzaghi`, off by default;
+    input `cv`, `ch` per soil in m2/day, `ch` defaults to `cv`). `u` per
+    cell follows the linear equation
+    `mv*h0*(u - u_old - dsig_step)/dt = -sum T*(u - u_j) - sink*(u - u_drain)`
+    with `dsig_step` the change of total stress over the step, `T` as in
+    Darcy with `cv*mv` in place of `k/gamma_w`, and
+    `sink = 8*ch*mv/(mu*De^2)*h0`: backward Euler, one Thomas solve, no
+    Newton. The flow geometry is the initial one, also with natural strain.
+    - **Uncoupled.** The constitutive model, with the implicit creep
+      increment of 2, is integrated afterwards at
+      `sig_tot0 + dsig - u_hydro - u` (clamped at `SE_MIN` for the
+      constitutive model only; `u` itself is not capped). Strain never
+      feeds back into `u`. Do not add a creep or stiffness source to this
+      equation; that is what Darcy is for.
+    - **Layer boundaries** (`storage_from_kv`): no soil gives `kv` -> equal
+      `mv` in all soils (the ratio of `cv` governs the flux); every soil
+      gives `kv` -> `mv = kv/(cv*GAMMA_W)`; a mix is rejected. Only ratios
+      of `mv` matter.
+    - `ck` is rejected with Terzaghi, `cv`/`ch` with Darcy. Well resistance
+      (`qw`) with Terzaghi needs `kh` for the soils the drain crosses.
+    - With submergence, `u` and the relief are solved together with
+      `newton_with_relief` (see 9); its storage (`mv*h0`) and the
+      constitutive volume change are separate arguments.
+    - The fit multiplier `k` and the Monte Carlo permeability variation act
+      on `cv` and `ch` (and on `kv`, `kh` when given, so `mv` stays).
+    - Darcy results are bit-for-bit unchanged by the existence of this
+      model.
+
 ## Rules for changes
 
 - Every new feature needs a test against a closed-form solution or an
   independent numerical check, not only a regression number.
 - The verification tests (`terzaghi`, `terzaghi_profile`, `olson_ramp`, `submerged_fill`,
-  `submerged_crust`, `hansbo`, `creep`, `nen_bjerrum_creep`, the `bm*` tests in `msettle_benchmarks.rs`, the `load` tests, `wide_load_matches_1d`) keep their tolerances. If one fails, the change is
+  `submerged_crust`, `hansbo`, `creep`, `nen_bjerrum_creep`, the `bm*` tests in `msettle_benchmarks.rs`, the `load` tests, `wide_load_matches_1d`,
+  the tests in `terzaghi_model.rs`) keep their tolerances. If one fails, the change is
   wrong; do not loosen the tolerance.
 - The solver core (`column.rs`, `load.rs`) stays free of third-party
   dependencies. Dependencies are allowed in I/O, CLI and binding crates.

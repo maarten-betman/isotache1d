@@ -64,7 +64,7 @@ that cite an entry are listed after it.
   Cited in: [Compression and creep](theory/constitutive.md)
 
 - Den Haan, E.J. (1996). A compression model for non-brittle soft clays and peat. *Géotechnique* 46(1), 1-16. (Cited as the origin of the a,b,c model; not opened for this page.)  
-  Cited in: [isotache1d](index.md), [Compression and creep](theory/constitutive.md), [Closed-form solutions](validation/analytical.md), [Bloemendalerpolder test embankments](validation/bloemendalerpolder.md)
+  Cited in: [isotache1d](index.md), [Consolidation and vertical drains](theory/consolidation.md), [Compression and creep](theory/constitutive.md), [Closed-form solutions](validation/analytical.md), [Bloemendalerpolder test embankments](validation/bloemendalerpolder.md)
 
 - Flamant, A. (1892). Sur la répartition des pressions dans un solide rectangulaire chargé transversalement. *Comptes Rendus de l'Académie des Sciences*, 114, 1465 (first page; the page range was not checked).  
   Cited in: [Loads, stress distribution and submergence](theory/loads.md)
@@ -214,7 +214,7 @@ that cite an entry are listed after it.
   Cited in: [Calibration and Monte Carlo](theory/probabilistic.md)
 
 - Visschedijk, M.A.T. and Trompille, V. (eds.) (2009). *MSettle Version 8.2 - Embankment Design and Soil Settlement Prediction*. Deltares, Delft. <https://repository.tudelft.nl/record/uuid:88aa11df-55a9-4266-89f1-aefb5568dca2>  
-  Cited in: [Limitations](guide/limitations.md), [Compression and creep](theory/constitutive.md), [MSettle manual benchmarks](validation/msettle.md)
+  Cited in: [Limitations](guide/limitations.md), [Consolidation and vertical drains](theory/consolidation.md), [Compression and creep](theory/constitutive.md), [MSettle manual benchmarks](validation/msettle.md)
 
 - Watabe, Y., Udaka, K., Kobayashi, M., Tabata, T. and Emura, T. (2008). Effects of friction and thickness on long-term consolidation behavior of Osaka Bay clays. Soils and Foundations 48(4), 547–561. (Not opened.)  
   Cited in: [Creep during consolidation: Osaka Bay clay in three thicknesses](validation/osaka-thickness.md)
