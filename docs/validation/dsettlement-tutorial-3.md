@@ -344,10 +344,59 @@ model, each program with its own fitted values.
   over more than a year. This model is back within two months, also with
   the setting, and with the setting it then holds a positive excess head
   of 0.3 to 0.4 m until the fill is taken off at day 940. D-Settlement
-  shows no such positive head. This difference is not explained.
+  shows no such positive head. The cause is creep, see below.
 - **After the fit.** Each fit lowers the permeability, so the case-file
   curve moves up, but it keeps its shape. The curve with the setting
   changes little.
+
+### Where the positive head comes from
+
+The peat keeps creeping after construction. The water that the creep
+presses out has to reach the drains, and that needs a head. For one
+cell, without vertical flow, the balance of the drain term is
+
+\[
+u = \dot{\varepsilon}\,\frac{\gamma_w\,\mu\,D_e^2}{8\,k_h}
+\]
+
+with \( \dot{\varepsilon} \) the strain rate. At day 800, in the middle
+of the peat at x = 50 m:
+
+| Case | Strain | Permeability factor | Strain rate [1/day] | Head from the balance [m] | Head of the model [m] |
+|---|---|---|---|---|---|
+| the case file | 0.639 | 0.0274 | 1.53e-05 | 0.04 | 0.04 |
+| `ck_natural_strain = true` | 0.630 | 0.0037 | 2.37e-05 | 0.42 | 0.42 |
+
+The balance gives the head of the model in both cases. So the positive
+head is the creep rate at 63 % strain against a permeability that the
+setting has lowered to 0.4 % of its start value, seven times lower than
+with the default law. It is not a numerical effect.
+
+The same balance can be read from D-Settlement long after construction,
+when nothing else drives the pore pressure:
+
+| Curve | 1500 days [m] | 2000 days [m] | 5000 days [m] | 10 000 days [m] |
+|---|---|---|---|---|
+| D-Settlement | -0.001 | 0.009 | 0.005 | 0.003 |
+| this model, the case file | 0.014 | 0.012 | 0.006 | 0.003 |
+| this model, `ck_natural_strain = true` | 0.156 | 0.129 | 0.064 | 0.037 |
+
+From day 2000 on D-Settlement has the head of the case file, not that
+of the setting, which is ten times higher. With about the same creep
+rate in both programs, this means the permeability of D-Settlement at
+the end of the calculation is that of the default law.
+
+**What this says about the setting.** D-Settlement dissipates pore
+pressure slowly during construction, but its permeability at large
+strain is not lower than that of the default law here. A lower
+permeability, which is what `ck_natural_strain` gives, is therefore
+probably not what makes D-Settlement slow. The setting reproduces the
+settlement curve and the heads during construction, but for a reason
+that this check does not support, and it gives a creep head afterwards
+that D-Settlement does not have. What does make D-Settlement slower at
+large strain is still open. One candidate that fits both observations
+is a larger storage in its pore pressure equation; that has not been
+tested.
 
 **Four parameters.** Without the setting the fit reaches the readings
 as closely as D-Settlement does (0.041 m), but with a POP of 79 kPa and

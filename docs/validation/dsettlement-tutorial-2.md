@@ -267,6 +267,11 @@ D-Settlement. At day 900 the settlement is 0.017 m below D-Settlement
 instead of 0.012 m above it. The case files do not use the setting; see
 [Consolidation and vertical drains](../theory/consolidation.md#strain-dependent-permeability).
 
+A later check on tutorial 3 speaks against this reading: long after
+construction the excess head of D-Settlement is the one that creep
+gives with the default permeability law, not with the setting. See
+[tutorial 3](dsettlement-tutorial-3.md#where-the-positive-head-comes-from).
+
 Splitting the peat into thinner soils for the conversion does not matter
 here: the stress in the peat hardly changes with depth, and the drains
 govern the flow.

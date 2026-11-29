@@ -269,6 +269,39 @@ def head_with_option(initial, fitted_cases):
     print("[figure] dsettlement_tutorial3_head_option.png")
 
 
+def creep_head():
+    """Where the positive head after the underpressure comes from: the head that the
+    drains need to carry off the creep strain rate. Per cell, without vertical flow:
+    u = strain rate * gamma_w * mu * De^2 / (8 kh)."""
+    case = load_case("3a")
+    drains, peat = case["drains"], next(s for s in case["soil"] if s["name"] == "peat")
+    de = 1.128 * drains["spacing"]                     # square grid
+    n = de / drains["dw"]
+    mu = n * n / (n * n - 1) * (np.log(n) - 0.75) + (1 - 1 / (4 * n * n)) / (n * n - 1)   # no smear
+    z_mid = -1.86 - HEAD_Y
+    rows = []
+    for label, on in (("the case file", False), ("ck_natural_strain = true", True)):
+        case["settings"]["ck_natural_strain"] = on
+        res = run(case, xs=[50.0], times=[800.0, 810.0])
+        p1, p2 = res.profile(0, 0), res.profile(0, 1)
+        at = lambda p, key: float(np.interp(z_mid, np.asarray(p["z0"]), np.asarray(p[key])))  # noqa: E731
+        eps, rate = at(p1, "eps"), (at(p2, "eps") - at(p1, "eps")) / 10.0
+        factor = (1 - eps) ** (np.log(10) / peat["ck"]) if on else 10 ** (-eps / peat["ck"])
+        balance = rate * GAMMA_W * mu * de**2 / (8 * peat["kh"] * factor)
+        rows.append((label, f"{eps:.3f}", f"{factor:.4f}", f"{rate:.2e}", f"{balance / GAMMA_W:.2f}", f"{at(p1, 'u') / GAMMA_W:.2f}"))
+    table(f"Day 800, x = 50 m, elevation {HEAD_Y} m: creep rate and the head it needs",
+          ["case", "strain", "permeability factor", "strain rate [1/day]", "head from the balance [m]", "head of the model [m]"], rows)
+    ref = reference("dsettlement_3a_head.csv")
+    excess = ref["head_m"] - ref["head_m"][0]
+    when = (1500.0, 2000.0, 5000.0, 10000.0)
+    rows = [("D-Settlement", *[f"{float(np.interp(x, ref['t_day'], excess)):.3f}" for x in when])]
+    for label, on in (("this model, the case file", False), ("this model, ck_natural_strain = true", True)):
+        case["settings"]["ck_natural_strain"] = on
+        res = run(case, xs=[50.0], times=when)
+        rows.append((label, *[f"{head_at(res, i):.3f}" for i in range(len(when))]))
+    table("Excess head long after construction, variant 3a [m]", ["curve", *[f"{x:g} d" for x in when]], rows)
+
+
 def natural_strain_option():
     """The cases with `ck_natural_strain = true`: the permeability law on natural strain."""
     plates = reference("plates.csv")
@@ -299,5 +332,6 @@ if __name__ == "__main__":
     verticals()
     head()
     natural_strain_option()
+    creep_head()
     if "--no-fit" not in __import__("sys").argv:
         own_fit()

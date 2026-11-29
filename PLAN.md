@@ -576,6 +576,19 @@ the late decay rate. The case files of the tutorials keep it off; the
 pages give the numbers with it on. Still not established from
 D-Settlement's documentation (equation 17.7 says "the strain").
 
+Evidence against the hypothesis (tutorial 3, `creep_head` in plot.py):
+with the option on, the model holds 0.4 m of excess head after the
+underpressure stops. That is the creep rate against the lowered
+permeability (`u = rate*gamma_w*mu*De^2/(8 kh)` gives the model's head
+exactly). D-Settlement's head from day 2000 on (0.009, 0.005, 0.003 m)
+equals that of the default law (0.012, 0.006, 0.003), not of the option
+(0.129, 0.064, 0.037). So D-Settlement's permeability at large strain
+is the default one, and its slow dissipation during construction has
+another cause. Candidate, not tested: a larger storage term in its pore
+pressure equation (for example b instead of a). **ASK** the owner
+whether to keep the option as it is, and whether to test the storage
+candidate.
+
 **Next:** assess tutorial 4 (ground improvement). Tutorials 5 to 7 are
 not planned.
 

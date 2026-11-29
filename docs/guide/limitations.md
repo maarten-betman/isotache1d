@@ -173,7 +173,10 @@ spread of the strip loads with depth. Everything else is one-dimensional.
   0.22 m to 0.06 to 0.08 m). It is not established that D-Settlement
   works this way, there is no laboratory basis given for it here, and
   after construction it is slightly further from D-Settlement (0.03 m at
-  day 900 to 1000). It is off by default.
+  day 900 to 1000). Long after construction it gives a creep-driven
+  excess head ten times that of D-Settlement (0.13 m against 0.01 m at
+  day 2000 in tutorial 3), which suggests that a lower permeability is
+  not what makes D-Settlement slow. It is off by default.
 - **Vacuum does not act on the surface.** The top boundary stays at zero
   excess pore pressure while the drain is at underpressure, so part of the
   vacuum is lost through the top: 1 kPa of vacuum gives 0.88 kPa on

@@ -240,6 +240,13 @@ k = k_0 \cdot 10^{\ln(1-\varepsilon) / c_k}
   manual gives the law as \( 10^{-\varepsilon/c_k} \) with "the strain"
   and does not say which strain, so it is not established that
   D-Settlement works this way.
+- There is evidence against it. Long after construction the excess head
+  is set by the creep rate and the permeability alone, and there
+  D-Settlement has the head of the default law; the option gives ten
+  times more, see
+  [tutorial 3](../validation/dsettlement-tutorial-3.md#where-the-positive-head-comes-from).
+  The option matches D-Settlement during construction, probably for
+  another reason than the one it models.
 - With the option a permeability from `darcy_from_cv` no longer gives a
   constant \( c_v \) on the virgin line: \( c_v \) falls as the strain
   grows.
