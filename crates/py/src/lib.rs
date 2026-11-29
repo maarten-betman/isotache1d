@@ -91,7 +91,9 @@ impl SectionResult {
     }
 
     /// All cells of vertical `ix` at output time `it`, top to bottom: dict
-    /// of arrays z0, depth, u, sig_eff, eps, eps_vp.
+    /// of arrays z0, depth, u, sig_eff, eps, eps_vp. When a soil of the case
+    /// has `shansep` also sig_yield and su, with NaN in su for the cells of
+    /// a soil without it.
     fn profile<'py>(&self, py: Python<'py>, ix: usize, it: usize) -> PyResult<Bound<'py, PyDict>> {
         let cells = &self
             .inner
@@ -107,6 +109,10 @@ impl SectionResult {
         d.set_item("sig_eff", vector(py, cells.iter().map(|c| c.sig_eff)))?;
         d.set_item("eps", vector(py, cells.iter().map(|c| c.eps)))?;
         d.set_item("eps_vp", vector(py, cells.iter().map(|c| c.eps_vp)))?;
+        if self.inner.profiles.iter().flatten().any(|p| p.cells.iter().any(|c| c.su.is_some())) {
+            d.set_item("sig_yield", vector(py, cells.iter().map(|c| c.sig_yield)))?;
+            d.set_item("su", vector(py, cells.iter().map(|c| c.su.unwrap_or(f64::NAN))))?;
+        }
         Ok(d)
     }
 

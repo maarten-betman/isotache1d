@@ -118,6 +118,11 @@ from top to bottom:
 | `sig_eff` | kPa | vertical effective stress |
 | `eps` | - | total strain in the strain measure of the case |
 | `eps_vp` | - | creep part of the strain |
+| `sig_yield` | kPa | yield stress, see `settings.yield_stress` |
+| `su` | kPa | undrained shear strength; NaN for a soil without `shansep` |
+
+`sig_yield` and `su` are only present when a soil of the case has
+`shansep`. See [Undrained shear strength](../theory/strength.md).
 
 `repr(res)` gives `SectionResult(13 verticals, 4 output times)`.
 

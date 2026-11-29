@@ -11,6 +11,7 @@ spread of the strip loads.
 - staged and ramped loads, optional submergence of fill
 - calibration on settlement plates
 - Monte Carlo over soil parameters
+- undrained shear strength per cell (SHANSEP) as output, to follow strength gain
 - command line program `isotache` and Python package `isotache_settlement`
 
 Documentation: <https://maarten-betman.github.io/isotache1d/>

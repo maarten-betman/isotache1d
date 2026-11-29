@@ -26,6 +26,7 @@ nav = [
     { "Overview" = "theory/index.md" },
     { "Compression and creep" = "theory/constitutive.md" },
     { "Consolidation and vertical drains" = "theory/consolidation.md" },
+    { "Undrained shear strength" = "theory/strength.md" },
     { "Loads, stress distribution and submergence" = "theory/loads.md" },
     { "Numerical method" = "theory/numerics.md" },
     { "Calibration and Monte Carlo" = "theory/probabilistic.md" },

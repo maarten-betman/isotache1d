@@ -28,6 +28,7 @@ pub fn example_section() -> Section {
         ch: None,
         ck: None,
         precon: Precon::Pop(10.0),
+        shansep: None,
     };
     let clay = Soil {
         name: "clay".into(),
@@ -40,6 +41,7 @@ pub fn example_section() -> Section {
         ch: None,
         ck: None,
         precon: Precon::Pop(10.0),
+        shansep: None,
     };
 
     Section {
@@ -75,6 +77,7 @@ pub fn example_section() -> Section {
         ],
         submergence: false,
         ck_natural_strain: false,
+        yield_stress: YieldStress::MaxStress,
         consolidation: Consolidation::Darcy,
         dz: 0.1,
         tau0: 1.0,

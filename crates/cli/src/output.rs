@@ -2,7 +2,8 @@
 //!
 //! - `settlement.csv`              settlement [m], one row per x, one column per time
 //! - `timeseries_x<x>.csv`         every time step of one vertical
-//! - `profile_x<x>_t<t>.csv`       all cells of one vertical at one output time
+//! - `profile_x<x>_t<t>.csv`       all cells of one vertical at one output time; with `shansep` on a
+//!   soil also the yield stress and the undrained shear strength
 //! - `montecarlo.csv`              P5, P50 and P95 of settlement per x and time (`isotache mc`)
 //! - `fit_residuals.csv`           measured and computed settlement per reading (`isotache fit`)
 
@@ -55,12 +56,28 @@ fn timeseries_csv(res: &SectionResult, ix: usize) -> String {
     out
 }
 
-fn profile_csv(res: &SectionResult, ix: usize, it: usize) -> String {
-    let mut out = String::from("z0_m,depth_m,u_kPa,sig_eff_kPa,eps,eps_vp\n");
+/// With `strength` two more columns: the yield stress, and the undrained
+/// shear strength (empty for a soil without `shansep`).
+fn profile_csv(res: &SectionResult, ix: usize, it: usize, strength: bool) -> String {
+    let mut out = String::from("z0_m,depth_m,u_kPa,sig_eff_kPa,eps,eps_vp");
+    out.push_str(if strength { ",sig_yield_kPa,su_kPa\n" } else { "\n" });
     for c in &res.profiles[ix][it].cells {
-        let _ = writeln!(out, "{:.4},{:.4},{:.3},{:.3},{:.6},{:.6}", c.z0, c.depth, c.u, c.sig_eff, c.eps, c.eps_vp);
+        let _ = write!(out, "{:.4},{:.4},{:.3},{:.3},{:.6},{:.6}", c.z0, c.depth, c.u, c.sig_eff, c.eps, c.eps_vp);
+        if strength {
+            let _ = write!(out, ",{:.3},", c.sig_yield);
+            if let Some(su) = c.su {
+                let _ = write!(out, "{su:.3}");
+            }
+        }
+        out.push('\n');
     }
     out
+}
+
+/// True when a soil of the case has `shansep`: the profile files then get
+/// the strength columns. Without it the files are as they always were.
+fn has_strength(res: &SectionResult) -> bool {
+    res.profiles.iter().flatten().any(|p| p.cells.iter().any(|c| c.su.is_some()))
 }
 
 fn write(path: PathBuf, text: String, written: &mut Vec<PathBuf>) -> Result<(), CliError> {
@@ -105,11 +122,12 @@ pub fn darcy_from_cv_report(x: f64, rows: &[DarcyFromCv]) -> String {
 pub fn write_all(dir: &Path, res: &SectionResult) -> Result<Vec<PathBuf>, CliError> {
     std::fs::create_dir_all(dir).map_err(|source| CliError::Io { path: dir.to_path_buf(), source })?;
     let mut written = Vec::new();
+    let strength = has_strength(res);
     write(dir.join("settlement.csv"), settlement_csv(res), &mut written)?;
     for (ix, x) in res.xs.iter().enumerate() {
         write(dir.join(format!("timeseries_x{x}.csv")), timeseries_csv(res, ix), &mut written)?;
         for (it, t) in res.times.iter().enumerate() {
-            write(dir.join(format!("profile_x{x}_t{t}.csv")), profile_csv(res, ix, it), &mut written)?;
+            write(dir.join(format!("profile_x{x}_t{t}.csv")), profile_csv(res, ix, it, strength), &mut written)?;
         }
     }
     Ok(written)

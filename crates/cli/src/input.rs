@@ -6,7 +6,7 @@
 use crate::CliError;
 use isotache1d::{
     Bottom, Consolidation, DrainPattern, DrainZone, Error, Fill, Material, McResult, MonteCarlo, Precon, Pvd, Section, SectionLayer, SectionResult, Soil,
-    StrainType, StripLoad, Variation,
+    Shansep, StrainType, StripLoad, Variation, YieldStress,
 };
 use serde::Deserialize;
 use std::path::Path;
@@ -119,6 +119,25 @@ struct SettingsIn {
     // reference time of the creep law [day]
     #[serde(default = "default_tau0")]
     tau0: f64,
+    // yield stress of the undrained shear strength (soils with shansep)
+    #[serde(default)]
+    yield_stress: YieldStressIn,
+}
+
+#[derive(Debug, Default, Deserialize)]
+enum YieldStressIn {
+    #[default]
+    #[serde(rename = "max-stress")]
+    MaxStress,
+    #[serde(rename = "isotache")]
+    Isotache,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ShansepIn {
+    s: f64,
+    m: f64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -146,6 +165,8 @@ struct SoilIn {
     ocr: Option<f64>,
     // equivalent age [day]
     t_age: Option<f64>,
+    // undrained shear strength: su = s * sig_eff * OCR^m
+    shansep: Option<ShansepIn>,
     variation: Option<VariationIn>,
 }
 
@@ -253,6 +274,7 @@ impl SoilIn {
             ch: self.ch,
             ck: self.ck,
             precon,
+            shansep: self.shansep.map(|p| Shansep { s: p.s, m: p.m }),
         })
     }
 }
@@ -356,6 +378,10 @@ impl Case {
             loads,
             submergence: set.submergence,
             ck_natural_strain: set.ck_natural_strain,
+            yield_stress: match set.yield_stress {
+                YieldStressIn::MaxStress => YieldStress::MaxStress,
+                YieldStressIn::Isotache => YieldStress::Isotache,
+            },
             dz: set.dz,
             tau0: set.tau0,
         };

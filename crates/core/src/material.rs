@@ -141,6 +141,35 @@ impl Constitutive for NenBjerrum {
     }
 }
 
+/// SHANSEP parameters of a soil (Ladd and Foott 1974): the undrained
+/// shear strength is `su = s * sig_eff * OCR^m` with
+/// `OCR = sig_yield / sig_eff`. Output only: the strength never acts on
+/// the settlement calculation.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shansep {
+    /// normally consolidated strength ratio `su / sig_eff`
+    pub s: f64,
+    /// strength increase exponent, `0 < m <= 1`
+    pub m: f64,
+}
+
+impl Shansep {
+    /// Undrained shear strength [kPa] at vertical effective stress
+    /// `sig_eff` with yield stress `sig_yield`, written as
+    /// `s * sig_eff^(1-m) * sig_yield^m`.
+    pub fn su(&self, sig_eff: f64, sig_yield: f64) -> f64 {
+        self.s * sig_eff.powf(1.0 - self.m) * sig_yield.powf(self.m)
+    }
+
+    /// `s > 0` and `0 < m <= 1`.
+    pub fn validate(&self, name: &str) -> Result<(), Error> {
+        require(positive(self.s), || format!("soil '{name}': shansep s must be positive, got {}", self.s))?;
+        require(self.m > 0.0 && self.m <= 1.0, || {
+            format!("soil '{name}': shansep m must be above 0 and at most 1, got {}", self.m)
+        })
+    }
+}
+
 /// The constitutive model of a soil.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Material {
@@ -177,6 +206,18 @@ impl Material {
             Material::Abc(m) => m.c / (m.b - m.a),
             Material::NenBjerrum(m) => m.c_alpha / (m.cr - m.rr),
         }
+    }
+}
+
+impl Material {
+    /// Preconsolidation stress on the reference isotache [kPa] after a
+    /// creep strain `eps_vp`: `sigp0 * exp(eps_vp/(b - a))`. It is the
+    /// stress `sigp` with which the creep rate of the model reads
+    /// `(c/tau0) * (s'/sigp)^((b-a)/c)`, so it grows while the soil
+    /// creeps.
+    pub fn sigp_reference(&self, sigp0: f64, eps_vp: f64) -> f64 {
+        let (a, b) = self.ab();
+        sigp0 * (eps_vp / (b - a)).exp()
     }
 }
 

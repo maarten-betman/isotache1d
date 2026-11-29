@@ -11,6 +11,8 @@ the detail:
 - [Loads, stress distribution and submergence](loads.md): initial stresses,
   strip loads, staged construction, submergence.
 - [Numerical method](numerics.md): cells, backward Euler, Newton, time grid.
+- [Undrained shear strength](strength.md): the strength of a cell from its
+  effective stress and yield stress (SHANSEP), as output.
 - [Calibration and Monte Carlo](probabilistic.md): fitting to settlement
   plates and the spread of the prediction.
 
@@ -133,6 +135,9 @@ column gives the name in the code or in the case file.
 | \( c_k \) | `ck` | - | permeability-strain modulus, \( k = k_0\,10^{-\varepsilon/c_k} \); with `ck_natural_strain` the natural strain is used in a linear-strain calculation |
 | \( c_v \), \( c_h \) | `cv`, `ch` | m2/day | coefficients of vertical and horizontal consolidation; Terzaghi consolidation only |
 | \( m_v \) | `mv` | - | storage of a cell relative to the other soils of the vertical; Terzaghi consolidation only |
+| \( \sigma'_y \) | `sig_yield` | kPa | yield stress in the undrained shear strength |
+| \( s_u \) | `su` | kPa | undrained shear strength; only for a soil with `shansep` |
+| \( S \), \( m \) | `shansep.s`, `shansep.m` | - | SHANSEP strength ratio and exponent |
 | \( \gamma_w \) | `GAMMA_W` | kN/m3 | unit weight of water, 9.81 |
 | \( \gamma_{unsat} \), \( \gamma_{sat} \) | `gamma_unsat`, `gamma_sat` | kN/m3 | unit weight above and below the water table |
 | \( D_e \) | `de()` | m | diameter of the soil cylinder drained by one drain |

@@ -26,6 +26,7 @@ fn layer(precon: Precon, tau0: f64) -> Section {
         ch: None,
         ck: None,
         precon,
+        shansep: None,
     };
     Section {
         surface: vec![(-1.0, 0.0), (1.0, 0.0)],
@@ -38,6 +39,7 @@ fn layer(precon: Precon, tau0: f64) -> Section {
         loads: Vec::new(),
         submergence: false,
         ck_natural_strain: false,
+        yield_stress: Default::default(),
         dz: 0.25,
         tau0,
     }

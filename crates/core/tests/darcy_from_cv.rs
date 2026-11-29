@@ -48,6 +48,7 @@ fn constant_cv_gives_the_solution_of_davis_and_raymond() {
         ck: Some(ck),
         // the stress state is set below; ck with OCR is not accepted at the surface
         precon: Precon::Pop(0.0),
+        shansep: None,
     };
     let tvs = [0.05, 0.2, 0.6];
     let times: Vec<f64> = tvs.iter().map(|tv| tv * h * h / cv).collect();
@@ -88,6 +89,7 @@ fn section_reports_darcy_parameters_per_layer() {
         ch: Some(ch),
         ck: None,
         precon,
+        shansep: None,
     };
     let flat = |y: f64| vec![(-10.0, y), (10.0, y)];
     let mut s = Section {
@@ -104,6 +106,7 @@ fn section_reports_darcy_parameters_per_layer() {
         loads: Vec::new(),
         submergence: false,
         ck_natural_strain: false,
+        yield_stress: Default::default(),
         dz: 0.5,
         tau0: 1.0,
     };

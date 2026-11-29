@@ -26,6 +26,7 @@ fn soil(model: Material, k: f64) -> Soil {
         ch: None,
         ck: None,
         precon: Precon::Ocr(1.0),
+        shansep: None,
     }
 }
 

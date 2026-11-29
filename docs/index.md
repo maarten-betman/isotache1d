@@ -31,6 +31,9 @@ one TOML file.
   on settlement plate readings.
 - **Monte Carlo.** P5, P50 and P95 of settlement for random permeability,
   b, c and POP per soil.
+- **Undrained shear strength.** Optional output per cell from the effective
+  stress and the yield stress (SHANSEP), to follow the strength gain under
+  a staged load.
 
 Time integration is backward Euler with a Newton solve per step. The theory
 pages give the equations as they are in the code:
@@ -39,7 +42,8 @@ pages give the equations as they are in the code:
 ## What the model does not do
 
 - No horizontal flow between verticals and no lateral deformation.
-- No stability or bearing capacity check.
+- No stability or bearing capacity check. The undrained shear strength is
+  output for such a check, made elsewhere.
 - No horizontal displacements.
 - Only two constitutive models: abc-isotache and NEN-Bjerrum.
 - Not validated as a predictive tool without calibration: of five

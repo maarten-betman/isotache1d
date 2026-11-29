@@ -27,6 +27,7 @@ fn soil(name: &str, a: f64, cv: Option<f64>, ch: Option<f64>, kv: Option<f64>, k
         ch,
         ck: None,
         precon: Precon::Ocr(1.0),
+        shansep: None,
     }
 }
 

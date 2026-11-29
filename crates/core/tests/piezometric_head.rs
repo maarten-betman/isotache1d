@@ -32,6 +32,7 @@ fn soil(name: &str, k: f64) -> Soil {
         ch: None,
         ck: None,
         precon: Precon::Pop(1e6),
+        shansep: None,
     }
 }
 
@@ -58,6 +59,7 @@ fn section(artesian: f64) -> Section {
         loads: Vec::new(),
         submergence: false,
         ck_natural_strain: false,
+        yield_stress: Default::default(),
         dz: 0.25,
         tau0: 1.0,
     }

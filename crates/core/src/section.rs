@@ -8,7 +8,7 @@
 
 use crate::column::{check_age, darcy_from_cv, Precon, 
     check_surface_layer, record_at, storage_from_kv, Bottom, Consolidation, Layer, Model, Profile, Pvd, Record, Soil,
-    StrainType,
+    StrainType, YieldStress,
 };
 use crate::error::{non_negative, positive, require, Error};
 use crate::load::StripLoad;
@@ -100,6 +100,8 @@ pub struct Section {
     /// permeability law of `ck` on natural strain while the calculation is
     /// in linear strain, see `Model::ck_natural_strain`
     pub ck_natural_strain: bool,
+    /// yield stress of the undrained shear strength, see `Model::yield_stress`
+    pub yield_stress: YieldStress,
     /// target cell size [m]
     pub dz: f64,
     /// reference time of the creep law [day], 1 unless the parameters were
@@ -340,6 +342,7 @@ impl Section {
         m.x = x;
         m.submergence = self.submergence;
         m.ck_natural_strain = self.ck_natural_strain;
+        m.yield_stress = self.yield_stress;
         if let Some(d) = &self.drains {
             if x >= d.x_min && x <= d.x_max {
                 let mut pvd = d.pvd.clone();
@@ -471,6 +474,7 @@ mod tests {
             ch: None,
             ck: None,
             precon: Precon::Pop(10.0),
+            shansep: None,
         }
     }
 
@@ -488,6 +492,7 @@ mod tests {
             loads: vec![load],
             submergence: false,
             ck_natural_strain: false,
+            yield_stress: YieldStress::MaxStress,
             consolidation: Consolidation::Darcy,
             dz: 0.25,
             tau0: 1.0,

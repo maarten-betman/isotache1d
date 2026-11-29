@@ -57,6 +57,34 @@ def test_timeseries_and_profile():
         res.timeseries(3)
 
 
+def test_undrained_shear_strength():
+    case = example_dict()
+    case["output"] = {"xs": [0.0], "times": [0.0, 1000.0]}
+    plain = iso.run(case)
+    case["soil"][0]["shansep"] = {"s": 0.3, "m": 0.8}
+    res = iso.run(case)
+    np.testing.assert_array_equal(res.settlement, plain.settlement)
+
+    start, end = res.profile(0, 0), res.profile(0, 1)
+    assert set(end) == {"z0", "depth", "u", "sig_eff", "eps", "eps_vp", "sig_yield", "su"}
+    su, se, sy = end["su"], end["sig_eff"], end["sig_yield"]
+    has = ~np.isnan(su)
+    # the first soil has a strength, the soil below it has not
+    assert has[0] and not has[-1] and 0 < has.sum() < len(su)
+    np.testing.assert_allclose(su[has], 0.3 * se[has] ** 0.2 * sy[has] ** 0.8, rtol=1e-6)
+    assert np.all(sy >= se)
+    # under the embankment the strength has grown
+    assert np.all(end["su"][has] > start["su"][has])
+
+    case["settings"]["yield_stress"] = "isotache"
+    aged = iso.run(case).profile(0, 1)
+    assert np.all(aged["sig_yield"] >= sy) and np.any(aged["su"][has] > su[has])
+
+    case["soil"][0]["shansep"] = {"s": 0.3, "m": 1.5}
+    with pytest.raises(ValueError, match="shansep m"):
+        iso.run(case)
+
+
 def test_column_matches_run():
     col = iso.column(EXAMPLE, x=0.0)
     assert col.x == 0.0
