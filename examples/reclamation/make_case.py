@@ -6,7 +6,8 @@ Run from the repository root:
 
 Needs numpy. The model has no free water above the surface, so the loads
 are the effective weight of the fill: buoyant below the water level, moist
-above it. Soil parameters are illustrative, not site data.
+above it. A lift is split at the water level, so that the part above water
+can submerge. Soil parameters are illustrative, not site data.
 """
 from pathlib import Path
 
@@ -26,9 +27,15 @@ def top(level, x):
     """Top of fill for a stage level: 1:4 slopes from the toe."""
     return np.clip(np.minimum(level, SEABED + (TOE - np.abs(x)) / SLOPE), SEABED, None)
 
-def weight(y):
-    """Effective weight of a fill column from the seabed to y, with free water at WATER."""
-    return (G_SAT - GW) * (np.minimum(y, WATER) - SEABED) + G_UNSAT * np.maximum(y - WATER, 0.0)
+def wet(y):
+    """Buoyant weight of the part of a fill column, from the seabed to y, that is placed under water."""
+    return (G_SAT - GW) * (np.minimum(y, WATER) - SEABED)
+
+
+def dry(y):
+    """Weight of the part of a fill column, from the seabed to y, that is placed above water."""
+    return G_UNSAT * np.maximum(y - WATER, 0.0)
+
 
 def breaks():
     xs = {0.0, TOE}
@@ -40,15 +47,25 @@ def breaks():
 if __name__ == "__main__":
     x = breaks()
     loads, prev = "", SEABED
+    FILL = f"fill = {{ gamma_unsat = {G_UNSAT}, gamma_sat = {G_SAT} }}\n"
     for lvl, t0, t1 in STAGES:
-        q = weight(top(lvl, x)) - weight(top(prev, x))
-        pts = ", ".join(f"[{a:.2f}, {b:.3f}]" for a, b in zip(x, q))
-        loads += f"\n# fill to {lvl:+.1f} m CD\n[[load]]\ntime = {t0:.1f}\nt_end = {t1:.1f}\npoints = [{pts}]\n"
+        # the part under water is a load with its buoyant weight; the part above
+        # water is fill, which loses weight when it settles below the water level
+        for part, what, fill in ((wet, "placed under water", ""), (dry, "placed above water", FILL)):
+            q = part(top(lvl, x)) - part(top(prev, x))
+            keep = np.flatnonzero(q > 1e-9)
+            if keep.size == 0:
+                continue
+            i0, i1 = max(keep[0] - 1, 0), min(keep[-1] + 1, x.size - 1)
+            pts = ", ".join(f"[{a:.2f}, {b:.3f}]" for a, b in zip(x[i0 : i1 + 1], q[i0 : i1 + 1]))
+            loads += f"\n# fill to {lvl:+.1f} m CD, {what}\n[[load]]\ntime = {t0:.1f}\nt_end = {t1:.1f}\npoints = [{pts}]\n{fill}"
         prev = lvl
     (HERE / "case.toml").write_text(f"""# Sand bund on soft marine clay, seabed at -5 m CD, water at +1 m CD.
 # Written by make_case.py; change that script, not this file. Soil parameters are illustrative, not site data.
 # The model has no free water: the water table is at the seabed and the
-# loads are the effective weight of the fill (buoyant below +1 m CD).
+# loads are the effective weight of the fill. A lift is split at +1 m CD:
+# the part under water is a load with its buoyant weight, the part above
+# water is fill that submerges with the settlement.
 #
 # Run with:  cargo run --release -- run examples/reclamation/case.toml -o out/reclamation
 surface = [[-100.0, {SEABED}], [100.0, {SEABED}]]
@@ -58,6 +75,7 @@ phreatic_level = {WATER}
 strain = "natural"
 bottom = "drained"
 dz = 0.2
+submergence = true
 
 [[soil]]
 name = "upper marine clay"

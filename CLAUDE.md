@@ -80,7 +80,7 @@ Cargo workspace.
   checks this)
 
 - `examples/reclamation/`: staged sand bund on soft marine clay with the
-  seabed below water; `make_case.py` writes `case.toml`, `plot.py` draws
+  seabed below water, submergence on; `make_case.py` writes `case.toml`, `plot.py` draws
   the deformed cross-section (`deformed.png`) from the files of
   `isotache run` and prints the numbers of its README
 - `examples/surcharge-boxes/`: sand cap placed under water on soft clay,

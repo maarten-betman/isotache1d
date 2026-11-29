@@ -33,9 +33,9 @@ Printed by `plot.py`.
 | Time [day] | Settlement [m] | Top of fill [m CD] |
 |---|---|---|
 | 30 | 0.04 | -1.04 |
-| 210 | 1.28 | +3.72 |
-| 360 | 2.20 | +4.80 |
-| 10 950 | 3.19 | +3.81 |
+| 210 | 1.22 | +3.78 |
+| 360 | 2.09 | +4.91 |
+| 10 950 | 3.03 | +3.97 |
 
 ## Fill placed through water
 
@@ -43,17 +43,24 @@ The model has no free water above the surface: a water table above the
 surface is taken at the surface. Free water adds the same amount to the
 total stress and to the pore pressure, so the initial effective stress is
 right. The loads must then be the effective weight of the fill.
-`make_case.py` does this: each lift weighs 20 - 9.81 kN/m3 below +1 m CD
-and 18 kN/m3 above it.
+`make_case.py` splits each lift at +1 m CD:
+
+- The part placed under water is a load of 20 - 9.81 kN/m3 per metre,
+  without `fill`. It keeps that weight.
+- The part placed above water is a load of 18 kN/m3 per metre with
+  `fill`. The first lift of fill has its base at the water table of the
+  model, as it has at the real water level.
+
+With `submergence = true` the fill above water loses 18 - 20 + 9.81 =
+7.81 kPa per metre that settles below +1 m CD. With 3 m of settlement that
+is 24 kPa at the centre, on about 170 kPa. Without submergence the
+settlement at the centre after 30 years is 3.19 m instead of 3.03 m. The
+[work box example](../surcharge-boxes/README.md) checks this relief
+against a run without submergence.
 
 ## What the example leaves out
 
-- **Submergence is off.** Fill that settles below +1 m CD keeps its weight
-  of 18 kN/m3. With 3 m of settlement the load at the centre is about
-  20 kPa too high, on about 170 kPa. Submergence can be had by splitting
-  the lifts at the water level, as in
-  [surcharge-boxes](../surcharge-boxes/README.md).
-- **The fill is not topped up.** The top of the fill ends 3.2 m below the
+- **The fill is not topped up.** The top of the fill ends 3.0 m below the
   level as placed. To keep a level, add lifts.
 - **Vertical displacement only.** There is no lateral squeeze and no heave
   at the toe. The step in the seabed at x = ±35 m is the edge of the drain

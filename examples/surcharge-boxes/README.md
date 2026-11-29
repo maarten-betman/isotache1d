@@ -53,21 +53,25 @@ case with and without submergence and compares the total stress:
 | 25 | 900, surcharge removed | 1.33 | 1.0 | 7.81 | 7.81 |
 | -40 | 900, cap only | 0.69 | 1.0 | 5.40 | 5.40 |
 
-## At the boundary of two boxes
+## At the boundaries of the boxes
 
 ![Surcharge, pore pressure and settlement against time](slope.png)
 
 Printed by `plot.py`. The pore pressure is the largest excess pore
 pressure in the vertical (`u_max_kPa` of the time series files).
 
-| x [m] | Position | Surcharge [m day] | Settlement at 90 d [m] | at 255 d [m] | at 435 d [m] | at 900 d [m] |
-|---|---|---|---|---|---|---|
-| 25 | centre of A | 660 | 0.36 | 1.41 | 1.33 | 1.33 |
-| 44 | in A, under the slope of B | 990 | 0.36 | 1.40 | 1.37 | 1.32 |
-| 50 | boundary of A and B | 1320 | 0.36 | 1.34 | 1.39 | 1.31 |
-| 56 | in B, under the slope of A | 990 | 0.36 | 1.08 | 1.41 | 1.33 |
-| 75 | centre of B | 660 | 0.36 | 0.61 | 1.42 | 1.33 |
+| x [m] | Position | Surcharge [m day] | Settlement at 90 d [m] | at 255 d [m] | at 435 d [m] | at 615 d [m] | at 900 d [m] |
+|---|---|---|---|---|---|---|---|
+| 25 | centre of A | 660 | 0.36 | 1.41 | 1.33 | 1.33 | 1.33 |
+| 44 | in A, under the slope of B | 990 | 0.36 | 1.40 | 1.37 | 1.32 | 1.32 |
+| 50 | boundary of A and B | 1320 | 0.36 | 1.34 | 1.39 | 1.31 | 1.31 |
+| 56 | in B, under the slope of A | 990 | 0.36 | 1.08 | 1.41 | 1.33 | 1.33 |
+| 75 | centre of B | 660 | 0.36 | 0.61 | 1.42 | 1.33 | 1.33 |
+| 100 | boundary of B and C | 1320 | 0.36 | 0.61 | 1.34 | 1.39 | 1.31 |
+| 125 | centre of C | 660 | 0.36 | 0.60 | 0.66 | 1.42 | 1.33 |
 
+Days 255, 435 and 615 are the last day of the surcharge on A, B and C.
+The same verticals are marked in the cross-sections, in the same colours.
 "Surcharge" is the height of surcharge at the vertical, summed over time.
 
 - **The cap.** Without drains the clay hardly consolidates: 0.06 m in 60
@@ -89,8 +93,11 @@ pressure in the vertical (`u_max_kPa` of the time series files).
   435 is 1.37 and 1.39 m against 1.40 and 1.34 m at day 255.
 - **Removal** gives a small negative excess pore pressure (-2 to -3 kPa)
   and a rebound of 0.08 m (1.41 to 1.33 m at the centre of a box).
+- **The boundary of B and C repeats that of A and B**, 180 days later.
+  Box C waits longest: under the cap alone it has settled 0.66 m at day
+  435, before its surcharge.
 - **The end result is even.** At day 900 the settlement is 1.31 to
-  1.33 m across A and B, although the boundary carried the surcharge for
+  1.33 m across the three boxes, although the boundary carried the surcharge for
   twice as long. What counts is the largest effective stress that was
   reached, and the surcharge period was long enough for that everywhere:
   1 to 3 kPa of excess pore pressure was left at each removal.
