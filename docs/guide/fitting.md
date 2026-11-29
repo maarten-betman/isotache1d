@@ -231,8 +231,16 @@ the noise.
 **Converged.** `converged after 7 steps and 56 model runs` means the search
 met its stopping rule: the last step changed the sum of squares or the
 parameters by less than the tolerance. `NOT converged` means it used all 50
-steps. The values are then the best found so far, and the exit code is
-still 0.
+steps, or could not evaluate a single trial point. The values are then the
+best found so far, and the exit code is still 0.
+
+**No effect.** A parameter that changes none of the readings is marked
+`^ no effect on the readings: not fitted` and keeps its start value. This
+happens for a soil that lies under no plate; `isotache fit` without
+`--soil` fits every soil, so such a soil is then in the list. The other
+parameters are fitted as if it was not listed. The correlation is not
+available in that case. When no parameter at all has an effect, the fit
+ends with an error.
 
 **Correlation.** The matrix is numbered in the order of the parameter
 table. It comes from \( (J^T J)^{-1} \) at the fitted values, with the

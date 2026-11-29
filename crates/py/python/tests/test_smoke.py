@@ -99,6 +99,7 @@ def test_fit_recovers_known_parameters(tmp_path):
 
     fit = iso.fit(EXAMPLE, plates, soils=["peat"])
     assert fit.converged
+    assert fit.no_effect == [False] * len(fit.parameters)
     values = {p["parameter"]: p["value"] for p in fit.parameters}
     assert values["k"] == pytest.approx(2.0, rel=0.02)
     assert values["pop"] == pytest.approx(5.0, rel=0.02)

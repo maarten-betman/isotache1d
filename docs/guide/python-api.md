@@ -206,6 +206,7 @@ for p in fit.parameters:
 | `rms_start` | float | the same with the start values [m] |
 | `computed` | array `(n_readings,)` | computed settlement per reading with the fitted values [m] |
 | `correlation` | array `(n_par, n_par)` or `None` | correlation between the fitted parameters; `None` when the readings cannot tell them apart |
+| `no_effect` | list of bool | per parameter, `True` when it changes none of the readings (a soil under no plate); it keeps its start value |
 | `converged` | bool | whether the search met its stopping rule |
 | `iterations` | int | accepted steps of the search |
 | `evaluations` | int | number of model runs |

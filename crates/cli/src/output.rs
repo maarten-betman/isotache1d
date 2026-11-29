@@ -88,9 +88,11 @@ pub fn write_all(dir: &Path, res: &SectionResult) -> Result<Vec<PathBuf>, CliErr
 pub fn fit_report(res: &FitResult, n_obs: usize) -> String {
     let mut out = String::new();
     let _ = writeln!(out, "{:<12}{:<18}{:>10}{:>12}", "soil", "parameter", "start", "fitted");
-    for (p, v) in res.params.iter().zip(&res.values) {
+    for ((p, v), no_effect) in res.params.iter().zip(&res.values).zip(&res.no_effect) {
         let _ = writeln!(out, "{:<12}{:<18}{:>10.3}{:>12.4}", p.soil, p.kind.label(), p.start, v);
-        if (v - p.lower).abs() < 1e-9 * (1.0 + p.lower.abs()) || (v - p.upper).abs() < 1e-9 * (1.0 + p.upper.abs()) {
+        if *no_effect {
+            let _ = writeln!(out, "{:<12}  ^ no effect on the readings: not fitted", "");
+        } else if (v - p.lower).abs() < 1e-9 * (1.0 + p.lower.abs()) || (v - p.upper).abs() < 1e-9 * (1.0 + p.upper.abs()) {
             let _ = writeln!(out, "{:<12}  ^ at its bound ({} to {})", "", p.lower, p.upper);
         }
     }

@@ -214,6 +214,8 @@ fn bm3_4_submerged_load_stack() {
 fn darcy_heads(ck: Option<f64>, times: &[f64]) -> (Vec<f64>, f64) {
     let mut clay = soil(Material::abc(0.01, 0.1, 0.0), 0.001);
     clay.ck = ck;
+    // `uniform` below sets the stress state; ck with OCR is not accepted at the surface
+    clay.precon = Precon::Pop(0.0);
     let layers = [Layer { thickness: 20.0, soil: clay }];
     let mut m = Model::new(&layers, 0.0, 0.1, StrainType::Linear, Bottom::Drained).unwrap();
     uniform(&mut m, 1000.0, 1e9);

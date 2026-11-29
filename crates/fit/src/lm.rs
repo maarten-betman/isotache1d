@@ -2,7 +2,8 @@
 //!
 //! Minimises `sum r_i(x)^2`. The Jacobian comes from finite differences,
 //! the damping follows Marquardt (scaled with the diagonal of `J^T J`), and
-//! bounds are kept by projecting every trial point onto the box.
+//! bounds are kept by projecting every trial point onto the box. A parameter
+//! that does not change any residual is left out of the step.
 
 // Matrix code reads best with explicit indices.
 #![allow(clippy::needless_range_loop)]
@@ -98,14 +99,25 @@ pub struct LmResult {
     pub jacobian: Vec<Vec<f64>>,
     /// accepted steps
     pub iterations: usize,
-    /// false when `max_iter` was reached first
+    /// false when `max_iter` was reached first, or when no trial point
+    /// could be evaluated at all
     pub converged: bool,
+    /// per parameter: true when its column of the Jacobian at `x` is zero,
+    /// so the residuals do not depend on it and it was not moved from there
+    pub insensitive: Vec<bool>,
     /// number of residual evaluations
     pub evaluations: usize,
 }
 
 fn sum_sq(r: &[f64]) -> f64 {
     r.iter().map(|v| v * v).sum()
+}
+
+/// Parameters whose diagonal entry of `J^T J` is zero next to the largest
+/// one: the residuals do not depend on them.
+fn insensitive(a: &[Vec<f64>]) -> Vec<bool> {
+    let largest = (0..a.len()).map(|i| a[i][i]).fold(0.0f64, f64::max);
+    (0..a.len()).map(|i| a[i][i] <= 1e-14 * largest).collect()
 }
 
 /// Jacobian of the residuals by one-sided differences, turned inwards at
@@ -175,15 +187,32 @@ pub fn minimize<E>(
     let mut converged = cost == 0.0;
     let mut jac = jacobian(&mut residuals, &x, &r, lower, upper, opts.fd_step, &mut evaluations)?;
     while !converged && iterations < opts.max_iter {
-        let a = normal_matrix(&jac, n);
-        let g: Vec<f64> = (0..n).map(|j| jac.iter().zip(&r).map(|(row, ri)| row[j] * ri).sum()).collect();
+        let mut a = normal_matrix(&jac, n);
+        let mut g: Vec<f64> = (0..n).map(|j| jac.iter().zip(&r).map(|(row, ri)| row[j] * ri).sum()).collect();
+
+        // A parameter without effect has a zero row and column, which no
+        // damping can repair: give it the equation `step = 0` instead.
+        let dead = insensitive(&a);
+        if dead.iter().all(|&d| d) {
+            // nothing to move; `insensitive` in the result tells why
+            break;
+        }
+        for i in (0..n).filter(|&i| dead[i]) {
+            for k in 0..n {
+                a[i][k] = 0.0;
+                a[k][i] = 0.0;
+            }
+            a[i][i] = 1.0;
+            g[i] = 0.0;
+        }
 
         // raise the damping until a trial point lowers the sum of squares
         let mut accepted = None;
+        let mut tried = false;
         while lambda < 1e12 {
             let mut damped = a.clone();
-            for (i, row) in damped.iter_mut().enumerate() {
-                row[i] += lambda * a[i][i].max(1e-30);
+            for (i, row) in damped.iter_mut().enumerate().filter(|(i, _)| !dead[*i]) {
+                row[i] += lambda * a[i][i];
             }
             let trial = solve(damped, g.iter().map(|v| -v).collect()).map(|step| {
                 let mut xt: Vec<f64> = x.iter().zip(&step).map(|(a, b)| a + b).collect();
@@ -191,6 +220,7 @@ pub fn minimize<E>(
                 xt
             });
             if let Some(xt) = trial {
+                tried = true;
                 evaluations += 1;
                 if let Ok(rt) = residuals(&xt) {
                     let ct = sum_sq(&rt);
@@ -203,8 +233,9 @@ pub fn minimize<E>(
             lambda *= 10.0;
         }
         let Some((xt, rt, ct)) = accepted else {
-            // no direction lowers the sum of squares any further
-            converged = true;
+            // no direction lowers the sum of squares any further; without
+            // a single trial point there is nothing to base that on
+            converged = tried;
             break;
         };
         let small_step = x.iter().zip(&xt).all(|(a, b)| (a - b).abs() <= opts.xtol * (1.0 + a.abs()));
@@ -217,7 +248,8 @@ pub fn minimize<E>(
         jac = jacobian(&mut residuals, &x, &r, lower, upper, opts.fd_step, &mut evaluations)?;
         converged = small_step || small_gain || cost == 0.0;
     }
-    Ok(LmResult { x, residuals: r, jacobian: jac, iterations, converged, evaluations })
+    let insensitive = insensitive(&normal_matrix(&jac, n));
+    Ok(LmResult { x, residuals: r, jacobian: jac, iterations, converged, insensitive, evaluations })
 }
 
 #[cfg(test)]
@@ -276,6 +308,37 @@ mod tests {
         let res = minimize(f, &[-5.0], &[-10.0], &[10.0], &LmOptions::default()).unwrap();
         assert!((res.x[0] - 1.9).abs() < 1e-6, "{:?}", res.x);
         assert_eq!(minimize(f, &[3.0], &[-10.0], &[10.0], &LmOptions::default()).unwrap_err(), "out of range");
+    }
+
+    /// A parameter that no residual depends on stays where it started and
+    /// is reported; the other one still reaches its minimum at 1.
+    #[test]
+    fn parameter_without_effect() {
+        let f = |x: &[f64]| Ok::<_, ()>(vec![x[0] - 1.0, 2.0 * (x[0] - 1.0)]);
+        let res = minimize(f, &[0.0, 0.3], &[FREE[0]; 2], &[FREE[1]; 2], &LmOptions::default()).unwrap();
+        assert!(res.converged && res.iterations > 0, "{res:?}");
+        assert!((res.x[0] - 1.0).abs() < 1e-9, "{:?}", res.x);
+        assert_eq!(res.x[1], 0.3);
+        assert_eq!(res.insensitive, [false, true]);
+    }
+
+    /// With no parameter that has an effect there is nothing to fit: not
+    /// converged, and only the start and the Jacobian are evaluated.
+    #[test]
+    fn no_parameter_with_effect() {
+        let f = |_: &[f64]| Ok::<_, ()>(vec![1.0, 2.0]);
+        let res = minimize(f, &[0.0, 0.3], &[FREE[0]; 2], &[FREE[1]; 2], &LmOptions::default()).unwrap();
+        assert!(!res.converged);
+        assert_eq!((res.x.as_slice(), res.iterations, res.evaluations), ([0.0, 0.3].as_slice(), 0, 3));
+        assert_eq!(res.insensitive, [true, true]);
+    }
+
+    /// A Jacobian that is not a number leaves no trial point: not converged.
+    #[test]
+    fn no_trial_point_is_not_converged() {
+        let f = |x: &[f64]| Ok::<_, ()>(vec![if x[0] == 0.0 { 1.0 } else { f64::NAN }]);
+        let res = minimize(f, &[0.0], &[FREE[0]], &[FREE[1]], &LmOptions::default()).unwrap();
+        assert!(!res.converged && res.iterations == 0, "{res:?}");
     }
 
     /// Two parameters that only act through their sum cannot be separated.
