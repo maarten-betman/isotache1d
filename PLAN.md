@@ -461,18 +461,22 @@ test and the user guide. In order of value for the effort:
    with begin and end time, `phi_drain = max(y, y_water) - p_air/gamma_w`
    (manual 17.14). Benchmark 3-10 gives the stationary head along the
    drain in closed form (constants C1 to C6 of 3.23) for cases E, F, H and
-   I, with tables at four depths. This replaces the present `vacuum`
-   convention, so **ASK** before building: it changes the meaning of an
-   existing key.
+   I, with tables at four depths. Decided: `vacuum` keeps its meaning
+   (below the water table it already equals the underpressure of the
+   manual) and optional keys are added to `[drains]`: `water_level`,
+   `t_vacuum_start`, `t_vacuum_end`. A case file without them gives
+   bit-for-bit the same result.
 4. **Piezometric head at the base of a layer** different from the water
    table (initial head linear over the layer). Needed for tutorial 1
    (0.5 m difference), benchmark 3-11 J and K. Touches convention 1
    (`u_hydro`); results without the new key must stay bit-for-bit.
-5. **Darcy from `cv`** by equation 17.8, as a conversion in the CLI and
-   Python layer to `kv` and `ck` per layer. Needed to compare with any
-   D-Settlement Darcy run that was entered with `cv` (3-9 A, 4-2, tutorials
-   1 and 2). Conflicts with the rule that rejects `ck` with OCR at the
-   surface; **ASK** before building.
+5. **Darcy from `cv`** by equation 17.8. Decided: a helper only, a Python
+   function and a CLI subcommand that print `kv` and `ck` for a soil from
+   `cv`, the stiffness and the preconsolidation at a chosen depth. The
+   case file stays explicit, `cv` stays rejected with Darcy and the rule
+   on `ck` with OCR at the surface stays. Needed to compare with a
+   D-Settlement Darcy run that was entered with `cv` (3-9 A, 4-2,
+   tutorials 1 and 2).
 
 Not planned: NEN-Koppejan, Maintain Profile, sand walls, water loads,
 FOSM, horizontal displacements, rectangular and circular loads, the
@@ -516,14 +520,14 @@ to match.
   D-Settlement are now compared; what is still open.
 - References of the pages, then `merge_references.py`.
 
-### ASK the owner
+### Waiting for the owner
 
-- The benchmark and tutorial input files that are installed with
-  D-Settlement (`bm*.sli`, `Tutorial-*.sli`, `Tutorial-3.txt`). They are
-  text files and would close every "not printed" gap above (3-4 F, 4-8,
-  4-12, tutorial 2) without running the program.
-- Whether the `vacuum` key may change meaning (step 2.3) and whether
-  Darcy from `cv` is wanted (step 2.5).
+The owner will supply the benchmark and tutorial input files that are
+installed with D-Settlement (`bm*.sli`, `Tutorial-*.sli`,
+`Tutorial-3.txt`). They are text files and close the "not printed" gaps
+(3-4 F, 4-8, 4-12, tutorial 2, the plate fit of tutorial 3). Until they
+are there, these items wait; values are not read from screenshots in
+their place.
 
 Order: step 1, then the documentation of step 1, then 2.1 and 2.2,
 tutorial 1, then the rest of step 2 as decided, tutorials 2 and 3.
