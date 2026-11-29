@@ -6,7 +6,7 @@
 //! interact only through the spread of the strip loads. There is no
 //! horizontal flow between verticals and no lateral deformation.
 
-use crate::column::{record_at, Bottom, Layer, Model, Profile, Pvd, Record, Soil, StrainType};
+use crate::column::{check_surface_layer, record_at, Bottom, Layer, Model, Profile, Pvd, Record, Soil, StrainType};
 use crate::error::{non_negative, positive, require, Error};
 use crate::load::StripLoad;
 
@@ -97,6 +97,15 @@ impl Section {
         for l in &self.layers {
             l.soil.validate(self.strain)?;
             check_polyline(&format!("base of layer '{}'", l.soil.name), &l.base)?;
+        }
+        // The layer at the surface, at every point of the polylines. A layer
+        // that comes to the surface only between two points is caught when
+        // its vertical is built.
+        let points = self.layers.iter().map(|l| &l.base).chain([&self.surface]).flatten();
+        for &(x, _) in points {
+            if let Some(top) = self.profile(x).first() {
+                check_surface_layer(&top.soil)?;
+            }
         }
         require(self.phreatic_level.is_finite(), || "phreatic level must be a finite number".into())?;
         require(positive(self.dz), || format!("cell size dz must be positive, got {}", self.dz))?;

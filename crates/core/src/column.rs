@@ -95,6 +95,22 @@ impl Soil {
     }
 }
 
+/// `ck` on a layer that reaches the surface and is defined with OCR is
+/// rejected. The preconsolidation stress `OCR * sigma'` goes to zero at
+/// the surface, so the strain of the top cells under a load grows without
+/// bound as the cells get smaller. With `ck` their permeability then
+/// collapses, the drained surface seals itself and the settlement does not
+/// converge with `dz`. With POP the strain stays bounded.
+pub(crate) fn check_surface_layer(soil: &Soil) -> Result<(), Error> {
+    require(!(soil.ck.is_some() && matches!(soil.precon, Precon::Ocr(_))), || {
+        format!(
+            "soil '{}': ck cannot be combined with OCR in a layer at the surface \
+             (the result would depend on dz); give POP instead, or leave ck out",
+            soil.name
+        )
+    })
+}
+
 #[derive(Clone, Debug)]
 pub struct Layer {
     pub thickness: f64,
@@ -482,6 +498,7 @@ impl Model {
                 format!("layer '{}': thickness must be positive, got {}", layer.soil.name, layer.thickness)
             })?;
         }
+        check_surface_layer(&layers[0].soil)?;
         let n_cells: f64 = layers.iter().map(|l| (l.thickness / dz).ceil()).sum();
         require(n_cells <= MAX_CELLS, || format!("dz = {dz} gives {n_cells} cells, more than {MAX_CELLS}"))?;
 

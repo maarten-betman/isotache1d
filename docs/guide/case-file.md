@@ -119,7 +119,7 @@ One table per soil. A soil is used by naming it in a `[[layer]]`.
 | `rr`, `cr`, `c_alpha` | float | - | see below | 0 < rr < cr; c_alpha not negative; `strain = "linear"` only |
 | `kv` | float | m/day | required | positive |
 | `kh` | float | m/day | required | positive |
-| `ck` | float | - | none | positive |
+| `ck` | float | - | none | positive; not together with `ocr` in a layer at the surface |
 | `pop` | float | kPa | see below | not negative |
 | `ocr` | float | - | see below | >= 1 |
 | `variation` | table | | none | see below |
@@ -149,6 +149,12 @@ k = k_0 \cdot 10^{-\varepsilon / c_k}
 
 for both `kv` and `kh`, with \( \varepsilon \) the strain in the strain
 measure of the case. Without `ck` the permeability is constant.
+
+`ck` is rejected for a soil with `ocr` in a layer that lies at the surface.
+With `ocr` the preconsolidation stress goes to zero at the surface, the top
+cells strain without bound under a load, and with `ck` their permeability
+then falls so far that the result depends on `dz`. Give `pop` for such a
+soil, or leave `ck` out. Below another layer `ck` with `ocr` is accepted.
 
 **Preconsolidation.** Give exactly one of `pop` and `ocr`. The initial
 preconsolidation stress of a cell is the initial vertical effective stress
