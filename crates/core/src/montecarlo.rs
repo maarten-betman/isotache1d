@@ -175,6 +175,12 @@ impl MonteCarlo {
                 // of consolidation: kv and kh, and with Terzaghi cv and ch.
                 // kv and cv move together, so their ratio (the storage) stays.
                 let (fv, fh) = (lognormal_factor(v.kv, d.k), lognormal_factor(v.kh, d.k));
+                // A soil without ch uses cv for its drains. The kh variation
+                // must still act on that horizontal coefficient, so it is
+                // written out before cv gets its own factor.
+                if soil.ch.is_none() {
+                    soil.ch = soil.cv;
+                }
                 for k in soil.kv.iter_mut().chain(&mut soil.cv) {
                     *k *= fv;
                 }
@@ -466,6 +472,12 @@ mod tests {
         assert_eq!(p1.kv, Some(2e-4 * fv));
         assert_eq!(p1.kh, None);
         assert!((p1.kv.unwrap() / p1.cv.unwrap() / (p0.kv.unwrap() / p0.cv.unwrap()) - 1.0).abs() < 1e-14);
+        // a soil without ch: the kh factor acts on the cv its drains use
+        let mc2 = MonteCarlo { variations: vec![("clay".into(), v)], ..mc.clone() };
+        let (out2, _) = mc2.realise(&base, &[d]);
+        assert_eq!(base.layers[1].soil.ch, None);
+        assert_eq!(out2.layers[1].soil.cv, Some(0.004 * fv));
+        assert_eq!(out2.layers[1].soil.ch, Some(0.004 * fh));
         // b, c and POP as in a Darcy section with the same draw
         let (darcy, _) = mc.realise(&section(), &[d]);
         assert_eq!(p1.model, darcy.layers[0].soil.model);

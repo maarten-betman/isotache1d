@@ -18,6 +18,8 @@ strain = "natural"      # "natural" or "linear"; a, b, c belong to this choice
 bottom = "drained"      # "drained" or "impervious"
 dz = 0.1                # target cell size
 submergence = false     # optional, default false
+# Optional: consolidation = "darcy" (default) or "terzaghi". With "terzaghi"
+# the soils have cv and ch [m2/day] instead of kv and kh, see terzaghi.toml.
 # Optional: t_end (default: the last output time) and the time grid
 # dt0 = 0.01, growth = 1.15, dt_max = 250.0 (these are the defaults).
 

@@ -27,8 +27,13 @@ polyline may be a list or a tuple of two numbers. Arrays of the case must
 be lists or tuples; a NumPy array inside the dict is rejected with a
 `ValueError`. Unknown keys are errors, as in the file.
 
-**Units**: m, day, kPa, kN/m3; permeability in m/day. Settlement and
-compression are positive.
+**Units**: m, day, kPa, kN/m3; permeability in m/day, coefficient of
+consolidation in m2/day. Settlement and compression are positive.
+
+The consolidation model is chosen in the dict as in the file:
+`case["settings"]["consolidation"] = "terzaghi"`, with `cv` (and optionally
+`ch`) in each soil dict in place of `kv` and `kh`. See
+[`[settings]`](case-file.md#settings) and [`[[soil]]`](case-file.md#soil).
 
 **Arrays** are new NumPy arrays of `float64` on every access. Changing one
 does not change the result object. In the shapes below `nx` is the number
@@ -178,7 +183,7 @@ readings in the least-squares sense. See
 
 | `params` value | Fits | Bounds |
 |---|---|---|
-| `"k"` | multiplier on `kv` and `kh` together | 0.01 to 100 |
+| `"k"` | multiplier on `kv` and `kh` together; with Terzaghi consolidation on `cv` and `ch` | 0.01 to 100 |
 | `"b"` | multiplier on `b` (or `cr`) | from just above a/b (at least 0.01) to 100 |
 | `"c"` | multiplier on `c` (or `c_alpha`) | 0.01 to 100 |
 | `"pop"` | shift added to POP [kPa] | minus the POP of the case to +100 |
@@ -228,6 +233,8 @@ multipliers are taken in log space.
 
 To use the fitted values, apply them to the case dict yourself: multiply
 `kv` and `kh` (or `b`, `c`) by the multiplier and add the shift to `pop`.
+In a Terzaghi case multiply every one of `cv`, `ch`, `kv` and `kh` that the
+soil has.
 
 `repr(fit)` gives `FitResult(4 parameters, rms=0.0027 m, converged=True)`.
 

@@ -30,6 +30,12 @@ variation = { kv = 0.5, kh = 0.5, b = 0.1, c = 0.2, pop = 0.2 }
 | `c` | c, or C_alpha | lognormal |
 | `pop` | POP | normal with standard deviation `pop` × POP; cut off at 0 |
 
+With `consolidation = "terzaghi"` the keys keep their names. `kv` varies
+`cv`, and `kh` varies `ch`. A `kv` or `kh` that the soil has gets the same
+factor as `cv` or `ch`, so the ratio `kv / cv` stays as it is in the case.
+A soil without `ch` uses `cv` for its drains: the `kh` key then varies that
+horizontal coefficient, starting from the `cv` of the case.
+
 Rules:
 
 - A key left out, or set to 0, keeps that parameter fixed, bit for bit.

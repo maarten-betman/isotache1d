@@ -37,3 +37,23 @@ fn validation_case_files_pass_check() {
         );
     }
 }
+
+/// The case files under `examples/` pass `check`, and the Terzaghi example
+/// in the case file reference is `examples/terzaghi.toml` without its
+/// header comment.
+#[test]
+fn example_case_files_pass_check() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for name in ["embankment.toml", "terzaghi.toml"] {
+        let file = root.join("examples").join(name);
+        let out = Command::new(env!("CARGO_BIN_EXE_isotache")).arg("check").arg(&file).output().unwrap();
+        assert!(out.status.success(), "{}: {}", file.display(), String::from_utf8_lossy(&out.stderr));
+    }
+    let example = std::fs::read_to_string(root.join("examples/terzaghi.toml")).unwrap();
+    let body = &example[example.find("surface = ").unwrap()..];
+    let page = std::fs::read_to_string(root.join("docs/guide/case-file.md")).unwrap();
+    assert!(
+        page.contains(&format!("```toml\n{body}```")),
+        "docs/guide/case-file.md: the Terzaghi example differs from examples/terzaghi.toml"
+    );
+}

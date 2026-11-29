@@ -111,8 +111,44 @@ impl Section {
             require(d.x_min.is_finite() && d.x_max.is_finite() && d.x_min <= d.x_max, || {
                 format!("drains: need x_min <= x_max, got {} and {}", d.x_min, d.x_max)
             })?;
+            if self.consolidation == Consolidation::Terzaghi && d.pvd.qw.is_some() {
+                self.check_well_resistance(d)?;
+            }
         }
         self.loads.iter().try_for_each(StripLoad::validate)
+    }
+
+    /// Terzaghi with well resistance: every soil that the drain crosses
+    /// needs `kh`. The rule is that of `Model::validate` (a cell with its
+    /// centre above the drain tip), applied to verticals in the drain zone:
+    /// its two ends, every point of the surface and of the layer bases in
+    /// between, and the middle of each interval between those. A vertical
+    /// that is rejected here would be rejected when it is run; a layer
+    /// that the drain reaches only between the verticals tried is left to
+    /// that check.
+    fn check_well_resistance(&self, d: &DrainZone) -> Result<(), Error> {
+        let inside = |x: &f64| *x > d.x_min && *x < d.x_max;
+        let lines = std::iter::once(&self.surface).chain(self.layers.iter().map(|l| &l.base));
+        let mut xs: Vec<f64> = lines.flatten().map(|p| p.0).filter(inside).chain([d.x_min, d.x_max]).collect();
+        xs.sort_by(f64::total_cmp);
+        xs.dedup();
+        let mid: Vec<f64> = xs.windows(2).map(|w| 0.5 * (w[0] + w[1])).collect();
+        for x in xs.into_iter().chain(mid) {
+            // top of the layer below the surface, as the column is built
+            let mut z_top = 0.0;
+            for l in self.profile(x) {
+                let cell = l.thickness / (l.thickness / self.dz).ceil().max(1.0);
+                require(z_top + 0.5 * cell >= d.pvd.length || l.soil.kh.is_some(), || {
+                    format!(
+                        "drains: well resistance (qw) with Terzaghi consolidation needs kh for every soil the drain \
+                         crosses; soil '{}' has none (x = {x})",
+                        l.soil.name
+                    )
+                })?;
+                z_top += l.thickness;
+            }
+        }
+        Ok(())
     }
 
     /// Build the 1D model for the vertical at x, with all loads applied.

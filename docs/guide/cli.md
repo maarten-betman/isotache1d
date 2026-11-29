@@ -215,7 +215,7 @@ Values for `--params`, separated by commas:
 
 | Value | Fits |
 |---|---|
-| `k` | a multiplier on `kv` and `kh` together |
+| `k` | a multiplier on `kv` and `kh` together; with `consolidation = "terzaghi"` on `cv` and `ch` |
 | `b` | a multiplier on `b` (or `cr`) |
 | `c` | a multiplier on `c` (or `c_alpha`) |
 | `pop` | a shift of POP in kPa |

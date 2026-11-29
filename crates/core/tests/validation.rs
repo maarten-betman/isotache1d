@@ -186,10 +186,53 @@ fn terzaghi_well_resistance_needs_kh() {
         l.soil.kh = Some(1e-4);
     }
     assert!(ok.run(&[0.0], &[100.0], EXAMPLE_DT0, EXAMPLE_GROWTH, EXAMPLE_DT_MAX).is_ok());
-    // outside the drains nothing asks for kh
-    let mut outside = terzaghi_example();
-    pvd(&mut outside).qw = Some(50.0);
-    assert!(outside.run(&[30.0], &[100.0], EXAMPLE_DT0, EXAMPLE_GROWTH, EXAMPLE_DT_MAX).is_ok());
+    // the column checks it too, for drains that are set on it directly
+    let mut m = terzaghi_example().column(0.0).unwrap();
+    m.pvd.as_mut().unwrap().qw = Some(50.0);
+    assert!(matches!(m.validate(), Err(Error::InvalidInput(msg)) if msg.contains("needs kh")));
+}
+
+/// The section finds the missing kh without a run, also for a vertical
+/// outside the drains: the rule is about the drain zone, not about the
+/// verticals that are asked for.
+#[test]
+fn terzaghi_well_resistance_is_checked_for_the_section() {
+    let needs_kh = |s: &Section, soil: &str| match s.validate() {
+        Err(Error::InvalidInput(msg)) => {
+            assert!(msg.contains("needs kh") && msg.contains(&format!("soil '{soil}'")), "{msg}")
+        }
+        other => panic!("expected InvalidInput about kh of '{soil}', got {other:?}"),
+    };
+    let mut s = terzaghi_example();
+    pvd(&mut s).qw = Some(50.0);
+    needs_kh(&s, "peat");
+    assert!(s.run(&[30.0], &[100.0], EXAMPLE_DT0, EXAMPLE_GROWTH, EXAMPLE_DT_MAX).is_err());
+    // without qw, or with Darcy, there is nothing to ask for
+    assert_eq!(terzaghi_example().validate(), Ok(()));
+    let mut darcy = example_section();
+    pvd(&mut darcy).qw = Some(50.0);
+    assert_eq!(darcy.validate(), Ok(()));
+
+    // kh for the peat only: the drain reaches the clay, 10 m against a
+    // peat base at 2.5 to 3.5 m in the zone
+    s.layers[0].soil.kh = Some(1e-3);
+    needs_kh(&s, "clay");
+    // a drain that ends in the peat does not ask for the kh of the clay
+    pvd(&mut s).length = 2.0;
+    assert_eq!(s.validate(), Ok(()));
+    assert!(s.run(&[0.0], &[100.0], EXAMPLE_DT0, EXAMPLE_GROWTH, EXAMPLE_DT_MAX).is_ok());
+    // the rule is the one of the column: a cell centre above the tip. The
+    // peat base is at 2.5 m at x_min = -20, where it is highest; the first
+    // clay cell is 0.1 m thick.
+    // clay cell is 0.1 m thick, with its centre at 2.55 m.
+    pvd(&mut s).length = 2.52;
+    assert_eq!(s.validate(), Ok(()));
+    pvd(&mut s).length = 2.58;
+    needs_kh(&s, "clay");
+    assert!(s.run(&[-20.0], &[100.0], EXAMPLE_DT0, EXAMPLE_GROWTH, EXAMPLE_DT_MAX).is_err());
+    // a narrower zone, where the peat is at least 2.75 m thick
+    s.drains.as_mut().unwrap().x_min = -10.0;
+    assert_eq!(s.validate(), Ok(()));
 }
 
 /// A column built for one consolidation model does not run as the other.

@@ -1,0 +1,66 @@
+# Embankment on peat over soft clay with Terzaghi consolidation: each soil
+# has a coefficient of consolidation cv (and ch for the drains) instead of
+# the permeabilities kv and kh. Soil parameters are illustrative, not site
+# data.
+#
+# Units: m, day, kPa, kN/m3. cv and ch in m2/day
+# (1 m2/year = 2.738e-3 m2/day, 1 m2/s = 86 400 m2/day).
+#
+# Run with:  cargo run --release -- run examples/terzaghi.toml
+
+surface = [[-40.0, 0.0], [40.0, 0.0]]
+phreatic_level = -0.5
+
+[settings]
+strain = "natural"
+consolidation = "terzaghi"  # default "darcy"
+bottom = "drained"
+dz = 0.1
+
+[[soil]]
+name = "peat"
+gamma_unsat = 10.5
+gamma_sat = 10.5
+a = 0.03
+b = 0.30
+c = 0.020
+cv = 2.738e-2           # 10 m2/year
+ch = 5.476e-2           # 20 m2/year; optional, default cv
+pop = 10.0
+
+[[soil]]
+name = "clay"
+gamma_unsat = 15.0
+gamma_sat = 15.0
+a = 0.012
+b = 0.12
+c = 0.006
+cv = 2.738e-3           # 1 m2/year; no ch: the drains use cv
+pop = 10.0
+
+[[layer]]
+soil = "peat"
+base = [[-40.0, -3.0], [40.0, -3.0]]
+
+[[layer]]
+soil = "clay"
+base = [[-40.0, -10.0], [40.0, -10.0]]
+
+[drains]
+x_min = -20.0
+x_max = 20.0
+spacing = 1.0
+pattern = "triangular"
+dw = 0.066
+ds = 0.132
+kh_ks = 2.0
+length = 10.0
+
+[[load]]
+time = 0.0
+t_end = 30.0
+points = [[-14.0, 0.0], [-5.0, 54.0], [5.0, 54.0], [14.0, 0.0]]
+
+[output]
+xs = [-10.0, 0.0, 10.0]
+times = [90.0, 365.0, 1000.0, 10000.0]
