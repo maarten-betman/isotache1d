@@ -1,0 +1,87 @@
+# Bloemendalerpolder Embankment 1: calibrated in this study on gauge T1-8.
+# Laboratory a, b, c, POP kept; peat kv = 62.9 x laboratory k0 and ck = 0.15.
+# Units: m, day, kPa, kN/m3; permeability in m/day. Section along the long axis of the embankment
+# (base 36 m, crest 24 m, slopes 1:2), x = 0 at the centre. Gauge 7 at x = -6 (0.5 m of fill removed
+# there at day 416), gauge 8 at x = +6. Origin of every number: docs/validation/bloemendalerpolder.md.
+# Written by a generator script; edit with care, plot.py reads these files.
+
+surface = [[-60.0, 0.0], [60.0, 0.0]]
+phreatic_level = -0.4
+
+[settings]
+strain = "natural"
+bottom = "drained"
+dz = 0.05
+submergence = true
+t_end = 10000.0
+
+[[soil]]
+name = "clay"
+gamma_unsat = 14.0
+gamma_sat = 14.0
+a = 0.013
+b = 0.16
+c = 0.008
+kv = 0.00039
+kh = 0.00039
+pop = 7.0
+
+[[soil]]
+name = "peat"
+gamma_unsat = 10.3
+gamma_sat = 10.3
+a = 0.04
+b = 0.327
+c = 0.014
+kv = 0.2717
+kh = 0.2717
+ck = 0.15
+pop = 7.0
+
+[[layer]]
+soil = "clay"
+base = [[-60.0, -0.3], [60.0, -0.3]]
+
+[[layer]]
+soil = "peat"
+base = [[-60.0, -4.0], [60.0, -4.0]]
+
+[[load]]
+time = 0.0
+points = [[-18.0, 0.0], [-16.0, 17.0], [16.0, 17.0], [18.0, 0.0]]
+t_end = 1.0
+fill = { gamma_unsat = 17.0, gamma_sat = 19.0 }
+
+[[load]]
+time = 25.0
+points = [[-16.0, 0.0], [-15.0, 8.5], [15.0, 8.5], [16.0, 0.0]]
+t_end = 26.0
+fill = { gamma_unsat = 17.0, gamma_sat = 19.0 }
+
+[[load]]
+time = 47.0
+points = [[-15.0, 0.0], [-14.0, 8.5], [14.0, 8.5], [15.0, 0.0]]
+t_end = 48.0
+fill = { gamma_unsat = 17.0, gamma_sat = 19.0 }
+
+[[load]]
+time = 89.0
+points = [[-14.0, 0.0], [-13.0, 8.5], [13.0, 8.5], [14.0, 0.0]]
+t_end = 90.0
+fill = { gamma_unsat = 17.0, gamma_sat = 19.0 }
+
+[[load]]
+time = 112.0
+points = [[-13.0, 0.0], [-12.0, 8.5], [12.0, 8.5], [13.0, 0.0]]
+t_end = 113.0
+fill = { gamma_unsat = 17.0, gamma_sat = 19.0 }
+
+[[load]]
+time = 416.0
+points = [[-13.0, 0.0], [-12.0, -8.5], [0.0, -8.5], [0.0, 0.0]]
+t_end = 417.0
+fill = { gamma_unsat = 17.0, gamma_sat = 19.0 }
+
+[output]
+xs = [-6.0, 6.0]
+times = [10.0, 100.0, 1000.0, 10000.0]
