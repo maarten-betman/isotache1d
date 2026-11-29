@@ -47,8 +47,8 @@ load. Den Haan (1994a) argues that "secular" describes the phenomenon better
 than "secondary compression", because the time dependence acts from the
 start of loading and not only after the pore pressures have dissipated.
 Koppejan (1948) combined Terzaghi's load-compression relation with Buisman's
-secular effect in one formula. This is the Dutch NEN-Koppejan method. The
-code does not have it.
+secular effect in one formula. The Dutch NEN-Koppejan method is based on
+it. The code does not have that method.
 
 Taylor and Merchant (1940) and Taylor (1942) gave the first consolidation
 theories with secondary compression in them. Taylor also drew the
@@ -82,8 +82,9 @@ Mesri and Godlewski (1977) found that the ratio of the secondary compression
 index \( C_\alpha \) and the compression index \( C_c \) is nearly constant
 for a given soil. In the abc model this ratio is \( c/b \).
 
-Leroueil et al. (1985) tested sensitive Canadian clays at controlled strain
-rates and in long creep tests. They described the results with one relation
+Leroueil et al. (1985) tested sensitive Canadian clays in several types of
+oedometer test, among them tests at a constant rate of strain. They
+described the results with one relation
 between effective stress, strain and strain rate. In such a relation the
 measured preconsolidation stress depends on the strain rate of the test.
 
@@ -115,8 +116,8 @@ Bjerrum's time lines, now with a strict definition.
 
 The model was implemented in MSettle, later D-Settlement, of Deltares
 (Visschedijk and Trompille, 2009). That manual gives the equations in the
-form used below. Its chapter 16 was the reference for this code, and its
-benchmarks are repeated in [MSettle manual benchmarks](../validation/msettle.md).
+form used below (its chapter 16). Benchmarks from that manual are repeated
+in [MSettle manual benchmarks](../validation/msettle.md).
 
 Vermeer and Neher (1999) extended the same one-dimensional creep law to a
 three-dimensional model, the Soft Soil Creep model.
@@ -182,8 +183,10 @@ and soft organic clay under embankments, where strains of 20 to 40 % occur:
   straight over a wider stress range in natural strain. With linear strain,
   \( C_c \) falls as the stress rises and one constant value fits only a
   limited range.
-- With natural strain \( a \), \( b \) and \( c \) do not depend on the
-  state that is taken as the start of the calculation.
+- An increment of natural strain does not depend on the state that is
+  taken as the start of the calculation. An increment of linear strain
+  does, through \( h_0 \). The MSettle manual calls the natural
+  parameters objective.
 
 The parameters belong to the strain measure. The same number for \( b \)
 gives less settlement with natural strain than with linear strain. The code
@@ -377,7 +380,7 @@ stress have no effect.
     \( a = 0.01 \), \( b = 0.1 \): with `c = 1e-5` the strain differs from
     \( a \ln(\sigma'_{p0}/\sigma'_0) + b \ln(\sigma'/\sigma'_{p0}) \) by at
     most \( 3 \cdot 10^{-7} \) after 1 day and by \( 6.9 \cdot 10^{-5} \)
-    after 1000 days. The second number is \( c \ln 1000 \).
+    after 1000 days. The second number is the creep \( c \ln 1000 \).
 
     The verification tests against Terzaghi's theory use `c = 0` for this
     reason: they need a linear elastic soil.
@@ -468,7 +471,9 @@ Special cases:
     \]
 
     This is equation (55) of the MSettle manual for a stress that is
-    constant per interval.
+    constant per interval. The Itasca documentation of the Soft Soil Creep
+    model gives the same logarithmic form for the creep increment over a
+    time step.
 
 4. **NEN-Bjerrum.** With \( c = C_\alpha / \ln 10 \) case 1 becomes
    \( \varepsilon(t) = C_\alpha \log_{10}(1 + t/\tau_0) \), the reference of
@@ -626,7 +631,8 @@ simulation.
 ## The NEN-Bjerrum variant
 
 A soil may be given with `rr`, `cr` and `c_alpha` instead of `a`, `b` and
-`c`. The idealised behaviour is (MSettle manual, equations 36 to 38):
+`c`. The idealised behaviour for a load above the preconsolidation stress
+is (MSettle manual, equations 37 and 38):
 
 \[
 \varepsilon = RR \log_{10} \frac{\sigma'_p}{\sigma'_0}

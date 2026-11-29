@@ -1,0 +1,299 @@
+# Python API
+
+The Python module is `isotache_settlement`. It has four functions and four
+result classes.
+
+```python
+import isotache_settlement as iso
+```
+
+| Function | Returns | Purpose |
+|---|---|---|
+| [`run(case)`](#run) | [`SectionResult`](#sectionresult) | solve the verticals of a cross-section |
+| [`column(case, x, t_end=None)`](#column) | [`ColumnResult`](#columnresult) | solve one vertical |
+| [`fit(case, plates, soils=None, params=None)`](#fit) | [`FitResult`](#fitresult) | calibrate on settlement plates |
+| [`monte_carlo(case, realisations=None, seed=None, residual=None)`](#monte_carlo) | [`MonteCarloResult`](#montecarloresult) | quantiles of settlement |
+
+## Common rules
+
+**The `case` argument** is either
+
+- the path of a TOML case file (`str` or `pathlib.Path`), or
+- a `dict` with the same layout as the file.
+
+The layout is described in the [case file reference](case-file.md).
+`tomllib.load` turns a case file into such a dict. In a dict, a point of a
+polyline may be a list or a tuple of two numbers. Unknown keys are errors,
+as in the file.
+
+**Units**: m, day, kPa, kN/m3; permeability in m/day. Settlement and
+compression are positive.
+
+**Arrays** are new NumPy arrays of `float64` on every access. Changing one
+does not change the result object. In the shapes below `nx` is the number
+of verticals (`output.xs`) and `nt` the number of output times
+(`output.times`).
+
+**Result objects** are read-only.
+
+**Errors**
+
+| Exception | When |
+|---|---|
+| `ValueError` | the case or the plates break a rule; a key is unknown, missing or of the wrong type; an argument has the wrong type; an index is out of range |
+| `OSError` | a case file or plates file cannot be read |
+| `RuntimeError` | the calculation did not converge (`no convergence at t = ... days`) |
+
+The message of a `ValueError` from the model starts with `invalid input:`
+and names the item and the rule.
+
+**Threads.** All four functions release the GIL while the solver runs.
+Other Python threads continue during a calculation, and several
+calculations can run at the same time from a thread pool. `run` and
+`monte_carlo` also use all available cores themselves.
+
+## run
+
+```python
+run(case) -> SectionResult
+```
+
+Solves every vertical in `output.xs` up to the end time of the case
+(`settings.t_end`, or else the largest output time) and samples the result
+at `output.times`.
+
+```python
+res = iso.run("examples/embankment.toml")
+res.settlement[6, -1]      # 2.845 m at x = 0, 10 000 days
+```
+
+Raises `ValueError` when `output.xs` or `output.times` is empty, among the
+other rules.
+
+### SectionResult
+
+| Attribute | Shape | Unit | Meaning |
+|---|---|---|---|
+| `xs` | `(nx,)` | m | x of the verticals |
+| `times` | `(nt,)` | day | output times |
+| `settlement` | `(nx, nt)` | m | settlement of the surface |
+| `u_avg` | `(nx, nt)` | kPa | excess pore pressure, averaged over the original cell thickness |
+
+Values at output times are interpolated linearly between time steps.
+
+| Method | Returns |
+|---|---|
+| `timeseries(ix)` | every time step of vertical `ix`, as a dict of arrays |
+| `profile(ix, it)` | all cells of vertical `ix` at output time `it`, as a dict of arrays |
+
+`ix` and `it` are zero-based positions in `xs` and `times`. Negative
+indices are not accepted. An index out of range raises `ValueError`.
+
+**`timeseries(ix)`** returns a dict with these arrays, all of the same
+length (the number of time steps plus one):
+
+| Key | Unit | Meaning |
+|---|---|---|
+| `t` | day | time; the first value is 0, the last is the end time |
+| `settlement` | m | settlement of the surface |
+| `u_avg` | kPa | excess pore pressure, averaged over the original cell thickness |
+| `u_max` | kPa | largest excess pore pressure in the vertical |
+
+**`profile(ix, it)`** returns a dict with these arrays, one value per cell,
+from top to bottom:
+
+| Key | Unit | Meaning |
+|---|---|---|
+| `z0` | m | depth of the cell centre below the original surface at t = 0 |
+| `depth` | m | current depth of the cell centre below the original surface |
+| `u` | kPa | excess pore pressure |
+| `sig_eff` | kPa | vertical effective stress |
+| `eps` | - | total strain in the strain measure of the case |
+| `eps_vp` | - | creep part of the strain |
+
+`repr(res)` gives `SectionResult(13 verticals, 4 output times)`.
+
+## column
+
+```python
+column(case, x, t_end=None) -> ColumnResult
+```
+
+Solves the single vertical at `x` and returns every time step.
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `case` | path or dict | the case |
+| `x` | float | position of the vertical [m]; finite, with soil present |
+| `t_end` | float or `None` | end time [day]; default the end time of the case |
+
+`column` ignores `output.xs` and `output.times`, but the `[output]` table
+must still be present in the case.
+
+```python
+col = iso.column("examples/embankment.toml", x=0.0, t_end=365.0)
+col.settlement[-1]         # 2.562 m
+```
+
+### ColumnResult
+
+| Attribute | Shape | Unit | Meaning |
+|---|---|---|---|
+| `x` | float | m | position of the vertical |
+| `t` | `(n,)` | day | time of every step, starting at 0 |
+| `settlement` | `(n,)` | m | settlement of the surface |
+| `u_avg` | `(n,)` | kPa | excess pore pressure, averaged over the original cell thickness |
+| `u_max` | `(n,)` | kPa | largest excess pore pressure in the vertical |
+
+`repr(col)` gives `ColumnResult(x=0, 113 time steps)`. The number counts
+the records, including the one at t = 0.
+
+## fit
+
+```python
+fit(case, plates, soils=None, params=None) -> FitResult
+```
+
+Fits soil parameters so that the computed settlement matches plate
+readings in the least-squares sense. See
+[Fitting to settlement plates](fitting.md) for the method and its pitfalls.
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `case` | path or dict | the case; its soil parameters are the start values |
+| `plates` | rows or path | the readings, see below |
+| `soils` | list of str or `None` | soils to fit; default every soil used by a layer |
+| `params` | list of str or `None` | what to fit per soil: any of `"k"`, `"b"`, `"c"`, `"pop"`; default `["k", "pop"]` |
+
+`plates` is either
+
+- rows of `x, t, settlement` or `x, t, settlement, weight`: a list of
+  lists or a 2D NumPy array with 3 or 4 columns (x in m, t in days > 0,
+  settlement in m, weight >= 0, default 1), or
+- the path of a CSV file with those columns, see
+  [the plates file](fitting.md#the-plates-file).
+
+| `params` value | Fits | Bounds |
+|---|---|---|
+| `"k"` | multiplier on `kv` and `kh` together | 0.01 to 100 |
+| `"b"` | multiplier on `b` (or `cr`) | from just above a/b (at least 0.01) to 100 |
+| `"c"` | multiplier on `c` (or `c_alpha`) | 0.01 to 100 |
+| `"pop"` | shift added to POP [kPa] | minus the POP of the case to +100 |
+
+The same `params` apply to every soil in `soils`. The bounds are fixed.
+`output.xs`, `output.times` and `settings.t_end` of the case are not used:
+the model is evaluated at the x and t of the readings.
+
+Raises `ValueError` when, among other rules, a name in `params` is unknown,
+a soil is not used by a layer, `"pop"` is asked for a soil defined with
+`ocr`, or there are fewer readings than parameters.
+
+```python
+fit = iso.fit("examples/embankment.toml", "plates.csv", soils=["peat"], params=["k", "pop"])
+for p in fit.parameters:
+    print(p["soil"], p["parameter"], p["value"])
+```
+
+### FitResult
+
+| Attribute | Type | Meaning |
+|---|---|---|
+| `parameters` | list of dict | one dict per fitted parameter, see below |
+| `rms` | float | root mean square of measured minus computed settlement with the fitted values [m] |
+| `rms_start` | float | the same with the start values [m] |
+| `computed` | array `(n_readings,)` | computed settlement per reading with the fitted values [m] |
+| `correlation` | array `(n_par, n_par)` or `None` | correlation between the fitted parameters; `None` when the readings cannot tell them apart |
+| `converged` | bool | whether the search met its stopping rule |
+| `iterations` | int | accepted steps of the search |
+| `evaluations` | int | number of model runs |
+
+`rms` and `rms_start` are not weighted and include readings with weight 0.
+
+Keys of each dict in `parameters`:
+
+| Key | Meaning |
+|---|---|
+| `soil` | name of the soil |
+| `parameter` | `"k"`, `"b"`, `"c"` or `"pop"` |
+| `start` | start value: 1.0 for a multiplier, 0.0 for the POP shift |
+| `value` | fitted multiplier, or fitted POP shift in kPa |
+| `lower`, `upper` | the bounds |
+
+The order of `parameters`, and of the rows of `correlation`, is soil by
+soil, and within a soil the order of `params`. In `correlation` the
+multipliers are taken in log space.
+
+To use the fitted values, apply them to the case dict yourself: multiply
+`kv` and `kh` (or `b`, `c`) by the multiplier and add the shift to `pop`.
+
+`repr(fit)` gives `FitResult(4 parameters, rms=0.0027 m, converged=True)`.
+
+## monte_carlo
+
+```python
+monte_carlo(case, realisations=None, seed=None, residual=None) -> MonteCarloResult
+```
+
+Runs the case with randomly drawn soil parameters and returns quantiles of
+settlement. See [Monte Carlo](monte-carlo.md).
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `case` | path or dict | the case; at least one soil needs a `variation` table |
+| `realisations` | int or `None` | number of realisations, >= 1 |
+| `seed` | int or `None` | seed of the random generator, not negative |
+| `residual` | `(t1, t2)` or `None` | also report the settlement between these times [day], 0 <= t1 < t2 |
+
+An argument that is given overrides the `[monte_carlo]` table of the case.
+An argument left at `None` takes the value of the case, or else the
+default: 200 realisations, seed 0, no residual period. `residual=None`
+therefore cannot switch off a residual period that the case defines.
+
+The same seed gives the same result on any number of threads.
+
+Raises `ValueError` when no soil has a `variation` table, or when
+`output.xs` or `output.times` is empty, among the other rules.
+
+```python
+mc = iso.monte_carlo("examples/embankment.toml", realisations=200, seed=1)
+mc.p50[6, -1]              # 2.852 m at x = 0, 10 000 days
+```
+
+### MonteCarloResult
+
+| Attribute | Shape | Unit | Meaning |
+|---|---|---|---|
+| `xs` | `(nx,)` | m | x of the verticals |
+| `times` | `(nt,)` | day | output times |
+| `p5` | `(nx, nt)` | m | 5 % quantile of settlement |
+| `p50` | `(nx, nt)` | m | median of settlement |
+| `p95` | `(nx, nt)` | m | 95 % quantile of settlement |
+| `residual_p5` | `(nx,)` or `None` | m | 5 % quantile of the residual settlement |
+| `residual_p50` | `(nx,)` or `None` | m | median of the residual settlement |
+| `residual_p95` | `(nx,)` or `None` | m | 95 % quantile of the residual settlement |
+| `realisations` | int | | number of realisations |
+| `clamped` | int | | realisations in which b or POP was held at its limit |
+
+The three `residual_*` attributes are `None` when no residual period was
+asked for. The quantiles are taken per vertical and per time. A row of
+`p95` is therefore not one realisation.
+
+`repr(mc)` gives
+`MonteCarloResult(200 realisations, 13 verticals, 4 output times)`.
+
+## What is not in the Python API
+
+- The result files of the CLI. Write the arrays yourself, for example with
+  `numpy.savetxt`.
+- A function that only validates a case. Use `isotache check`, or call
+  `column` with a small `t_end`.
+- Options of the fit: bounds, start values other than the case, and the
+  settings of the search are fixed.
+- The individual realisations of a Monte Carlo run. Only the quantiles are
+  returned.
+- The reference time of the creep law (1 day) and the Rust types of the
+  core.
+
+## References
+
+This page cites no publications.
