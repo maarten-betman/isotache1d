@@ -82,7 +82,7 @@ this model gives its curve within 0.001 m. See
 **Tutorial 2 of D-Settlement.** An embankment of almost 12 m on peat with
 strip drains, built in eight stages, with a preload and with an
 underpressure in the drains. From day 900 on the settlement under the
-centre agrees within 0.012 m on 3.6 to 3.8 m, and the residual settlement
+centre agrees within 0.024 m on 3.6 to 3.8 m, and the residual settlement
 within 0.014 m. During construction this model consolidates faster: it is
 8 to 10 % ahead in settlement at day 140, and its excess pore pressure in
 the peat is a quarter of that of D-Settlement. The difference grows with
@@ -91,7 +91,7 @@ strain and is not resolved. See
 
 **Tutorial 3 of D-Settlement.** The same embankment with fourteen load
 stages, removal of fill and an underpressure, and a fit on 43 settlement
-plate readings. From day 1000 on the two programs agree within 0.005 m
+plate readings. From day 1000 on the two programs agree within 0.018 m
 under the centre, also with the fit factors of D-Settlement applied.
 During construction this model is again faster, by up to 11 %; the
 setting `ck_natural_strain` takes away most of that. A fit of

@@ -11,16 +11,16 @@ Summary of the result, settlement under the centre of the embankment:
 
 | Variant | D-Settlement, 288 days | this model | D-Settlement, 1000 days | this model | D-Settlement, 10 000 days | this model |
 |---|---|---|---|---|---|---|
-| 3a, initial prediction | 3.02 m | 3.23 m | 3.61 m | 3.61 m | 3.75 m | 3.75 m |
-| 3b, with the fit factors of D-Settlement | 2.85 m | 3.03 m | 3.36 m | 3.35 m | 3.48 m | 3.49 m |
+| 3a, initial prediction | 3.02 m | 3.25 m | 3.61 m | 3.62 m | 3.75 m | 3.77 m |
+| 3b, with the fit factors of D-Settlement | 2.85 m | 3.04 m | 3.36 m | 3.36 m | 3.48 m | 3.50 m |
 
-- From day 1000 on the two programs agree within 0.005 m, and the
+- From day 1000 on the two programs agree within 0.018 m, and the
   settlement that remains after day 1000 within 0.009 m.
 - During construction this model consolidates faster, as in tutorial 2:
-  it is up to 0.22 m (11 %) ahead, and the pore pressures in the peat
+  it is up to 0.23 m (11 %) ahead, and the pore pressures in the peat
   differ by metres of head.
 - A fit of this model on the readings halves the permeability of the
-  peat and lowers its CR by 13 %. It predicts 3.43 m at 10 000 days,
+  peat and lowers its CR by 14 %. It predicts 3.43 m at 10 000 days,
   against 3.48 m from the fit of D-Settlement. With
   `ck_natural_strain = true` the fit changes less and predicts 3.50 m.
 
@@ -81,8 +81,12 @@ and the conversion of \(c_v\) to a permeability are as in tutorial 2.
   0.887 and \(c_v\) × 1.355. This order is not documented. It follows
   from the default weights in the file (10, 4, 10, 3, 1): the manual
   says the two ratios have the largest weights. With this order the
-  final settlement agrees within 0.003 m, see below. The factors are
-  applied to the soil parameters before the permeability is derived.
+  factors lower the final settlement by 0.263 m in D-Settlement and by
+  0.266 m here, see below. The factors are applied to the soil
+  parameters before the permeability is derived.
+- **Sand.** `c_alpha = 1e-5` in place of the 0 of the tutorial, as in
+  [tutorial 2](dsettlement-tutorial-2.md#discussion): it adds 0.012 to
+  0.013 m of settlement at x = 50 m once the load is on.
 
 Cell size 0.05 m, default time grid.
 
@@ -92,30 +96,30 @@ Cell size 0.05 m, default time grid.
 
 | Variant | t [day] | D-Settlement [m] | this model [m] | difference [m] | |
 |---|---|---|---|---|---|
-| 3a | 115 | 1.077 | 1.084 | +0.007 | +1 % |
-| 3a | 154 | 1.417 | 1.491 | +0.075 | +5 % |
-| 3a | 176 | 1.996 | 2.211 | +0.215 | +11 % |
-| 3a | 225 | 2.573 | 2.754 | +0.181 | +7 % |
-| 3a | 288 | 3.017 | 3.234 | +0.217 | +7 % |
-| 3a | 379 | 3.312 | 3.450 | +0.138 | +4 % |
-| 3a | 538 | 3.570 | 3.657 | +0.087 | +2 % |
-| 3a | 940 | 3.617 | 3.638 | +0.021 | +1 % |
-| 3a | 1000 | 3.610 | 3.610 | 0.000 | 0 % |
-| 3a | 10 000 | 3.747 | 3.752 | +0.005 | 0 % |
-| 3b | 115 | 1.057 | 1.066 | +0.008 | +1 % |
-| 3b | 154 | 1.391 | 1.466 | +0.076 | +5 % |
-| 3b | 176 | 1.932 | 2.139 | +0.207 | +11 % |
-| 3b | 225 | 2.447 | 2.599 | +0.151 | +6 % |
-| 3b | 288 | 2.846 | 3.025 | +0.179 | +6 % |
-| 3b | 379 | 3.107 | 3.212 | +0.105 | +3 % |
-| 3b | 538 | 3.333 | 3.397 | +0.063 | +2 % |
-| 3b | 940 | 3.363 | 3.377 | +0.014 | 0 % |
-| 3b | 1000 | 3.355 | 3.350 | -0.005 | 0 % |
-| 3b | 10 000 | 3.484 | 3.487 | +0.003 | 0 % |
+| 3a | 115 | 1.077 | 1.086 | +0.009 | +1 % |
+| 3a | 154 | 1.417 | 1.496 | +0.079 | +6 % |
+| 3a | 176 | 1.996 | 2.217 | +0.220 | +11 % |
+| 3a | 225 | 2.573 | 2.762 | +0.189 | +7 % |
+| 3a | 288 | 3.017 | 3.245 | +0.228 | +8 % |
+| 3a | 379 | 3.312 | 3.462 | +0.149 | +5 % |
+| 3a | 538 | 3.570 | 3.670 | +0.100 | +3 % |
+| 3a | 940 | 3.617 | 3.651 | +0.034 | +1 % |
+| 3a | 1000 | 3.610 | 3.623 | +0.013 | 0 % |
+| 3a | 10 000 | 3.747 | 3.765 | +0.018 | 0 % |
+| 3b | 115 | 1.057 | 1.068 | +0.011 | +1 % |
+| 3b | 154 | 1.391 | 1.471 | +0.080 | +6 % |
+| 3b | 176 | 1.932 | 2.145 | +0.213 | +11 % |
+| 3b | 225 | 2.447 | 2.607 | +0.159 | +7 % |
+| 3b | 288 | 2.846 | 3.036 | +0.190 | +7 % |
+| 3b | 379 | 3.107 | 3.224 | +0.117 | +4 % |
+| 3b | 538 | 3.333 | 3.409 | +0.076 | +2 % |
+| 3b | 940 | 3.363 | 3.390 | +0.027 | +1 % |
+| 3b | 1000 | 3.355 | 3.363 | +0.008 | 0 % |
+| 3b | 10 000 | 3.484 | 3.499 | +0.016 | 0 % |
 
 Until day 115 the load is the first 1.2 m of fill, and the two
-programs agree within 0.008 m on 1.08 m. From the third stage on this
-model runs ahead, by up to 0.22 m. After the last change of load the
+programs agree within 0.011 m on 1.08 m. From the third stage on this
+model runs ahead, by up to 0.23 m. After the last change of load the
 curves come together again.
 
 Settlement between day 1000 and day 10 000, with the limit of 0.15 m:
@@ -137,37 +141,37 @@ Variant 3a:
 
 | t [day] | x [m] | D-Settlement [m] | this model [m] | difference [m] |
 |---|---|---|---|---|
-| 176 | -25 | 0.004 | 0.006 | +0.002 |
+| 176 | -25 | 0.004 | 0.007 | +0.002 |
 | 176 | 0 | 1.207 | 1.292 | +0.085 |
-| 176 | 35 | 1.954 | 2.091 | +0.137 |
-| 176 | 50 | 1.996 | 2.211 | +0.215 |
-| 176 | 67 | 1.983 | 2.216 | +0.233 |
-| 176 | 103 | 1.133 | 1.247 | +0.113 |
+| 176 | 35 | 1.954 | 2.095 | +0.141 |
+| 176 | 50 | 1.996 | 2.217 | +0.220 |
+| 176 | 67 | 1.983 | 2.222 | +0.239 |
+| 176 | 103 | 1.133 | 1.247 | +0.114 |
 | 176 | 128 | 0.007 | 0.012 | +0.005 |
 | 538 | -25 | 0.020 | 0.020 | -0.001 |
-| 538 | 0 | 1.881 | 1.923 | +0.043 |
-| 538 | 35 | 3.570 | 3.684 | +0.114 |
-| 538 | 50 | 3.570 | 3.657 | +0.087 |
-| 538 | 67 | 3.487 | 3.605 | +0.118 |
-| 538 | 103 | 1.772 | 1.826 | +0.054 |
+| 538 | 0 | 1.881 | 1.926 | +0.045 |
+| 538 | 35 | 3.570 | 3.696 | +0.126 |
+| 538 | 50 | 3.570 | 3.670 | +0.100 |
+| 538 | 67 | 3.487 | 3.617 | +0.130 |
+| 538 | 103 | 1.772 | 1.828 | +0.056 |
 | 538 | 128 | 0.032 | 0.033 | +0.001 |
-| 1000 | -25 | 0.029 | 0.029 | 0.000 |
-| 1000 | 0 | 1.062 | 1.140 | +0.078 |
-| 1000 | 35 | 3.597 | 3.633 | +0.036 |
-| 1000 | 50 | 3.610 | 3.610 | 0.000 |
-| 1000 | 67 | 3.522 | 3.555 | +0.034 |
-| 1000 | 103 | 0.963 | 1.053 | +0.090 |
+| 1000 | -25 | 0.029 | 0.030 | 0.000 |
+| 1000 | 0 | 1.062 | 1.143 | +0.080 |
+| 1000 | 35 | 3.597 | 3.645 | +0.048 |
+| 1000 | 50 | 3.610 | 3.623 | +0.013 |
+| 1000 | 67 | 3.522 | 3.568 | +0.046 |
+| 1000 | 103 | 0.963 | 1.056 | +0.093 |
 | 1000 | 128 | 0.046 | 0.048 | +0.001 |
-| 10 000 | -25 | 0.082 | 0.079 | -0.003 |
-| 10 000 | 0 | 1.068 | 1.143 | +0.074 |
-| 10 000 | 35 | 3.731 | 3.771 | +0.040 |
-| 10 000 | 50 | 3.747 | 3.752 | +0.005 |
-| 10 000 | 67 | 3.656 | 3.696 | +0.040 |
-| 10 000 | 103 | 0.970 | 1.057 | +0.087 |
-| 10 000 | 128 | 0.113 | 0.111 | -0.003 |
+| 10 000 | -25 | 0.082 | 0.080 | -0.003 |
+| 10 000 | 0 | 1.068 | 1.146 | +0.077 |
+| 10 000 | 35 | 3.731 | 3.784 | +0.053 |
+| 10 000 | 50 | 3.747 | 3.765 | +0.018 |
+| 10 000 | 67 | 3.656 | 3.708 | +0.052 |
+| 10 000 | 103 | 0.970 | 1.060 | +0.089 |
+| 10 000 | 128 | 0.113 | 0.111 | -0.002 |
 
-At the end the centre agrees within 0.005 m, the edges of the crest
-within 0.04 m and the toes (x = 0 and 103 m) within 0.09 m. At the toes
+At the end the centre agrees within 0.018 m, the edges of the crest
+within 0.06 m and the toes (x = 0 and 103 m) within 0.09 m. At the toes
 there is no fill: their settlement of about 1 m comes from the
 underpressure and from the load next to them. The differences away from
 the centre are of the same size as in tutorial 2.
@@ -218,16 +222,16 @@ excess head in the middle of the peat at day 287.9:
 | Variant | Curve | 176 days [m] | 288 days [m] | 538 days [m] | 1000 days [m] | 10 000 days [m] | Head [m] |
 |---|---|---|---|---|---|---|---|
 | 3a | D-Settlement | 1.996 | 3.017 | 3.570 | 3.610 | 3.747 | 0.53 |
-| 3a | this model, the case file | 2.211 | 3.234 | 3.657 | 3.610 | 3.752 | -2.77 |
-| 3a | this model, `ck_natural_strain = true` | 2.107 | 3.079 | 3.558 | 3.584 | 3.745 | -0.17 |
+| 3a | this model, the case file | 2.217 | 3.245 | 3.670 | 3.623 | 3.765 | -2.77 |
+| 3a | this model, `ck_natural_strain = true` | 2.113 | 3.090 | 3.571 | 3.597 | 3.758 | -0.17 |
 | 3b | D-Settlement | 1.932 | 2.846 | 3.333 | 3.355 | 3.484 | -0.01 |
-| 3b | this model, the case file | 2.139 | 3.025 | 3.397 | 3.350 | 3.487 | -3.02 |
-| 3b | this model, `ck_natural_strain = true` | 2.053 | 2.923 | 3.343 | 3.339 | 3.483 | -1.14 |
+| 3b | this model, the case file | 2.145 | 3.036 | 3.409 | 3.363 | 3.499 | -3.02 |
+| 3b | this model, `ck_natural_strain = true` | 2.059 | 2.934 | 3.356 | 3.351 | 3.496 | -1.15 |
 
-- The lead at day 288 falls from 0.22 m to 0.06 m in 3a and from 0.18 m
-  to 0.08 m in 3b. At day 176 about half of the lead remains.
-- At day 1000 the setting gives 0.016 to 0.026 m less than D-Settlement,
-  where the case file is within 0.005 m.
+- The lead at day 288 falls from 0.23 m to 0.07 m in 3a and from 0.19 m
+  to 0.09 m in 3b. At day 176 about half of the lead remains.
+- At day 1000 the setting gives 0.004 to 0.013 m less than D-Settlement,
+  where the case file gives 0.008 to 0.013 m more.
 - The head moves towards D-Settlement but stays 0.7 to 1.1 m below it.
 
 The setting was not fitted to this case: it has no parameter. It is
@@ -242,13 +246,13 @@ imperfection:
 
 | Variant | D-Settlement [m] | this model [m] | this model, `ck_natural_strain = true` [m] |
 |---|---|---|---|
-| 3a, initial prediction | 0.191 | 0.322 | 0.213 |
-| 3b, with the fit factors of D-Settlement | 0.038 | 0.140 | 0.072 |
+| 3a, initial prediction | 0.191 | 0.332 | 0.223 |
+| 3b, with the fit factors of D-Settlement | 0.038 | 0.148 | 0.079 |
 
 The manual quotes 0.19 m and 0.04 m for D-Settlement. The readings lie
 on the side of D-Settlement during construction. The factors of 3b were
 found by D-Settlement for its own model, so its 0.038 m is the result of
-a fit, and the 0.140 m of this model is not.
+a fit, and the 0.148 m of this model is not.
 
 ## Results: a fit of this model
 
@@ -259,24 +263,24 @@ The clay is 0.3 m thick at x = 50 m, so only the peat was fitted.
 
 | Fit of this model | k | b (CR) | c (\(C_\alpha\)) | POP shift | Runs |
 |---|---|---|---|---|---|
-| `k` and `b` of the peat | × 0.473 | × 0.869 | | | 35 |
-| `k`, `b`, `c` and `pop` of the peat | × 1.455 | × 0.864 | × 2.771 | +70.9 kPa | 75 |
-| `k` and `b`, with `ck_natural_strain = true` | × 0.644 | × 0.898 | | | 28 |
-| `k`, `b`, `c` and `pop`, with `ck_natural_strain = true` | × 1.400 | × 0.876 | × 2.407 | +40.9 kPa | 103 |
+| `k` and `b` of the peat | × 0.468 | × 0.864 | | | 35 |
+| `k`, `b`, `c` and `pop` of the peat | × 1.431 | × 0.860 | × 2.767 | +72.6 kPa | 74 |
+| `k` and `b`, with `ck_natural_strain = true` | × 0.634 | × 0.892 | | | 29 |
+| `k`, `b`, `c` and `pop`, with `ck_natural_strain = true` | × 1.376 | × 0.871 | × 2.405 | +41.8 kPa | 105 |
 
 | Curve at x = 50 m | Imperfection [m] | 877 days [m] | 1000 days [m] | 10 000 days [m] | After day 1000 [m] |
 |---|---|---|---|---|---|
 | D-Settlement, initial (3a) | 0.191 | 3.611 | 3.610 | 3.747 | 0.136 |
 | D-Settlement, after its fit (3b) | 0.038 | 3.358 | 3.355 | 3.484 | 0.129 |
-| this model, initial (3a) | 0.322 | 3.633 | 3.610 | 3.752 | 0.142 |
-| this model, fit of `k` and `b` | 0.072 | 3.292 | 3.272 | 3.430 | 0.157 |
-| this model, fit of `k`, `b`, `c` and `pop` | 0.041 | 3.397 | 3.397 | 3.872 | 0.475 |
-| this model, initial, `ck_natural_strain = true` | 0.213 | 3.588 | 3.584 | 3.745 | 0.161 |
-| this model, fit of `k` and `b`, `ck_natural_strain = true` | 0.050 | 3.341 | 3.335 | 3.498 | 0.163 |
-| this model, fit of `k`, `b`, `c` and `pop`, `ck_natural_strain = true` | 0.038 | 3.392 | 3.396 | 3.811 | 0.415 |
+| this model, initial (3a) | 0.332 | 3.646 | 3.623 | 3.765 | 0.142 |
+| this model, fit of `k` and `b` | 0.072 | 3.292 | 3.272 | 3.430 | 0.158 |
+| this model, fit of `k`, `b`, `c` and `pop` | 0.041 | 3.397 | 3.397 | 3.871 | 0.475 |
+| this model, initial, `ck_natural_strain = true` | 0.223 | 3.600 | 3.597 | 3.758 | 0.161 |
+| this model, fit of `k` and `b`, `ck_natural_strain = true` | 0.050 | 3.340 | 3.333 | 3.496 | 0.163 |
+| this model, fit of `k`, `b`, `c` and `pop`, `ck_natural_strain = true` | 0.038 | 3.392 | 3.395 | 3.810 | 0.415 |
 
 **Two parameters.** The fit lowers the permeability of the peat to 0.47
-times its value and CR to 0.87 times. D-Settlement lowers CR to 0.906
+times its value and CR to 0.86 times. D-Settlement lowers CR to 0.906
 times. The correlation between the two fitted values is -0.44. The
 prediction for 10 000 days is 3.43 m, 0.05 m below that of D-Settlement
 after its fit, and the settlement after day 1000 is 0.157 m, just over
@@ -289,11 +293,11 @@ above: with the permeability law of this model the peat drains too
 quickly at large strain to follow these readings.
 
 **Two parameters with the permeability law on natural strain.** The
-fit starts closer to the readings (0.213 m) and ends closer (0.050 m).
-It changes the parameters less: the permeability to 0.64 times and CR
-to 0.90 times, where D-Settlement has CR × 0.906. The prediction for
+fit starts closer to the readings (0.223 m) and ends closer (0.050 m).
+It changes the parameters less: the permeability to 0.63 times and CR
+to 0.89 times, where D-Settlement has CR × 0.906. The prediction for
 10 000 days is 3.50 m, 0.014 m from that of D-Settlement after its fit.
-The correlation between the two fitted values is -0.67.
+The correlation between the two fitted values is -0.66.
 
 The settlement after day 1000 is 0.16 m with this setting, before and
 after the fit, so over the limit of 0.15 m. D-Settlement has 0.13 to
@@ -323,14 +327,14 @@ model, each program with its own fitted values.
 | initial prediction | 900 | -0.07 | 0.03 | 0.39 |
 | after the fit | 100 | 0.02 | 0.13 | 0.09 |
 | after the fit | 153.9 | 0.85 | 1.12 | 1.03 |
-| after the fit | 189.9 | -1.07 | -1.48 | -1.07 |
-| after the fit | 245.9 | 0.63 | -1.57 | -0.07 |
-| after the fit | 287.9 | -0.01 | -2.33 | -0.38 |
-| after the fit | 378.9 | -1.49 | -3.03 | -1.43 |
-| after the fit | 500 | -1.71 | -3.16 | -1.48 |
-| after the fit | 537.9 | -2.58 | -3.33 | -2.16 |
-| after the fit | 600 | -1.45 | 0.04 | -0.19 |
-| after the fit | 700 | -0.55 | 0.08 | 0.30 |
+| after the fit | 189.9 | -1.07 | -1.48 | -1.08 |
+| after the fit | 245.9 | 0.63 | -1.58 | -0.09 |
+| after the fit | 287.9 | -0.01 | -2.34 | -0.43 |
+| after the fit | 378.9 | -1.49 | -3.03 | -1.47 |
+| after the fit | 500 | -1.71 | -3.16 | -1.54 |
+| after the fit | 537.9 | -2.58 | -3.33 | -2.20 |
+| after the fit | 600 | -1.45 | 0.04 | -0.20 |
+| after the fit | 700 | -0.55 | 0.08 | 0.29 |
 | after the fit | 900 | -0.06 | 0.06 | 0.30 |
 
 - **During the underpressure (day 154 to 538).** With the setting the
@@ -379,7 +383,7 @@ when nothing else drives the pore pressure:
 |---|---|---|---|---|
 | D-Settlement | -0.001 | 0.009 | 0.005 | 0.003 |
 | this model, the case file | 0.014 | 0.012 | 0.006 | 0.003 |
-| this model, `ck_natural_strain = true` | 0.156 | 0.129 | 0.064 | 0.037 |
+| this model, `ck_natural_strain = true` | 0.155 | 0.128 | 0.064 | 0.037 |
 
 From day 2000 on D-Settlement has the head of the case file, not that
 of the setting, which is ten times higher. With about the same creep
@@ -407,10 +411,10 @@ The two observations together ask for a low conductance between days
 tried so far gives both.
 
 **Four parameters.** Without the setting the fit reaches the readings
-as closely as D-Settlement does (0.041 m), but with a POP of 79 kPa and
+as closely as D-Settlement does (0.041 m), but with a POP of 80 kPa and
 a creep parameter of 2.8 times the start value, and its prediction for
 10 000 days is 0.4 m higher. With the setting the same happens (POP
-+41 kPa, creep parameter × 2.4, 3.81 m at 10 000 days). The readings stop at day 877 and do not fix the
++42 kPa, creep parameter × 2.4, 3.81 m at 10 000 days). The readings stop at day 877 and do not fix the
 creep. D-Settlement holds its factors near 1 with weights; the fit of
 this model has bounds only. A fit of this kind needs a choice of few
 parameters, or readings that go on long enough, see

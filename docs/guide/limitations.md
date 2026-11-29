@@ -173,10 +173,11 @@ spread of the strip loads with depth. Everything else is one-dimensional.
   permeability law use natural strain in a linear-strain calculation. It
   was added because it brings the model closer to D-Settlement on two
   tutorials of one site (the lead during construction falls from about
-  0.22 m to 0.06 to 0.08 m). It is not established that D-Settlement
-  works this way, there is no laboratory basis given for it here, and
-  after construction it is slightly further from D-Settlement (0.03 m at
-  day 900 to 1000). Long after construction it gives a creep-driven
+  0.23 m to 0.07 to 0.09 m). It is not established that D-Settlement
+  works this way, and there is no laboratory basis given for it here.
+  After construction it makes little difference: at day 900 to 1000 the
+  model is within 0.013 m of D-Settlement with it and within 0.024 m
+  without. Long after construction it gives a creep-driven
   excess head ten times that of D-Settlement (0.13 m against 0.01 m at
   day 2000 in tutorial 3), which suggests that a lower permeability is
   not what makes D-Settlement slow. It is off by default.
@@ -268,7 +269,7 @@ What has not been checked:
   1 of the D-Settlement manual (no drains) agrees within 0.002 m at the
   end for the drained and Darcy variants, see
   [D-Settlement tutorial 1](../validation/dsettlement-tutorial-1.md).
-  Tutorial 2 (an embankment on peat with drains) agrees within 0.012 m
+  Tutorial 2 (an embankment on peat with drains) agrees within 0.024 m
   from day 900 on, but during construction this model consolidates
   faster, with 8 to 10 % more settlement and a quarter of the excess pore
   pressure at the end of construction, see

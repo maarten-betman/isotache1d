@@ -188,6 +188,11 @@ def sensitivity():
     case = copy.deepcopy(base)
     case["settings"]["dz"] = 0.02
     row("cell size 0.02 m", case)
+    case = copy.deepcopy(base)
+    for s in case["soil"]:
+        if s["name"] == "sand":
+            s["c_alpha"] = 0.0
+    row("sand with C_alpha = 0, as in the tutorial", case)
     table("Variant 2c at x = 50 m: settlement [m] and excess head at day 139 [m]",
           ["case", "140 d", "200 d", "900 d", "10 000 d", "head at 139 d"], rows)
 
