@@ -49,10 +49,10 @@ and 18 kN/m3 above it.
 ## What the example leaves out
 
 - **Submergence is off.** Fill that settles below +1 m CD keeps its weight
-  of 18 kN/m3. The submergence option measures from the water table of the
-  model, which is the seabed here, so it cannot be used. With 3 m of
-  settlement the load at the centre is about 20 kPa too high, on about
-  170 kPa.
+  of 18 kN/m3. With 3 m of settlement the load at the centre is about
+  20 kPa too high, on about 170 kPa. Submergence can be had by splitting
+  the lifts at the water level, as in
+  [surcharge-boxes](../surcharge-boxes/README.md).
 - **The fill is not topped up.** The top of the fill ends 3.2 m below the
   level as placed. To keep a level, add lifts.
 - **Vertical displacement only.** There is no lateral squeeze and no heave

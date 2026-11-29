@@ -1,13 +1,15 @@
-"""Writes case.toml: three work boxes on a reclamation, surcharged one after the other.
+"""Writes case.toml: sand cap on soft clay, then a surcharge that moves from work box to work box.
 
 Run from the repository root:
 
     python3 examples/surcharge-boxes/make_case.py
 
-Needs numpy. The surcharge of a box has slopes of 1:3 that lie in the
-neighbouring boxes. The next surcharge is placed against the slope of the
-one before, so its load is the new fill profile minus the old one.
-Soil parameters are illustrative, not site data.
+Needs numpy. The model has no free water above the surface, so the water
+table of the model is the seabed. The part of the cap that is placed under
+water is a load with its buoyant weight; the part above water and the
+surcharge are fill that can submerge. The surcharge of a box has slopes of
+1:3 that lie in the neighbouring boxes. Soil parameters are illustrative,
+not site data.
 """
 from pathlib import Path
 
@@ -17,15 +19,21 @@ HERE = Path(__file__).resolve().parent
 
 PLATFORM, WATER = 1.0, 0.0         # m CD
 CAP, CLAY = 2.5, 12.0              # thickness of the sand cap and of the clay [m]
+SEABED = PLATFORM - CAP
 BOX = 50.0                         # width of a work box [m]
 HEIGHT, SLOPE = 4.0, 3.0           # surcharge height [m], slopes 1:3
-G_UNSAT, G_SAT = 18.0, 20.0        # sand, in the cap and in the surcharge
-# (name, x of the left edge, start of placing [day], end of placing [day])
-BOXES = [("A", 0.0, 30.0, 45.0), ("B", 50.0, 120.0, 135.0), ("C", 100.0, 210.0, 225.0)]
+G_UNSAT, G_SAT, GW = 18.0, 20.0, 9.81   # sand, in the cap and in the surcharge
+T_CAP = (0.0, 30.0)                # placing of the cap [day]
+T_DRAINS = 60.0
+# (name, x of the left edge, placing from, to, removal from, to [day])
+BOXES = [("A", 0.0, 90.0, 105.0, 255.0, 270.0),
+         ("B", 50.0, 270.0, 285.0, 435.0, 450.0),
+         ("C", 100.0, 450.0, 465.0, 615.0, 630.0)]
 X_MIN, X_MAX = -40.0, 190.0
-# verticals every 2.5 m, and two more under the slope of A that lies in box B
-XS = np.unique(np.r_[np.arange(X_MIN, X_MAX + 0.1, 2.5), 56.0, 62.0])
-TIMES = [45.0, 120.0, 135.0, 210.0, 225.0, 365.0, 730.0]
+WIDE = (-400.0, 550.0)             # extent of the cap and the drains, far outside the section
+# verticals every 2.5 m, and more under the slopes at the boundary of A and B
+XS = np.unique(np.r_[np.arange(X_MIN, X_MAX + 0.1, 2.5), 38.0, 44.0, 56.0, 62.0])
+TIMES = [90.0, 255.0, 285.0, 465.0, 900.0]
 
 
 def box_height(x0, x):
@@ -34,42 +42,55 @@ def box_height(x0, x):
     return np.clip(HEIGHT - d / SLOPE, 0.0, None)
 
 
-def height(n, x):
-    """Height of surcharge above the platform when the first n boxes are surcharged."""
-    h = np.zeros_like(np.asarray(x, dtype=float))
-    for _, x0, _, _ in BOXES[:n]:
-        h = np.maximum(h, box_height(x0, x))
-    return h
+def ramp(t, t0, t1):
+    return np.clip((np.asarray(t, dtype=float) - t0) / (t1 - t0), 0.0, 1.0)
 
 
-def breaks():
-    w = HEIGHT * SLOPE
-    return np.unique([v for _, x0, _, _ in BOXES for v in (x0 - w, x0, x0 + BOX, x0 + BOX + w)])
+def surcharge_height(t, x):
+    """Height of surcharge above the platform at time t."""
+    return sum(box_height(x0, x) * (ramp(t, p0, p1) - ramp(t, r0, r1)) for _, x0, p0, p1, r0, r1 in BOXES)
 
 
 if __name__ == "__main__":
-    x = breaks()
-    loads = ""
-    for n, (name, _, t0, t1) in enumerate(BOXES, start=1):
-        q = G_UNSAT * (height(n, x) - height(n - 1, x))
-        keep = np.flatnonzero(q > 0)
-        i0, i1 = max(keep[0] - 1, 0), min(keep[-1] + 1, x.size - 1)
-        pts = ", ".join(f"[{a:.1f}, {b:.1f}]" for a, b in zip(x[i0 : i1 + 1], q[i0 : i1 + 1]))
-        loads += (
-            f"\n# surcharge on box {name}, {HEIGHT:g} m of sand\n[[load]]\ntime = {t0:.1f}\nt_end = {t1:.1f}\n"
-            f"points = [{pts}]\nfill = {{ gamma_unsat = {G_UNSAT}, gamma_sat = {G_SAT} }}\n"
-        )
-    base_cap, base_clay = PLATFORM - CAP, PLATFORM - CAP - CLAY
-    (HERE / "case.toml").write_text(f"""# Three work boxes of {BOX:g} m on a reclamation, surcharged one after the other.
+    fill = f"fill = {{ gamma_unsat = {G_UNSAT}, gamma_sat = {G_SAT} }}"
+    q_wet = (G_SAT - GW) * (WATER - SEABED)
+    q_dry = G_UNSAT * (PLATFORM - WATER)
+    loads = f"""
+# sand cap, the part placed under water ({SEABED:g} to {WATER:g} m CD): buoyant weight, no `fill`
+[[load]]
+time = {T_CAP[0]}
+t_end = {T_CAP[1]}
+points = [[{WIDE[0]}, {q_wet:.3f}], [{WIDE[1]}, {q_wet:.3f}]]
+
+# sand cap, the part above water ({WATER:g} to {PLATFORM:+g} m CD)
+[[load]]
+time = {T_CAP[0]}
+t_end = {T_CAP[1]}
+points = [[{WIDE[0]}, {q_dry:.3f}], [{WIDE[1]}, {q_dry:.3f}]]
+{fill}
+"""
+    w = HEIGHT * SLOPE
+    for name, x0, p0, p1, r0, r1 in BOXES:
+        for sign, t0, t1, what in ((1, p0, p1, "placed"), (-1, r0, r1, "removed")):
+            q = sign * G_UNSAT * HEIGHT
+            pts = f"[{x0 - w:.1f}, 0.0], [{x0:.1f}, {q:.1f}], [{x0 + BOX:.1f}, {q:.1f}], [{x0 + BOX + w:.1f}, 0.0]"
+            loads += (f"\n# surcharge on box {name} {what}\n[[load]]\ntime = {t0}\nt_end = {t1}\n"
+                      f"points = [{pts}]\n{fill}\n")
+    (HERE / "case.toml").write_text(f"""# Sand cap on soft clay, then a surcharge that moves from work box to work box.
 # Written by make_case.py; change that script, not this file. Soil
 # parameters are illustrative, not site data.
 #
-# Platform at {PLATFORM:+g} m CD, water at {WATER:g} m CD, {CAP:g} m of sand cap on {CLAY:g} m of
-# soft clay. The clay starts in equilibrium under the cap. Drains everywhere
-# from t = 0. The surcharges have slopes of 1:{SLOPE:g} in the neighbouring boxes.
+# Seabed at {SEABED:g} m CD, water at {WATER:g} m CD. {CAP:g} m of sand cap to {PLATFORM:+g} m CD, placed
+# from day {T_CAP[0]:g} to {T_CAP[1]:g}. Drains everywhere from day {T_DRAINS:g}. Three boxes of {BOX:g} m; the
+# surcharge of {HEIGHT:g} m has slopes of 1:{SLOPE:g} in the neighbouring boxes and is
+# removed from a box before the next box is surcharged.
+#
+# The model has no free water: the water table is at the seabed. The cap
+# below {WATER:g} m CD is a load with its buoyant weight. The cap above it and the
+# surcharge are fill, which submerges with the settlement.
 #
 # Run with:  cargo run --release -- run examples/surcharge-boxes/case.toml -o out/surcharge-boxes
-surface = [[-200.0, {PLATFORM}], [350.0, {PLATFORM}]]
+surface = [[{WIDE[0]}, {SEABED}], [{WIDE[1]}, {SEABED}]]
 phreatic_level = {WATER}
 
 [settings]
@@ -79,46 +100,33 @@ dz = 0.25
 submergence = true
 
 [[soil]]
-name = "sand cap"       # stiff, no creep, permeable
-gamma_unsat = {G_UNSAT}
-gamma_sat = {G_SAT}
-a = 0.001
-b = 0.002
-c = 0.0
-kv = 1.0
-kh = 1.0
-ocr = 20.0
-
-[[soil]]
 name = "soft clay"
-gamma_unsat = 15.0
-gamma_sat = 15.0
-a = 0.015
-b = 0.150
-c = 0.006
-kv = 4.32e-5    # 5e-10 m/s
-kh = 8.64e-5
+gamma_unsat = 15.5
+gamma_sat = 15.5
+a = 0.010
+b = 0.100
+c = 0.004
+kv = 8.64e-5    # 1e-9 m/s
+kh = 2.592e-4   # 3e-9 m/s
 ck = 0.5
-pop = 10.0
-
-[[layer]]
-soil = "sand cap"
-base = [[-200.0, {base_cap}], [350.0, {base_cap}]]
+pop = 15.0
 
 [[layer]]
 soil = "soft clay"
-base = [[-200.0, {base_clay}], [350.0, {base_clay}]]
+base = [[{WIDE[0]}, {SEABED - CLAY}], [{WIDE[1]}, {SEABED - CLAY}]]
 
-# PVD from the platform to the base of the clay, in all boxes, before the first surcharge
+# PVD in all boxes at once, from the platform to the base of the clay.
+# The drained cap is not modelled: the top of the clay is a drained boundary.
 [drains]
-x_min = -200.0
-x_max = 350.0
-spacing = 1.2
+x_min = {WIDE[0]}
+x_max = {WIDE[1]}
+spacing = 1.0
 pattern = "triangular"
 dw = 0.066
 ds = 0.132
 kh_ks = 2.0
-length = {CAP + CLAY}
+length = {CLAY}
+t_install = {T_DRAINS}
 {loads}
 [output]
 xs = {[float(v) for v in XS]}
