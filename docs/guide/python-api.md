@@ -23,8 +23,9 @@ import isotache_settlement as iso
 
 The layout is described in the [case file reference](case-file.md).
 `tomllib.load` turns a case file into such a dict. In a dict, a point of a
-polyline may be a list or a tuple of two numbers. Unknown keys are errors,
-as in the file.
+polyline may be a list or a tuple of two numbers. Arrays of the case must
+be lists or tuples; a NumPy array inside the dict is rejected with a
+`ValueError`. Unknown keys are errors, as in the file.
 
 **Units**: m, day, kPa, kN/m3; permeability in m/day. Settlement and
 compression are positive.
@@ -40,7 +41,8 @@ of verticals (`output.xs`) and `nt` the number of output times
 
 | Exception | When |
 |---|---|
-| `ValueError` | the case or the plates break a rule; a key is unknown, missing or of the wrong type; an argument has the wrong type; an index is out of range |
+| `ValueError` | the case or the plates break a rule; a key is unknown, missing or of the wrong type; `case` is neither a dict nor a path; an index is beyond the last vertical or output time |
+| `TypeError`, `OverflowError` | raised by the argument conversion before the model is called: a string where a number is expected gives `TypeError`, a negative index, seed or number of realisations gives `OverflowError` |
 | `OSError` | a case file or plates file cannot be read |
 | `RuntimeError` | the calculation did not converge (`no convergence at t = ... days`) |
 
@@ -86,8 +88,9 @@ Values at output times are interpolated linearly between time steps.
 | `timeseries(ix)` | every time step of vertical `ix`, as a dict of arrays |
 | `profile(ix, it)` | all cells of vertical `ix` at output time `it`, as a dict of arrays |
 
-`ix` and `it` are zero-based positions in `xs` and `times`. Negative
-indices are not accepted. An index out of range raises `ValueError`.
+`ix` and `it` are zero-based positions in `xs` and `times`. An index
+beyond the end raises `ValueError`. Negative indices are not accepted; they
+raise `OverflowError`.
 
 **`timeseries(ix)`** returns a dict with these arrays, all of the same
 length (the number of time steps plus one):

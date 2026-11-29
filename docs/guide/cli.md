@@ -206,7 +206,7 @@ Arguments:
 
 Options:
   -s, --soil <SOILS>     Soil to fit; repeat for more. Default: every soil in the case
-  -p, --params <PARAMS>  What to fit per soil [default: k,pop]
+  -p, --params <PARAMS>  What to fit per soil [default: k,pop] [possible values: k, b, c, pop]
   -o, --out <OUT>        Write fit_residuals.csv into this directory
   -h, --help             Print help (see more with '--help')
 ```
