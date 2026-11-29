@@ -83,6 +83,10 @@ Cargo workspace.
   seabed below water; `make_case.py` writes `case.toml`, `plot.py` draws
   the deformed cross-section (`deformed.png`) from the files of
   `isotache run` and prints the numbers of its README
+- `examples/surcharge-boxes/`: three work boxes on a reclamation,
+  surcharged one after the other with slopes in the neighbouring boxes,
+  submergence on; same set-up (`make_case.py`, `case.toml`, `plot.py`,
+  figures `deformed.png` and `slope.png`, README)
 
 ## Units
 
