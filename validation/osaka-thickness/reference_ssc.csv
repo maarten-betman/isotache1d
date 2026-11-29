@@ -1,0 +1,64 @@
+# Published reference computation: Soft Soil Creep model in PLAXIS, the same initial void ratio
+# for all specimens, Osaka Bay clay Ma11, 489 -> 1078 kPa.
+# Wu, Chen, Yin, Watabe, Song and Li (2025), Geotechnique 75(8), Fig. 7(b), blue lines,
+# accepted manuscript: https://ira.lib.polyu.edu.hk/bitstream/10397/116555/1/Wu_Re-examination_Analysis_Test.pdf
+# Read from the figure image by pixel position of the line centre (image 1144 x 468 px,
+# 81 px per decade of time, 890 px per unit of void ratio). Precision: +/- 0.003 in void ratio
+# (0.13 % strain), +/- 3 % in time. Before 1.78 min the three lines overlap at e = 1.270 to 1.275
+# and were not separated. After 21 500 min (H2) and 30 000 min (H10) the lines end or merge.
+# The initial void ratio is read from the same figure: 1.275 +/- 0.002.
+specimen,height_mm,time_min,void_ratio
+H2,20,1.78,1.2483
+H2,20,3.16,1.2371
+H2,20,5.62,1.2230
+H2,20,10.0,1.2056
+H2,20,17.8,1.1843
+H2,20,31.6,1.1629
+H2,20,56.2,1.1438
+H2,20,100,1.1298
+H2,20,178,1.1185
+H2,20,316,1.1090
+H2,20,562,1.1017
+H2,20,1000,1.0938
+H2,20,1778,1.0871
+H2,20,3162,1.0803
+H2,20,5623,1.0736
+H2,20,10000,1.0669
+H2,20,17783,1.0601
+H2,20,21544,1.0579
+H10,100,3.16,1.2663
+H10,100,5.62,1.2635
+H10,100,10.0,1.2596
+H10,100,17.8,1.2534
+H10,100,31.6,1.2461
+H10,100,56.2,1.2354
+H10,100,100,1.2213
+H10,100,178,1.2034
+H10,100,316,1.1798
+H10,100,562,1.1528
+H10,100,1000,1.1281
+H10,100,1778,1.1073
+H10,100,3162,1.0927
+H10,100,5623,1.0820
+H10,100,10000,1.0736
+H10,100,17783,1.0657
+H10,100,30303,1.0590
+H20,200,3.16,1.2702
+H20,200,5.62,1.2691
+H20,200,10.0,1.2669
+H20,200,17.8,1.2646
+H20,200,31.6,1.2601
+H20,200,56.2,1.2545
+H20,200,100,1.2478
+H20,200,178,1.2376
+H20,200,316,1.2236
+H20,200,562,1.2062
+H20,200,1000,1.1837
+H20,200,1778,1.1562
+H20,200,3162,1.1275
+H20,200,5623,1.1011
+H20,200,10000,1.0831
+H20,200,17783,1.0713
+H20,200,30303,1.0624
+H20,200,59948,1.0522
+H20,200,84319,1.0483

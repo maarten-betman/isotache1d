@@ -1,0 +1,50 @@
+# Vasby (Lilla Mellosa) test fill without drains: settlement of the ground surface under the centre.
+# Source: Gustafsson & Tian (2011), Chalmers Master's Thesis 2011:41, Figure 6.5
+# ("The measured total settlements versus time", reproduced there from Claesson 2003),
+# and the text of their section 6.1.3 for the value at the end of construction.
+# How obtained: the first row (25 days, 0.065 m) is a number stated in the text. All other rows were read from the
+# scanned figure by tracing the plotted curve in the embedded image
+# (135 pixels per metre, 6.7 pixels per year). Reading precision about
+# +/- 0.03 m; time +/- 0.3 year, which matters before year 10 where the curve is steep.
+# Time counts from the start of filling (October 1947), as the figure axis does.
+# The last point is drawn at 57 years in the figure although the last survey
+# was in 2002 (55 years); the times after year 50 may be up to 2 years too late.
+# t_day = years * 365.25, rounded; the rows are at whole years (1 to 10, then every 2 years, plus 21 and 57).
+# x_m = 0 is the centre of the fill. Format: the plate format of `isotache fit`.
+x_m,t_day,settlement_m
+0.0,25,0.065
+0.0,365,0.20
+0.0,730,0.30
+0.0,1096,0.40
+0.0,1461,0.58
+0.0,1826,0.71
+0.0,2192,0.78
+0.0,2557,0.87
+0.0,2922,0.96
+0.0,3287,1.05
+0.0,3652,1.11
+0.0,4383,1.17
+0.0,5114,1.23
+0.0,5844,1.33
+0.0,6574,1.36
+0.0,7305,1.39
+0.0,7670,1.41
+0.0,8036,1.44
+0.0,8766,1.48
+0.0,9496,1.54
+0.0,10227,1.59
+0.0,10958,1.63
+0.0,11688,1.67
+0.0,12418,1.71
+0.0,13149,1.74
+0.0,13880,1.77
+0.0,14610,1.80
+0.0,15340,1.83
+0.0,16071,1.86
+0.0,16802,1.88
+0.0,17532,1.90
+0.0,18262,1.92
+0.0,18993,1.94
+0.0,19724,1.95
+0.0,20454,1.97
+0.0,20819,1.96

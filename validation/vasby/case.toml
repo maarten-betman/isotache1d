@@ -1,0 +1,172 @@
+# Vasby (Lilla Mellosa) test fill without drains, SGI, built Oct-Nov 1947.
+# Blind run: every number comes from the open sources named in
+# docs/validation/vasby.md or is listed there as an assumption.
+#
+# Soil data: Gustafsson & Tian (2011), Tables 6.1 and 6.2, who took them from
+# Larsson (1986), SGI Report 29. Depths are below the original ground surface.
+#   a = sigma'_v0 / M0   (sigma'_v0 at mid-layer from the unit weights below)
+#   b = lambda*          (Table 6.2)
+#   c = alpha_s / ln 10  (Table 6.1; equals mu* of Table 6.2)
+#   kv from k in m/s times 86400; ck = 1 / beta_k with beta_k = 3
+#   pop or ocr from Table 6.2
+#
+# Units: m, day, kPa, kN/m3. t = 0 is the start of filling.
+# Run with:  isotache run validation/vasby/case.toml
+
+surface = [[-60.0, 0.0], [60.0, 0.0]]
+phreatic_level = -0.8
+
+[settings]
+strain = "linear"       # the Swedish CRS parameters are defined in linear strain
+bottom = "drained"      # sand on rock below the clay
+dz = 0.1
+submergence = true      # the fill settles below the water table
+
+[[soil]]
+name = "crust"          # assumed: stiff, no creep, permeable
+gamma_unsat = 15.0
+gamma_sat = 15.0
+a = 0.004
+b = 0.18
+c = 0.0
+kv = 6.048e-3
+kh = 6.048e-3
+pop = 1000.0
+
+[[soil]]
+name = "clay_0.8_2"
+gamma_unsat = 14.0
+gamma_sat = 14.0
+a = 0.0024
+b = 0.18
+c = 0.0152
+kv = 6.048e-5           # 7e-10 m/s
+kh = 6.048e-5
+ck = 0.3333
+pop = 16.0
+
+[[soil]]
+name = "clay_2_3"
+gamma_unsat = 14.0
+gamma_sat = 14.0
+a = 0.0038
+b = 0.23
+c = 0.0165
+kv = 6.048e-5
+kh = 6.048e-5
+ck = 0.3333
+pop = 2.0
+
+[[soil]]
+name = "clay_3_5"
+gamma_unsat = 14.0
+gamma_sat = 14.0
+a = 0.0051
+b = 0.25
+c = 0.0152
+kv = 6.048e-5
+kh = 6.048e-5
+ck = 0.3333
+pop = 3.0
+
+[[soil]]
+name = "clay_5_7"
+gamma_unsat = 15.0
+gamma_sat = 15.0
+a = 0.0058
+b = 0.25
+c = 0.0130
+kv = 6.048e-5
+kh = 6.048e-5
+ck = 0.3333
+pop = 4.0
+
+[[soil]]
+name = "clay_7_9"
+gamma_unsat = 15.0
+gamma_sat = 15.0
+a = 0.0065
+b = 0.27
+c = 0.0109
+kv = 6.048e-5
+kh = 6.048e-5
+ck = 0.3333
+ocr = 1.2
+
+[[soil]]
+name = "clay_9_11"
+gamma_unsat = 16.0
+gamma_sat = 16.0
+a = 0.0067
+b = 0.27
+c = 0.0087
+kv = 8.64e-5            # 1e-9 m/s
+kh = 8.64e-5
+ck = 0.3333
+ocr = 1.2
+
+[[soil]]
+name = "clay_11_13"
+gamma_unsat = 17.0
+gamma_sat = 17.0
+a = 0.0074
+b = 0.29
+c = 0.0087
+kv = 8.64e-5
+kh = 8.64e-5
+ck = 0.3333
+ocr = 1.2
+
+[[soil]]
+name = "clay_13_14"
+gamma_unsat = 18.0
+gamma_sat = 18.0
+a = 0.0075
+b = 0.29
+c = 0.0043
+kv = 8.64e-5
+kh = 8.64e-5
+ck = 0.3333
+ocr = 1.2
+
+[[layer]]
+soil = "crust"
+base = [[-60.0, -0.8], [60.0, -0.8]]
+[[layer]]
+soil = "clay_0.8_2"
+base = [[-60.0, -2.0], [60.0, -2.0]]
+[[layer]]
+soil = "clay_2_3"
+base = [[-60.0, -3.0], [60.0, -3.0]]
+[[layer]]
+soil = "clay_3_5"
+base = [[-60.0, -5.0], [60.0, -5.0]]
+[[layer]]
+soil = "clay_5_7"
+base = [[-60.0, -7.0], [60.0, -7.0]]
+[[layer]]
+soil = "clay_7_9"
+base = [[-60.0, -9.0], [60.0, -9.0]]
+[[layer]]
+soil = "clay_9_11"
+base = [[-60.0, -11.0], [60.0, -11.0]]
+[[layer]]
+soil = "clay_11_13"
+base = [[-60.0, -13.0], [60.0, -13.0]]
+[[layer]]
+soil = "clay_13_14"
+base = [[-60.0, -14.0], [60.0, -14.0]]
+
+# 2.5 m of gravel, 1.7 t/m3, base 30 m, slopes 1:1.5, placed in 25 days.
+# Net load 40.6 kPa (0.3 m of topsoil was removed first). The model takes
+# the 30 m x 30 m square as an infinitely long strip.
+[[load]]
+time = 0.0
+t_end = 25.0
+points = [[-15.0, 0.0], [-11.25, 40.6], [11.25, 40.6], [15.0, 0.0]]
+fill = { gamma_unsat = 16.68, gamma_sat = 20.0 }   # gamma_sat assumed
+
+[output]
+xs = [0.0]
+# 25 d, then 21, 32, 55 and 57 years
+times = [25.0, 7670.0, 11688.0, 20089.0, 20819.0]

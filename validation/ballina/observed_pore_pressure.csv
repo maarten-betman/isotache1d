@@ -1,0 +1,44 @@
+# Ballina trial embankment, excess pore pressure at vibrating wire
+# piezometers VWP6a (z = 2.0 m) and VWP6c (z = 10.0 m) under the centre line.
+# Source: Barron, Rouainia & Charlton (2022), Proc. 20th ICSMGE, Sydney,
+# Figure 6(a) and 6(b), coloured field curves ("Pexcess fully corrected":
+# corrected by those authors for piezometer settlement and for changes of
+# the groundwater level, after Kelly et al. 2018).
+# Obtained by extracting the coloured pixels from the figure images embedded
+# in the PDF and taking the median over a window of +/- 3 % in time.
+# Axes: log time, 158 pixel per decade; 6.9 pixel/kPa.
+# Reading precision: about +/- 5 % in time and +/- 1.5 kPa; the field curves
+# are noisy, +/- 3 kPa after day 350 at VWP6c.
+# t = 0 is the start of the working platform works (2 August 2013).
+instrument,depth_m,t_day,u_excess_kPa
+VWP6a,2.0,20,1.3
+VWP6a,2.0,30,3.8
+VWP6a,2.0,40,3.0
+VWP6a,2.0,50,5.1
+VWP6a,2.0,60,22.0
+VWP6a,2.0,65,16.4
+VWP6a,2.0,70,13.1
+VWP6a,2.0,80,9.4
+VWP6a,2.0,100,6.1
+VWP6a,2.0,120,5.9
+VWP6a,2.0,150,2.5
+VWP6a,2.0,180,2.2
+VWP6c,10.0,40,10.3
+VWP6c,10.0,50,16.5
+VWP6c,10.0,60,42.1
+VWP6c,10.0,70,41.8
+VWP6c,10.0,80,42.2
+VWP6c,10.0,100,39.7
+VWP6c,10.0,120,38.1
+VWP6c,10.0,150,36.0
+VWP6c,10.0,200,33.4
+VWP6c,10.0,250,25.6
+VWP6c,10.0,300,23.5
+VWP6c,10.0,350,21.8
+VWP6c,10.0,400,16.7
+VWP6c,10.0,500,16.5
+VWP6c,10.0,600,9.3
+VWP6c,10.0,700,6.8
+VWP6c,10.0,800,6.5
+VWP6c,10.0,900,4.5
+VWP6c,10.0,1000,3.4

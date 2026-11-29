@@ -1,0 +1,3 @@
+Ballina trial embankment (NSW, 2013): 3 m of fill on soft clay with vertical drains, compared with the published readings of settlement plate SP2 and piezometers VWP6a and VWP6c. `case.toml` is the blind run, `case_calibrated.toml` the calibrated run; the page is `docs/validation/ballina.md`.
+Rerun from the repository root with `python3 validation/ballina/plot.py` (add `--calibrate` to repeat the grid search); it prints the tables and writes `docs/assets/figures/ballina_*.png`.
+The observed values in `observed.csv` and `observed_pore_pressure.csv` were read from figures in Barron, Rouainia & Charlton (2022); the file headers state how.

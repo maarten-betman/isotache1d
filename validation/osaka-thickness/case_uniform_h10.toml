@@ -1,0 +1,57 @@
+# H10, 100 mm, uniform initial void ratio 1.275
+# Osaka Bay clay Ma11, inter-connected consolidation test of Watabe et al.
+# (2008), input of Wu et al. (2025). Written by make_cases.py; do not edit.
+# Units: m, day, kPa, kN/m3. One vertical at x = 0.
+
+surface = [[-2000.0, 0.0], [2000.0, 0.0]]
+phreatic_level = 0.0
+
+[settings]
+strain = "linear"       # the published parameters are used with strain on the height at 489 kPa
+bottom = "impervious"   # drained at the top only
+dz = 0.0005
+dt0 = 1e-7              # day; the first reading is at 0.1 min = 7e-5 day
+growth = 1.05
+dt_max = 1.0
+
+# Ballast: brings the clay to 489 kPa before loading. Stiff, without
+# creep, very permeable. 0.1 m * (4899.81 - 9.81) kN/m3 = 489 kPa.
+[[soil]]
+name = "ballast"
+gamma_unsat = 4899.81
+gamma_sat = 4899.81
+a = 1e-9
+b = 2e-9
+c = 0.0
+kv = 100.0
+kh = 100.0
+ocr = 1000.0
+
+[[soil]]
+name = "ma11"
+gamma_unsat = 17.01
+gamma_sat = 17.01     # from Gs = 2.67 and e0, saturated
+a = 0.012330         # rho_r e0/(1+e0) = kappa*/2
+b = 0.168132         # rho_c e0/(1+e0) = lambda*
+c = 0.005044         # rho_alpha e0/(1+e0) = mu*
+kv = 2.20320e-05    # 2.55e-10 m/s
+kh = 2.20320e-05    # not used (no drains)
+ck = 0.50549          # Ck/(1+e0), Ck = 1.15
+pop = 231.0         # preconsolidation stress 720 kPa minus 489 kPa
+
+[[layer]]
+soil = "ballast"
+base = [[-2000.0, -0.1000], [2000.0, -0.1000]]
+
+[[layer]]
+soil = "ma11"
+base = [[-2000.0, -0.2000], [2000.0, -0.2000]]
+
+# Long-term stage: 489 -> 1078 kPa at t = 0, 2000 m wide so that the stress is uniform.
+[[load]]
+time = 0.0
+points = [[-1000.0, 589.0], [1000.0, 589.0]]
+
+[output]
+xs = [0.0]
+times = [0.001, 0.01, 0.1, 1.0, 10.0, 31.7]

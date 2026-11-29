@@ -1,0 +1,3 @@
+Skå-Edeby test field (SGI, 1957): circular test fills on 12 m of soft clay, with sand drains at 0.9, 1.5 and 2.2 m spacing (areas I, II) and without drains (area IV); `observed.csv` holds settlements read from Fig. 1 of Mesri & Huvaj-Sarihan (2009).
+`case.toml` is the blind run for area I with drains at 0.9 m; `plot.py` derives the other areas from it, runs the blind and the calibrated comparison and prints the numbers of `docs/validation/ska-edeby.md`.
+Rerun from the repository root: `python3 validation/ska-edeby/plot.py` (needs numpy, matplotlib, `isotache_settlement`); it rewrites `docs/assets/figures/ska-edeby_*.png`.

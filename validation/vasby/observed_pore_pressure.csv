@@ -1,0 +1,41 @@
+# Vasby (Lilla Mellosa) test fill without drains: excess pore pressure under the centre.
+# Source: Gustafsson & Tian (2011), Chalmers Master's Thesis 2011:41, Figure 6.6
+# ("Excess pore water pressure distribution along the depth", reproduced there from Claesson 2003).
+# How obtained: read by eye from the scanned figure (22 pixels per kPa, 48 pixels per metre
+# after enlargement). Reading precision about +/- 1 kPa and +/- 0.2 m.
+# The figure labels the three profiles "after 21, 32 and 57 years" (surveys of 1968, 1979 and 2002).
+# For the last survey the figure shows three readings per depth; u_kpa is their mean
+# and u_min_kpa, u_max_kpa the lowest and highest. The figure does not say whether depth
+# is below the original ground surface or below the settled one.
+# Gustafsson & Tian doubt the uppermost points, see docs/validation/vasby.md.
+years,depth_m,u_kpa,u_min_kpa,u_max_kpa
+21,0.6,0.0,,
+21,1.75,13.8,,
+21,1.95,15.9,,
+21,3.85,27.4,,
+21,4.85,29.5,,
+21,6.4,28.0,,
+21,8.3,25.2,,
+21,9.3,23.7,,
+21,10.85,19.0,,
+21,11.65,14.0,,
+21,13.4,0.0,,
+32,0.6,0.0,,
+32,2.35,7.9,,
+32,3.35,12.4,,
+32,4.7,17.9,,
+32,5.9,20.9,,
+32,7.05,22.0,,
+32,7.9,23.0,,
+32,9.05,18.4,,
+32,9.95,12.0,,
+32,12.0,0.0,,
+57,1.4,0.0,,
+57,1.7,0.0,,
+57,2.5,4.1,3.3,4.8
+57,3.95,10.6,9.4,12.1
+57,5.4,9.6,7.9,11.5
+57,7.2,10.6,9.6,11.5
+57,9.05,12.4,11.6,13.4
+57,10.75,9.8,8.6,10.9
+57,12.45,7.0,6.0,8.4

@@ -1,0 +1,47 @@
+# isotache1d
+
+Quasi-2D settlement model for soft soil under embankments, written in Rust.
+A cross-section is solved as a row of independent verticals that share the
+spread of the strip loads.
+
+- abc-isotache creep in natural or linear strain, or NEN-Bjerrum parameters
+  (RR, CR, C_alpha) in linear strain
+- consolidation with Darcy flow, backward Euler in time
+- prefabricated vertical drains (PVD) with smear, well resistance and vacuum
+- staged and ramped loads, optional submergence of fill
+- calibration on settlement plates
+- Monte Carlo over soil parameters
+- command line program `isotache` and Python package `isotache_settlement`
+
+Documentation: <https://maarten-betman.github.io/isotache1d/>
+
+Units: m, day, kPa, kN/m3; permeability in m/day. Soil parameters in the
+examples and tests are illustrative, not site data.
+
+## Commands
+
+```
+cargo test --release                              # must pass before and after every change
+cargo run --release -- run examples/embankment.toml   # example case: settlement table + CSV files in out/
+cargo run --release -- check <case.toml>          # validate a case file without solving
+cargo run --release -- fit <case.toml> <plates.csv>   # calibrate on settlement plates
+cargo run --release -- mc <case.toml>             # Monte Carlo: P5/P50/P95 of settlement
+cargo clippy --workspace --all-targets -- -D warnings
+
+# Python bindings (not part of plain `cargo test`; need Python and maturin)
+cd crates/py && maturin develop --release && pytest python/tests
+```
+
+## Layout
+
+- `crates/core`: the model, no third-party dependencies
+- `crates/fit`: calibration on settlement plates
+- `crates/cli`: the `isotache` binary and the TOML case file
+- `crates/py`: Python bindings (PyO3)
+- `examples/embankment.toml`: the example case
+- `benchmarks/README.md`: benchmarks from the MSettle manual
+- `docs/`: source of the documentation site (MkDocs Material)
+
+## Licence
+
+MIT, see [`LICENSE`](LICENSE).
