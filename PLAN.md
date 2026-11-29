@@ -6,11 +6,12 @@ Stop and ask the owner at the points marked **ASK**.
 
 ## Current state
 
-Working and tested (147 Rust tests, 10 Python tests):
+Working and tested (148 Rust tests, 10 Python tests):
 
 - Multilayer 1D consolidation with abc-isotache creep, natural or linear strain
 - NEN-Bjerrum parameters (linear strain) through `trait Constitutive` (WP4)
-- PVDs: Hansbo sink with smear, well resistance, vacuum, installation time
+- PVDs: Hansbo sink (full expression for mu) with smear, well resistance,
+  vacuum, installation time
 - Backward Euler with Newton, adaptive step halving, geometric time grid
 - Load stages as instant steps or linear ramps (WP1)
 - Submergence of fill and of soil above the water table (WP2, optional)
@@ -402,11 +403,12 @@ What reading them showed:
   consolidation (WP10), and that the tutorials and theory chapters of the
   user manual were not used before.
 - **The drain formulation is the same as ours for strip and column
-  drains, except for the short form of `mu`.** The leakage length of the
-  manual (17.15) is `lambda^2 = (kv/kh) * De^2 * mu / 8` with the full
-  `mu = n^2/(n^2-1) ln n - 3/4 + 1/(4 n^2)`; this model has Hansbo's short
-  form `ln n - 3/4` (found in step 1: 0.3 to 0.7 % shorter leakage length
-  for n = 10.5 to 15). Without smear,
+  drains.** The leakage length of the manual (17.15) is
+  `lambda^2 = (kv/kh) * De^2 * mu / 8` with the full
+  `mu = n^2/(n^2-1) ln n - 3/4 + 1/(4 n^2)`. This model had Hansbo's short
+  form `ln n - 3/4` (0.3 to 0.7 % shorter leakage length for n = 10.5 to
+  15); in step 1 `Pvd::mu` was changed to the full expression of Hansbo
+  (1981), with smear. Without smear,
   `De = 1.05 D` (triangular) or `1.13 D` (rectangular) and
   `dw = 2 (w + t) / pi` for a strip. Checked by hand: the seven values of
   Table 3.27 that were tried agree to 0.001 m. The statement in
@@ -427,18 +429,21 @@ What reading them showed:
   (equation 17.8): `k0 = CR*gamma_w*cv/(ln10*sig_p) * OCR^(RR/CR)` and a
   loss of one decade per `CR` of strain, so `kv` and `ck` per depth.
 
-### Step 1: benchmarks that need no new feature (tests and README done)
+### Step 1: benchmarks that need no new feature (done)
 
 Done: five tests in `msettle_benchmarks.rs` (3-4 F, 3-8 b, 3-14 a, 3-9 A
-with 4-1, 3-10) and `benchmarks/README.md`. Two things did not come out as
-planned below and are recorded in the README instead of loosened: the
-settlement of 4-1 during consolidation (1.4 % above the table, a
-difference of method), and the leakage length (short form of `mu`).
-**ASK** the owner whether `Pvd::mu` should get the full expression; it
-changes every result with drains slightly and touches convention 6.
-Still to do for step 1: `docs/validation/msettle.md` with its script, and
-the comparison of the settlements of 3-8 b and 3-14 a in
-`docs/theory/consolidation.md`.
+with 4-1, 3-10), `benchmarks/README.md`, `docs/validation/msettle.md` with
+its script, and the comparison of settlements in
+`docs/theory/consolidation.md`. The settlement of 4-1 during consolidation
+did not come out at the table's precision (1.5 % above, a difference of
+method); it is recorded, not loosened.
+
+Benchmark 3-10 showed that `Pvd::mu` was Hansbo's short form. On the
+owner's decision it is now the full expression (convention 6), with a
+numerical check against the radial flow solution. Every result with
+drains moved: the example by 0.001 m at most, Ska-Edeby by up to 0.03 m,
+Ballina (wide smear zone) by up to 0.03 m, with its calibration redone.
+All scripts were rerun and the pages updated.
 
 New tests in `crates/core/tests/msettle_benchmarks.rs`, rows in
 `benchmarks/README.md` and `docs/validation/msettle.md`:

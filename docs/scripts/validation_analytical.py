@@ -272,7 +272,11 @@ DRAINS = dict(x_min=-1.0, x_max=1.0, spacing=1.2, pattern="triangular", dw=0.066
 def hansbo_rate(kh=KH):
     de = 1.05 * DRAINS["spacing"]
     n, s = de / DRAINS["dw"], DRAINS["ds"] / DRAINS["dw"]
-    mu = np.log(n / s) + DRAINS["kh_ks"] * np.log(s) - 0.75
+    # Hansbo (1981), full expression with smear
+    n2, s2, r = n * n, s * s, DRAINS["kh_ks"]
+    mu = (n2 / (n2 - 1) * (np.log(n / s) + r * np.log(s) - 0.75)
+          + s2 / (n2 - 1) * (1 - s2 / (4 * n2))
+          + r / (n2 - 1) * ((s2 * s2 - 1) / (4 * n2) - s2 + 1))
     ch = kh * SE / (GAMMA_W * A)
     return 8 * ch / (mu * de**2), mu, de, ch
 

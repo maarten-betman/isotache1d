@@ -183,9 +183,13 @@ Hansbo (1981), with smear and without well resistance:
 \[
 U_h = 1 - \exp\!\left(-\frac{8\,c_h\,t}{\mu\,D_e^2}\right)
 \qquad
-\mu = \ln\frac{n}{s} + \frac{k_h}{k_s}\ln s - \frac{3}{4}
-\qquad
 n = \frac{D_e}{d_w},\quad s = \frac{d_s}{d_w}
+\]
+
+\[
+\mu = \frac{n^2}{n^2-1} \left( \ln\frac{n}{s} + \frac{k_h}{k_s} \ln s - \frac{3}{4} \right)
++ \frac{s^2}{n^2-1} \left( 1 - \frac{s^2}{4 n^2} \right)
++ \frac{k_h}{k_s}\, \frac{1}{n^2-1} \left( \frac{s^4-1}{4 n^2} - s^2 + 1 \right)
 \]
 
 with \(c_h = k_h \sigma'/(\gamma_w a)\). The model uses \(D_e = 1.05\,S\) for
@@ -198,8 +202,8 @@ integration. It does not check the equal-strain assumption itself.
 m/day (no vertical flow), effective stress 100 kPa, \(q\) = 1 kPa, linear
 strain. Drains: spacing 1.2 m, triangular, `dw` = 0.066 m, `ds` = 0.15 m,
 `kh_ks` = 3, length 5 m, no well resistance. This gives \(D_e\) = 1.26 m,
-\(\mu\) = 3.841, \(c_h\) = 0.2039 m2/day and a rate
-\(8 c_h/(\mu D_e^2)\) = 0.2675 per day. Cell size 0.25 m; time grid as for
+\(\mu\) = 3.832, \(c_h\) = 0.2039 m2/day and a rate
+\(8 c_h/(\mu D_e^2)\) = 0.2681 per day. Cell size 0.25 m; time grid as for
 Terzaghi.
 
 **Tolerance.** \(|\bar u/q - (1 - U_h)| < 0.01\) at the times where the
@@ -210,7 +214,7 @@ closed form gives \(U_h\) = 0.3 and 0.9.
 | \(U_h\) | t [day] | closed form \(\bar u/q\) | model | difference |
 |---|---|---|---|---|
 | 0.3 | 1.33 | 0.7000 | 0.7003 | +0.0003 |
-| 0.9 | 8.61 | 0.1000 | 0.1025 | +0.0025 |
+| 0.9 | 8.59 | 0.1000 | 0.1025 | +0.0025 |
 
 Over all steps of a run to \(U_h\) = 0.999 the largest difference is 0.0025.
 
@@ -495,11 +499,11 @@ Each row is a run that ends at that time:
 
 | t [day] | \(U_v\) (Terzaghi) | \(U_r\) (Hansbo) | product rule | model | difference |
 |---|---|---|---|---|---|
-| 1 | 0.0721 | 0.2347 | 0.2898 | 0.2895 | -0.0003 |
-| 2 | 0.1019 | 0.4143 | 0.4740 | 0.4733 | -0.0007 |
-| 5 | 0.1611 | 0.7374 | 0.7797 | 0.7779 | -0.0019 |
-| 10 | 0.2279 | 0.9311 | 0.9468 | 0.9446 | -0.0021 |
-| 20 | 0.3222 | 0.9952 | 0.9968 | 0.9962 | -0.0006 |
+| 1 | 0.0721 | 0.2352 | 0.2903 | 0.2900 | -0.0003 |
+| 2 | 0.1019 | 0.4151 | 0.4747 | 0.4740 | -0.0007 |
+| 5 | 0.1611 | 0.7383 | 0.7805 | 0.7786 | -0.0019 |
+| 10 | 0.2279 | 0.9315 | 0.9471 | 0.9450 | -0.0021 |
+| 20 | 0.3222 | 0.9953 | 0.9968 | 0.9962 | -0.0006 |
 
 Over all steps of a run to 245 days the largest difference is 0.0023, at 7.7
 days. This is the time-integration error of the radial part (compare the

@@ -56,9 +56,9 @@ A CSV file with one reading per line:
 
 ```
 x_m,t_day,settlement_m
--10,7,0.1780
--10,14,0.2869
-0,7,0.4011
+-10,7,0.1779
+-10,14,0.2867
+0,7,0.4008
 ```
 
 | Column | Unit | Rule |
@@ -144,11 +144,11 @@ with open(out, "w") as f:
 $ python3 make_plates.py plates.csv
 $ head -6 plates.csv
 x_m,t_day,settlement_m
--10,7,0.1780
--10,14,0.2869
--10,30,0.4758
--10,60,0.7084
--10,90,0.8582
+-10,7,0.1779
+-10,14,0.2867
+-10,30,0.4755
+-10,60,0.7081
+-10,90,0.8579
 ```
 
 The file has 39 readings.
@@ -161,19 +161,19 @@ both soils, four parameters.
 ```
 $ isotache fit examples/embankment.toml plates.csv -o fit
 soil        parameter              start      fitted
-peat        k multiplier           1.000      0.5087
-peat        POP shift [kPa]        0.000      4.9747
-clay        k multiplier           1.000      1.9682
-clay        POP shift [kPa]        0.000     -2.9845
+peat        k multiplier           1.000      0.5086
+peat        POP shift [kPa]        0.000      4.9745
+clay        k multiplier           1.000      1.9684
+clay        POP shift [kPa]        0.000     -2.9850
 
 residual RMS: 0.0027 m, was 0.0856 m at the start (39 readings)
-converged after 7 steps and 56 model runs
+converged after 7 steps and 54 model runs
 
 correlation between the parameters (multipliers in log space):
-   1   1.000   0.461  -0.785  -0.519
+   1   1.000   0.461  -0.785  -0.520
    2   0.461   1.000   0.042  -0.980
-   3  -0.785   0.042   1.000   0.085
-   4  -0.519  -0.980   0.085   1.000
+   3  -0.785   0.042   1.000   0.086
+   4  -0.520  -0.980   0.086   1.000
 
 residuals written to fit/fit_residuals.csv
 ```
@@ -207,17 +207,17 @@ for p in fit.parameters:
 
 ```
 FitResult(4 parameters, rms=0.0027 m, converged=True)
-{'soil': 'peat', 'parameter': 'k', 'start': 1.0, 'value': 0.5087052462707857, 'lower': 0.01, 'upper': 100.0}
-{'soil': 'peat', 'parameter': 'pop', 'start': 0.0, 'value': 4.974690675979897, 'lower': -10.0, 'upper': 100.0}
-{'soil': 'clay', 'parameter': 'k', 'start': 1.0, 'value': 1.9682061290439006, 'lower': 0.01, 'upper': 100.0}
-{'soil': 'clay', 'parameter': 'pop', 'start': 0.0, 'value': -2.984452775815914, 'lower': -10.0, 'upper': 100.0}
+{'soil': 'peat', 'parameter': 'k', 'start': 1.0, 'value': 0.5086047014422507, 'lower': 0.01, 'upper': 100.0}
+{'soil': 'peat', 'parameter': 'pop', 'start': 0.0, 'value': 4.974538046579921, 'lower': -10.0, 'upper': 100.0}
+{'soil': 'clay', 'parameter': 'k', 'start': 1.0, 'value': 1.9683882737323146, 'lower': 0.01, 'upper': 100.0}
+{'soil': 'clay', 'parameter': 'pop', 'start': 0.0, 'value': -2.9849804083459612, 'lower': -10.0, 'upper': 100.0}
 ```
 
 ## Reading the report
 
 **The parameter table.** `start` is 1 for a multiplier and 0 for the POP
 shift. `fitted` is the multiplier or the shift, not the parameter itself.
-The fitted peat permeability is 0.5087 × 8.64e-4 = 4.40e-4 m/day, and the
+The fitted peat permeability is 0.5086 × 8.64e-4 = 4.39e-4 m/day, and the
 fitted peat POP is 10 + 4.97 = 14.97 kPa. The case file is not changed;
 enter the new values yourself.
 
@@ -233,7 +233,7 @@ that accuracy means the model cannot describe the readings with the chosen
 parameters. A value far below it, with few readings, means the fit follows
 the noise.
 
-**Converged.** `converged after 7 steps and 56 model runs` means the search
+**Converged.** `converged after 7 steps and 54 model runs` means the search
 met its stopping rule: the last step changed the sum of squares or the
 parameters by less than the tolerance. `NOT converged` means it used all 50
 steps, or could not evaluate a single trial point. The values are then the
@@ -263,9 +263,9 @@ When \( J^T J \) is singular the report says
 
 ```
 x_m,t_day,measured_m,computed_m,residual_m,weight
--10,7,0.17800,0.17538,0.00262,1
--10,14,0.28690,0.28254,0.00436,1
--10,30,0.47580,0.47289,0.00291,1
+-10,7,0.17790,0.17527,0.00263,1
+-10,14,0.28670,0.28236,0.00434,1
+-10,30,0.47550,0.47261,0.00289,1
 ```
 
 Plot `residual_m` against time per plate. Residuals that keep one sign over
@@ -283,12 +283,12 @@ Only the first four readings of the plate at x = 0, up to 60 days:
 $ isotache fit examples/embankment.toml plates_early.csv
 soil        parameter              start      fitted
 peat        k multiplier           1.000      0.4285
-peat        POP shift [kPa]        0.000     -2.4488
-clay        k multiplier           1.000      2.4871
-clay        POP shift [kPa]        0.000     13.3504
+peat        POP shift [kPa]        0.000     -2.4319
+clay        k multiplier           1.000      2.4882
+clay        POP shift [kPa]        0.000     13.3159
 
-residual RMS: 0.0013 m, was 0.1524 m at the start (4 readings)
-converged after 39 steps and 243 model runs
+residual RMS: 0.0013 m, was 0.1525 m at the start (4 readings)
+converged after 36 steps and 222 model runs
 
 correlation between the parameters (multipliers in log space):
    1   1.000   1.000  -1.000  -1.000
@@ -298,7 +298,7 @@ correlation between the parameters (multipliers in log space):
 ```
 
 The fit is close: 1.3 mm. The values are wrong: the clay POP shift is
-+13.4 kPa where the truth is −3 kPa. Four readings and four parameters
++13.3 kPa where the truth is −3 kPa. Four readings and four parameters
 leave nothing to check the fit with. All correlations are ±1.000. A small
 residual is no evidence of correct parameters.
 
@@ -320,31 +320,31 @@ All four parameters for both soils on the full 39 readings:
 ```
 $ isotache fit examples/embankment.toml plates.csv -p k,b,c,pop
 soil        parameter              start      fitted
-peat        k multiplier           1.000      0.5232
-peat        b multiplier           1.000      1.0045
-peat        c multiplier           1.000      1.0387
-peat        POP shift [kPa]        0.000      5.5903
-clay        k multiplier           1.000      1.8900
-clay        b multiplier           1.000      0.9873
-clay        c multiplier           1.000      0.8999
-clay        POP shift [kPa]        0.000     -4.3906
+peat        k multiplier           1.000      0.5233
+peat        b multiplier           1.000      1.0048
+peat        c multiplier           1.000      1.0390
+peat        POP shift [kPa]        0.000      5.5971
+clay        k multiplier           1.000      1.8893
+clay        b multiplier           1.000      0.9870
+clay        c multiplier           1.000      0.8992
+clay        POP shift [kPa]        0.000     -4.4048
 
 residual RMS: 0.0024 m, was 0.0856 m at the start (39 readings)
 converged after 8 steps and 95 model runs
 
 correlation between the parameters (multipliers in log space):
-   1   1.000   0.110   0.492   0.611  -0.307  -0.182  -0.600  -0.810
-   2   0.110   1.000  -0.518  -0.388  -0.722  -0.965   0.509   0.109
-   3   0.492  -0.518   1.000   0.961   0.607   0.463  -0.946  -0.742
-   4   0.611  -0.388   0.961   1.000   0.502   0.296  -0.912  -0.862
-   5  -0.307  -0.722   0.607   0.502   1.000   0.723  -0.414  -0.044
-   6  -0.182  -0.965   0.463   0.296   0.723   1.000  -0.452   0.028
-   7  -0.600   0.509  -0.946  -0.912  -0.414  -0.452   1.000   0.825
-   8  -0.810   0.109  -0.742  -0.862  -0.044   0.028   0.825   1.000
+   1   1.000   0.110   0.493   0.612  -0.306  -0.181  -0.601  -0.810
+   2   0.110   1.000  -0.517  -0.388  -0.722  -0.965   0.509   0.109
+   3   0.493  -0.517   1.000   0.961   0.607   0.463  -0.946  -0.742
+   4   0.612  -0.388   0.961   1.000   0.502   0.296  -0.912  -0.861
+   5  -0.306  -0.722   0.607   0.502   1.000   0.722  -0.414  -0.044
+   6  -0.181  -0.965   0.463   0.296   0.722   1.000  -0.452   0.028
+   7  -0.601   0.509  -0.946  -0.912  -0.414  -0.452   1.000   0.825
+   8  -0.810   0.109  -0.742  -0.861  -0.044   0.028   0.825   1.000
 ```
 
 The residual went from 2.7 to 2.4 mm, below the noise. The parameters got
-worse: the clay POP shift is −4.39 kPa (true −3) and the clay c multiplier
+worse: the clay POP shift is −4.40 kPa (true −3) and the clay c multiplier
 is 0.90 (true 1). Correlations of 0.96 between c and POP of the peat and
 −0.965 between b of the peat and b of the clay show why. Typical pairs that
 settlement readings cannot separate:
@@ -364,11 +364,11 @@ Only the peat is fitted, while the clay differs as well:
 ```
 $ isotache fit examples/embankment.toml plates.csv -s peat -p k,pop
 soil        parameter              start      fitted
-peat        k multiplier           1.000      0.6160
-peat        POP shift [kPa]        0.000      0.3642
+peat        k multiplier           1.000      0.6159
+peat        POP shift [kPa]        0.000      0.3623
 
 residual RMS: 0.0399 m, was 0.0856 m at the start (39 readings)
-converged after 5 steps and 35 model runs
+converged after 5 steps and 33 model runs
 
 correlation between the parameters (multipliers in log space):
    1   1.000   0.668

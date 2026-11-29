@@ -54,6 +54,9 @@ that cite an entry are listed after it.
 - Deltares (2009). *MSettle Version 8.2. Embankment Design and Soil Settlement Prediction. User Manual.* M.A.T. Visschedijk and V. Trompille (eds.). Deltares, Delft.  
   Cited in: [Bloemendalerpolder test embankments](validation/bloemendalerpolder.md)
 
+- Deltares (2023). *D-Settlement. Embankment design and soil settlement prediction. Verification Report*, version 23.2. Deltares, Delft.  
+  Cited in: [Consolidation and vertical drains](theory/consolidation.md), [MSettle manual benchmarks](validation/msettle.md)
+
 - Den Haan, E.J. (1992). The formulation of virgin compression of soils. Géotechnique 42(3), 465-483.  
   Cited in: [Compression and creep](theory/constitutive.md)
 
@@ -91,7 +94,7 @@ that cite an entry are listed after it.
   Cited in: [Consolidation and vertical drains](theory/consolidation.md)
 
 - Hansbo, S. (1981). Consolidation of fine-grained soils by prefabricated drains. *Proceedings of the 10th International Conference on Soil Mechanics and Foundation Engineering*, Stockholm, Vol. 3, 677-682.  
-  Cited in: [isotache1d](index.md), [Consolidation and vertical drains](theory/consolidation.md), [Closed-form solutions](validation/analytical.md)
+  Cited in: [isotache1d](index.md), [Consolidation and vertical drains](theory/consolidation.md), [Closed-form solutions](validation/analytical.md), [Skå-Edeby test field: sand drains at three spacings](validation/ska-edeby.md)
 
 - Hansbo, S. (2005). Experience of consolidation process from test areas with and without vertical drains. In: Indraratna, B. and Chu, J. (eds), *Ground Improvement: Case Histories*, Elsevier. (Not accessible in this session.)  
   Cited in: [Skå-Edeby test field: sand drains at three spacings](validation/ska-edeby.md)

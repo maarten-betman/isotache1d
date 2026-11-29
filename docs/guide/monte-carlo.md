@@ -150,9 +150,9 @@ print(mc.residual_p5[i], mc.residual_p50[i], mc.residual_p95[i])
 MonteCarloResult(200 realisations, 13 verticals, 4 output times)
 (13, 4) (13,) 200 0
 [1.352 2.271 2.402 2.566]
-[1.637 2.532 2.675 2.852]
+[1.636 2.532 2.675 2.852]
 [1.886 2.8   2.904 3.075]
-0.23426342709363832 0.29396884679293067 0.4573255899317501
+0.2343317779728225 0.29403864056125006 0.4576212409656222
 ```
 
 The arguments `realisations`, `seed` and `residual` override the case, see
@@ -170,8 +170,8 @@ plots the vertical at x = 0:
 
 | Time [day] | P5 [m] | P50 [m] | P95 [m] | Run with the mean parameters [m] |
 |---|---|---|---|---|
-| 10 | 0.410 | 0.678 | 0.938 | 0.709 |
-| 100 | 1.542 | 1.856 | 2.131 | 1.900 |
+| 10 | 0.410 | 0.678 | 0.938 | 0.708 |
+| 100 | 1.542 | 1.855 | 2.130 | 1.900 |
 | 1000 | 2.402 | 2.675 | 2.904 | 2.677 |
 | 10 000 | 2.566 | 2.852 | 3.075 | 2.845 |
 
@@ -198,7 +198,7 @@ illustrative, like the parameters. The band is only as good as these
 choices and as the model.
 
 **P50 is not the run with the mean parameters.** At x = 0 and 10 days the
-median is 0.678 m and the run with the mean parameters gives 0.709 m. The
+median is 0.678 m and the run with the mean parameters gives 0.708 m. The
 model is not linear and the lognormal distributions are skewed: the median
 of the permeability lies below its mean. Later the two are close (2.852 m
 against 2.845 m at 10 000 days).

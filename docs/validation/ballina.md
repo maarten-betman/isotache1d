@@ -6,9 +6,9 @@ prefabricated vertical drains (PVD). The case uses the full chain of the
 model: staged ramp loading, a layered profile, drains, creep and
 submergence.
 
-The blind run, with parameters taken from publications only, gives 0.99 m
+The blind run, with parameters taken from publications only, gives 1.00 m
 of settlement at the centre line after 1089 days. The measured value is
-1.52 m. The blind run is 35 % low, and it is low from the end of filling
+1.52 m. The blind run is 34 % low, and it is low from the end of filling
 onwards. A calibrated run that changes two numbers follows the settlement
 plate with a root-mean-square difference of 0.04 m. The reasons for the
 difference are discussed below.
@@ -216,18 +216,18 @@ python3 validation/ballina/plot.py
 
 | Time [day] | Measured SP2 [m] | Blind run [m] | Difference [m] |
 |---:|---:|---:|---:|
-| 63 | 0.446 | 0.177 | −0.269 |
-| 98 | 0.676 | 0.378 | −0.298 |
-| 197 | 0.932 | 0.591 | −0.341 |
-| 322 | 1.169 | 0.725 | −0.444 |
-| 500 | 1.272 | 0.835 | −0.437 |
-| 801 | 1.366 | 0.934 | −0.432 |
-| 1089 | 1.520 | 0.986 | −0.534 |
+| 63 | 0.446 | 0.186 | −0.260 |
+| 98 | 0.676 | 0.393 | −0.283 |
+| 197 | 0.932 | 0.612 | −0.320 |
+| 322 | 1.169 | 0.747 | −0.422 |
+| 500 | 1.272 | 0.855 | −0.417 |
+| 801 | 1.366 | 0.949 | −0.417 |
+| 1089 | 1.520 | 0.998 | −0.522 |
 
-The root-mean-square difference over the 21 readings is 0.38 m. At the last
-reading the blind run is 35 % low. A difference of 0.27 m is already there
+The root-mean-square difference over the 21 readings is 0.37 m. At the last
+reading the blind run is 34 % low. A difference of 0.26 m is already there
 four days after the end of filling. Between day 500 and day 1089 the plate
-settled 0.25 m and the blind run 0.15 m.
+settled 0.25 m and the blind run 0.14 m.
 
 The blind run lies inside the range of the 28 Class A predictions of the
 symposium, 0.45 to 1.40 m after three years (Pineda et al. 2019).
@@ -239,8 +239,8 @@ numbers, each applied to the three clay soils together:
 
 | Change | Factor | From | To |
 |---|---:|---|---|
-| Permeability \(k_v\) and \(k_h\) | 1.75 | \(k_v\) = 2.35e-3, 1.15e-4, 8.74e-5 m/day | 4.11e-3, 2.01e-4, 1.53e-4 m/day |
-| OCR − 1 | 0.35 | OCR = 2.07, 1.68, 1.44 | 1.37, 1.24, 1.15 |
+| Permeability \(k_v\) and \(k_h\) | 1.5 | \(k_v\) = 2.35e-3, 1.15e-4, 8.74e-5 m/day | 3.53e-3, 1.73e-4, 1.31e-4 m/day |
+| OCR − 1 | 0.3 | OCR = 2.07, 1.68, 1.44 | 1.32, 1.20, 1.13 |
 
 The two factors come from a grid search on the root-mean-square difference
 with the SP2 readings (`plot.py --calibrate`). `isotache_settlement.fit`
@@ -251,31 +251,32 @@ not used.
 
 | Time [day] | Measured SP2 [m] | Calibrated run [m] | Difference [m] |
 |---:|---:|---:|---:|
-| 63 | 0.446 | 0.351 | −0.095 |
-| 98 | 0.676 | 0.648 | −0.028 |
-| 197 | 0.932 | 0.961 | +0.029 |
-| 322 | 1.169 | 1.140 | −0.029 |
-| 500 | 1.272 | 1.275 | +0.003 |
-| 801 | 1.366 | 1.387 | +0.021 |
-| 1089 | 1.520 | 1.443 | −0.077 |
+| 63 | 0.446 | 0.359 | −0.087 |
+| 98 | 0.676 | 0.657 | −0.019 |
+| 197 | 0.932 | 0.975 | +0.043 |
+| 322 | 1.169 | 1.159 | −0.010 |
+| 500 | 1.272 | 1.297 | +0.025 |
+| 801 | 1.366 | 1.415 | +0.049 |
+| 1089 | 1.520 | 1.474 | −0.046 |
 
-The root-mean-square difference is 0.037 m. The largest differences are at
-the end of filling (−0.10 m) and at the last reading (−0.08 m, 5 % low).
+The root-mean-square difference is 0.038 m. The largest difference is at
+the end of filling (−0.09 m). Between day 200 and day 800 the run is up to
+0.05 m high, and at the last reading it is 0.05 m low (3 %).
 After day 900 the computed rate is lower than the measured rate.
 
-Are the calibrated values plausible? The permeability factor of 1.75 is
+Are the calibrated values plausible? The permeability factor of 1.5 is
 well inside the scatter of permeability from oedometer tests. The lower OCR
-corresponds to a preconsolidation stress 20 to 34 % below the one of
+corresponds to a preconsolidation stress 22 to 36 % below the one of
 Barron et al. (2022). Sundström (2023, Tables 4.2 and B.1) reports the same
 split in the laboratory data: a pre-overburden pressure of 15 to 27 kPa
 from constant-rate-of-strain tests after rate correction, and 3 to 17 kPa
 from incremental loading tests with five-day steps. The calibrated OCR
-corresponds to a pre-overburden pressure of about 8 to 10 kPa at mid-layer.
+corresponds to a pre-overburden pressure of about 7 to 9 kPa at mid-layer.
 That is inside the second range. It is a fitted value, and it also absorbs
 effects that the model does not have (see the discussion).
 
 The minimum of the grid search is a valley, not a point: a permeability
-factor of 1.5 with an OCR factor of 0.25 gives 0.038 m. One settlement
+factor of 1.25 with an OCR factor of 0.25 gives 0.038 m. One settlement
 plate cannot separate the two parameters.
 
 ### Pore pressure
@@ -287,21 +288,21 @@ depth of the piezometer.
 
 | Piezometer | Time [day] | Measured [kPa] | Blind run [kPa] | Calibrated run [kPa] |
 |---|---:|---:|---:|---:|
-| VWP6a, 2 m | 60 | 22.0 | 21.9 | 27.4 |
-| | 80 | 9.4 | 8.3 | 11.8 |
-| | 100 | 6.1 | 4.7 | 6.9 |
-| | 150 | 2.5 | 2.0 | 3.0 |
-| VWP6c, 10 m | 60 | 42.1 | 28.0 | 37.7 |
-| | 100 | 39.7 | 20.8 | 26.5 |
-| | 200 | 33.4 | 12.6 | 14.6 |
-| | 300 | 23.5 | 8.6 | 9.4 |
-| | 500 | 16.5 | 4.8 | 4.8 |
-| | 1000 | 3.4 | 1.8 | 1.6 |
+| VWP6a, 2 m | 60 | 22.0 | 21.2 | 28.3 |
+| | 80 | 9.4 | 7.6 | 12.7 |
+| | 100 | 6.1 | 4.1 | 7.6 |
+| | 150 | 2.5 | 1.7 | 3.3 |
+| VWP6c, 10 m | 60 | 42.1 | 27.6 | 38.9 |
+| | 100 | 39.7 | 20.2 | 28.1 |
+| | 200 | 33.4 | 11.8 | 15.9 |
+| | 300 | 23.5 | 7.9 | 10.4 |
+| | 500 | 16.5 | 4.2 | 5.4 |
+| | 1000 | 3.4 | 1.5 | 1.8 |
 
-At 2 m the blind run is within 3 kPa of the readings from day 60 on. Before
+At 2 m the blind run is within about 3 kPa of the readings from day 60 on. Before
 the main fill the model shows 6 to 7 kPa where 1 to 4 kPa was measured. At
 10 m both runs dissipate much faster than measured: at day 200 the
-piezometer still showed 33 kPa and the runs give 13 and 15 kPa. The
+piezometer still showed 33 kPa and the runs give 12 and 16 kPa. The
 calibration on settlement does not improve the pore pressure at depth.
 
 ## Discussion
@@ -316,17 +317,17 @@ changed at a time:
 
 | Variant | Settlement [m] |
 |---|---:|
-| Blind run | 0.986 |
-| Submergence off | 1.157 |
-| Phreatic level at 0.5 m depth | 1.065 |
-| \(C_\alpha\) = 0.04 instead of 0.06 | 0.900 |
-| \(C_\alpha\) = 0.08 | 1.070 |
-| Constant permeability (no \(c_k\)) | 1.040 |
-| Drain parameters of Sundström (2023): `dw` 0.0515 m, `ds` 0.4 m, `kh_ks` 10 | 0.788 |
-| Drains active from t = 0 | 0.986 |
+| Blind run | 0.998 |
+| Submergence off | 1.176 |
+| Phreatic level at 0.5 m depth | 1.079 |
+| \(C_\alpha\) = 0.04 instead of 0.06 | 0.910 |
+| \(C_\alpha\) = 0.08 | 1.084 |
+| Constant permeability (no \(c_k\)) | 1.045 |
+| Drain parameters of Sundström (2023): `dw` 0.0515 m, `ds` 0.4 m, `kh_ks` 10 | 0.792 |
+| Drains active from t = 0 | 0.998 |
 
 None of these reaches the measurement. The published drain assumptions
-differ by a factor of about 6 in the Hansbo factor \(\mu\) (3.6 here, 21
+differ by a factor of about 7 in the Hansbo factor \(\mu\) (3.1 here, 20
 with the values of Sundström 2023), and Rezania et al. (2018) state that no
 smear data were provided to the predictors. The drain parameters are a
 large source of uncertainty in the rate.
@@ -351,8 +352,8 @@ days. Inclinometers at the toes recorded lateral movement (Pineda et al.
 2019, Figure 24), and Barron et al. (2022) report a shear mechanism in
 their analysis at the end of filling. Settlement from undrained shear
 distortion during filling is not in the model. This fits the pattern of the
-blind run: 0.27 m is missing at day 63, when the model has had little time
-to consolidate. How much of that 0.27 m is shear distortion and how much is
+blind run: 0.26 m is missing at day 63, when the model has had little time
+to consolidate. How much of that 0.26 m is shear distortion and how much is
 stiffness or drainage cannot be told from one plate.
 
 **Pore pressure at depth.** Three things work in the same direction at
@@ -370,11 +371,11 @@ same: predictions overestimated the rate of dissipation at 6 m and 10 m
 
 **Submergence.** With 1.5 m of settlement and the water table at 0.9 m, the
 crust and the base of the platform go below water. In the blind run this
-lowers the settlement at 1089 days by 0.17 m. Barron et al. (2022) quote a
+lowers the settlement at 1089 days by 0.18 m. Barron et al. (2022) quote a
 stress reduction of around 10 kPa for 1.5 m of settlement, about one sixth
 of the load.
 
-**Late rate.** The calibrated run settles 0.17 m between day 500 and day
+**Late rate.** The calibrated run settles 0.18 m between day 500 and day
 1089, the plate 0.25 m. The computed rate falls off as pore pressure
 dissipates and as submergence takes load away. A higher \(c\) or a lower
 \(c_k\) would raise it. They were not fitted, because one plate does not

@@ -287,14 +287,16 @@ with \( c_h = k_h / (\gamma_w m_v) \). Barron also treated a zone of
 disturbed soil around the well (smear) and the flow resistance of the well.
 
 Hansbo (1979, 1981) derived the equal-strain solution for prefabricated
-band drains in a simple form, with smear and well resistance:
+band drains, with smear and well resistance:
 
 \[
 \bar{u}(t) = u_0 \exp\left( -\frac{8\, c_h\, t}{\mu\, D_e^2} \right)
 \]
 
 \[
-\mu = \ln\frac{n}{s} + \frac{k_h}{k_s} \ln s - \frac{3}{4}
+\mu = \frac{n^2}{n^2-1} \left( \ln\frac{n}{s} + \frac{k_h}{k_s} \ln s - \frac{3}{4} \right)
++ \frac{s^2}{n^2-1} \left( 1 - \frac{s^2}{4 n^2} \right)
++ \frac{k_h}{k_s}\, \frac{1}{n^2-1} \left( \frac{s^4-1}{4 n^2} - s^2 + 1 \right)
 + \pi\, z\,(2l - z)\, \frac{k_h}{q_w},
 \qquad s = \frac{d_s}{d_w}
 \]
@@ -307,9 +309,23 @@ band drains in a simple form, with smear and well resistance:
 | \( z \) | depth along the drain, from the end where it discharges |
 | \( l \) | length of the drain when it discharges at one end |
 
-The first three terms are the approximation of \( F(n) \) for large
-\( n \). For \( n = 19.1 \) and no smear the exact \( F(n) \) is 2.208 and
-\( \ln n - 3/4 \) is 2.199, a difference of 0.4 %.
+Without smear (\( s = 1 \)) the first three terms are \( F(n) \). For
+large \( n \) they tend to the short form
+
+\[
+\mu \approx \ln\frac{n}{s} + \frac{k_h}{k_s} \ln s - \frac{3}{4}
+\]
+
+which is the one usually quoted. The model uses the full expression
+(`Pvd::mu`). The two differ little for a common band drain: for
+\( n = 19.1 \) and no smear \( F(n) \) is 2.208 and \( \ln n - 3/4 \) is
+2.199, a difference of 0.4 %. With a wide smear zone in a narrow cylinder
+the difference is larger and has the other sign: for \( n = 9.7 \),
+\( s = 7.8 \) and \( k_h/k_s = 2 \) the full expression gives 3.09 and the
+short form 3.57. D-Settlement writes the same term as a leakage length,
+\( \lambda^2 = (k_v/k_h)\, \mu\, D_e^2 / 8 \), with \( F(n) \) for \( \mu \)
+(Deltares, 2023); benchmark 3-10 of its verification report is a test
+(see [MSettle manual benchmarks](../validation/msettle.md)).
 
 The soil cylinder is the area served by one drain. Equal area gives
 \( D_e = 1.05\,s_d \) for a triangular pattern and \( D_e = 1.13\,s_d \)
@@ -401,7 +417,7 @@ All fields of the `[drains]` table, see also the
 | `vacuum` | | underpressure in the drain [kPa]; default 0 | >= 0 |
 
 For a drain without smear, set `ds = dw` and `kh_ks = 1`. Then
-\( \mu = \ln n - 3/4 \).
+\( \mu = F(n) \).
 
 ### Drains over part of the depth
 
@@ -847,9 +863,9 @@ The parameters are illustrative, not site data.
 | POP | 15 kPa |
 | \( c_v \), \( c_h \) | 0.01, 0.02 m2/day |
 | drains | triangular, spacing 1.5 m, \( d_w \) = 0.066 m, \( d_s \) = 0.15 m, \( k_h/k_s \) = 3, full depth |
-| \( D_e \), \( \mu \) | 1.575 m, 4.064 |
+| \( D_e \), \( \mu \) | 1.575 m, 4.059 |
 
-\( T_v = 1 \) is at 3600 days and \( U_h = 0.5 \) at 43.7 days.
+\( T_v = 1 \) is at 3600 days and \( U_h = 0.5 \) at 43.6 days.
 
 The hand calculation takes \( U(t) \) from the closed forms above. It
 divides the layer in sublayers of 0.05 m and sets the stress of each to
@@ -874,10 +890,10 @@ error of the time step.
 
 | t [day] | Drains only, hand | model | Drains and vertical, hand | model | Vertical only, hand | model |
 |---|---|---|---|---|---|---|
-| 10 | 0.1468 | 0.1466 | 0.1975 | 0.1972 | 0.0595 | 0.0593 |
-| 30 | 0.3789 | 0.3781 | 0.4428 | 0.4419 | 0.1030 | 0.1028 |
-| 100 | 0.7955 | 0.7929 | 0.8339 | 0.8315 | 0.1881 | 0.1878 |
-| 300 | 0.9914 | 0.9905 | 0.9942 | 0.9935 | 0.3257 | 0.3253 |
+| 10 | 0.1470 | 0.1468 | 0.1977 | 0.1974 | 0.0595 | 0.0593 |
+| 30 | 0.3793 | 0.3785 | 0.4432 | 0.4423 | 0.1030 | 0.1028 |
+| 100 | 0.7959 | 0.7934 | 0.8343 | 0.8319 | 0.1881 | 0.1878 |
+| 300 | 0.9915 | 0.9905 | 0.9943 | 0.9935 | 0.3257 | 0.3253 |
 | 1000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 0.5914 | 0.5904 |
 | 3000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 0.8963 | 0.8941 |
 | 10000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 0.9991 | 0.9989 |
@@ -889,10 +905,10 @@ second variant. "B" is the model. Values in m.
 
 | t [day] | Drains only: A, stress | A, U x drained | B | Vertical only: A, stress | A, U x drained | B |
 |---|---|---|---|---|---|---|
-| 10 | 0.0631 | 0.1161 | 0.0630 | 0.0331 | 0.0470 | 0.0692 |
-| 30 | 0.1940 | 0.3195 | 0.1941 | 0.0506 | 0.0869 | 0.1125 |
-| 100 | 0.6664 | 0.7167 | 0.6637 | 0.0925 | 0.1694 | 0.1945 |
-| 300 | 0.9056 | 0.9456 | 0.9036 | 0.2476 | 0.3107 | 0.3305 |
+| 10 | 0.0631 | 0.1162 | 0.0631 | 0.0331 | 0.0470 | 0.0692 |
+| 30 | 0.1944 | 0.3198 | 0.1945 | 0.0506 | 0.0869 | 0.1125 |
+| 100 | 0.6668 | 0.7171 | 0.6641 | 0.0925 | 0.1694 | 0.1945 |
+| 300 | 0.9057 | 0.9456 | 0.9037 | 0.2476 | 0.3107 | 0.3305 |
 | 1000 | 1.0012 | 1.0115 | 1.0002 | 0.6014 | 0.5982 | 0.6294 |
 | 3000 | 1.0611 | 1.0643 | 1.0604 | 0.9217 | 0.9539 | 0.9309 |
 | 10000 | 1.1211 | 1.1221 | 1.1206 | 1.0960 | 1.1211 | 1.0967 |
@@ -977,17 +993,40 @@ What follows from this for a comparison:
   \( m_v \sqrt{c_v} \) is the same in the layers. The rule of this model
   without `kv` assumes equal \( m_v \). This remark is a derivation made
   for this page, not a statement of the manual.
-- The Darcy model of MSettle accepts \( c_v \) as input for the storage
-  (manual, section 1.4, version 8.2). That is closer to the Terzaghi
-  model of this page than MSettle's own Terzaghi model is, but the
-  manual text on it was not worked through for this page.
+- The Darcy model accepts \( c_v \) as input for the storage. According
+  to the D-Settlement 23.2 user manual (Deltares, 2023, equation 17.8)
+  this is converted to a permeability that falls with strain, from the
+  compression parameters and the preconsolidation stress. It is therefore
+  not a constant \( c_v \) and not the Terzaghi model of this page.
+- D-Settlement divides the consolidation coefficient by the creep rate
+  reference time (verification report, section 4.12). With a reference
+  time other than 1 day a \( c_v \) from a D-Settlement input must be
+  divided by it before it is used here.
+
+**D-Settlement 23.2.** The user manual and the verification report of
+D-Settlement 23.2 (Deltares, 2023) were read later. The Terzaghi model,
+the equivalent layer and the leakage length are described there as in the
+MSettle manual. Three Terzaghi benchmarks of the report were rebuilt, see
+[MSettle manual benchmarks](../validation/msettle.md#benchmarks-from-the-d-settlement-232-report):
+
+- The degree of consolidation of one homogeneous layer agrees at the
+  0.01 % of the tables (benchmarks 3-8 b and 3-14 a), and the head in
+  mid-layer within 0.006 m (3-9 A).
+- The settlement during consolidation differs, as expected. For the
+  nearly linear soil of benchmark 4-1 the difference is 1.5 % at most.
+  For the oedometer sample of benchmarks 3-8 b and 3-14 a, with loading
+  and unloading steps and creep, this model gives 7.53 mm against
+  7.66 mm at 80 days with drainage at both sides, and 2.37, 4.45 and
+  6.51 mm against 1.41, 3.21 and 5.31 mm at 10, 40 and 80 days with
+  drainage at one side. In the second case consolidation is far from
+  complete (72 % at 80 days), and the soil near the drained side yields
+  early, as in the comparison of method A and B above.
 
 !!! note "What has not been compared"
-    No manual of D-Settlement itself was read, and no MSettle or
-    D-Settlement result with Terzaghi was computed against this model.
-    Whether the present D-Settlement still works as MSettle 8.2 is not
-    known here. The Terzaghi benchmarks of the MSettle manual (3-8, 3-11,
-    3-12, 3-14, 4-9, 4-10) have not been rebuilt.
+    No D-Settlement result with Terzaghi consolidation and drains, or
+    with more than one layer, was computed against this model: benchmarks
+    3-11, 3-12, 4-9 and 4-10 use sand walls, dewatering, water loads or
+    parameters this model rejects.
 
 ## What the model does not have
 
@@ -1106,7 +1145,7 @@ full depth, \( k_h = 2 \cdot 10^{-4} \) m/day. Then
 
 \[
 D_e = 1.26\ \text{m}, \quad n = 19.09, \quad s = 2.27, \quad
-\mu = \ln\frac{n}{s} + 3 \ln s - \frac{3}{4} = 3.841
+\mu = 3.832
 \]
 
 \[
@@ -1232,7 +1271,10 @@ Notes on the table:
     pvd = dict(x_min=-5, x_max=5, spacing=1.2, pattern="triangular", dw=0.066, ds=0.15,
                kh_ks=3.0, length=L)
     De, n, s = 1.05 * 1.2, 1.05 * 1.2 / 0.066, 0.15 / 0.066
-    mu = np.log(n / s) + 3.0 * np.log(s) - 0.75
+    n2, s2 = n * n, s * s
+    mu = (n2 / (n2 - 1) * (np.log(n / s) + 3.0 * np.log(s) - 0.75)
+          + s2 / (n2 - 1) * (1 - s2 / (4 * n2))
+          + 3.0 / (n2 - 1) * ((s2 * s2 - 1) / (4 * n2) - s2 + 1))
     lam = 8 * ch / (mu * De**2)
 
     print("Hansbo, kv = 1e-12")
@@ -1270,6 +1312,10 @@ Notes on the table:
 - Den Haan, E.J. (1996). A compression model for non-brittle soft clays
   and peat. *Géotechnique*, 46(1), 1-16. (Cited for the isotache model;
   not opened for this page.)
+- Deltares (2023). *D-Settlement. Embankment design and soil settlement
+  prediction. Verification Report*, version 23.2. Deltares, Delft.
+- Deltares (2023). *D-Settlement. Embankment design and soil settlement
+  prediction. User Manual*, version 23.2. Deltares, Delft.
 - Gibson, R.E., England, G.L. and Hussey, M.J.L. (1967). The theory of
   one-dimensional consolidation of saturated clays. I. Finite non-linear
   consolidation of thin homogeneous layers. *Géotechnique*, 17(3), 261-273.

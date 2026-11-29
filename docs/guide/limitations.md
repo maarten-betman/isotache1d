@@ -246,9 +246,9 @@ What has not been checked:
   Settlements during consolidation are not comparable in general:
   D-Settlement's Terzaghi model is a different method.
 - **No comparison with D-Settlement on a full embankment case.** The drain
-  term of D-Settlement (a leakage length) is the sink of this model with
-  the full expression for `mu` instead of Hansbo's short form; the head in
-  the drain during dewatering is modelled differently.
+  term of D-Settlement (a leakage length) is the sink of this model
+  without smear; the head in the drain during dewatering is modelled
+  differently.
 - **Prediction without calibration is not validated.** One laboratory
   series and four field cases from the literature were computed with
   published parameters. Only one of them, peat with wick drains at

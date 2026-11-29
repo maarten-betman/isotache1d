@@ -275,16 +275,13 @@ fn bm3_9e_darcy_strain_dependent_permeability() {
 /// strip and column drains (user manual, equation 17.15),
 ///   lambda^2 = (kv/kh) De^2/8 [n^2/(n^2-1) ln n - 3/4 + 1/(4 n^2)],  n = De/dw.
 /// This is the drain sink of this model, `8 kh/(gamma_w mu De^2)`, written
-/// as a length, `lambda^2 = (kv/kh) mu De^2 / 8`, with Barron's full `mu`.
-/// This model uses Hansbo's short form `mu = ln n - 3/4`, which is smaller
-/// by about `(ln n - 1/4)/n^2 + ...`: 1.6% in `mu` at n = 10.
+/// as a length: `lambda^2 = (kv/kh) mu De^2 / 8` with `mu` of `Pvd::mu`
+/// without smear, `De = 1.13 D` (rectangular) or `1.05 D` (triangular) and
+/// `dw = 2 (w + t)/pi` for a strip. The table gives 0.001 m.
 ///
-/// Checked: the full expression gives the table to its last digit, with
-/// `De = 1.13 D` (rectangular) or `1.05 D` (triangular) and
-/// `dw = 2 (w + t)/pi` for a strip; the short form of `Pvd::mu` gives a
-/// leakage length that is at most 1% shorter for these cases (n = 10.5 to
-/// 15). Cases D and I have an "undetermined" grid (De = D), which `Pvd`
-/// does not have.
+/// Cases D and I have an "undetermined" grid (De = D), which `Pvd` does
+/// not have. Only the formula is compared: the head profiles of the
+/// benchmark need a water level in the drain and dewatering stages.
 #[test]
 fn bm3_10_leakage_length_of_strip_and_column_drains() {
     let strip = 2.0 * (0.3 + 0.05) / std::f64::consts::PI;
@@ -296,32 +293,11 @@ fn bm3_10_leakage_length_of_strip_and_column_drains() {
         ("H", 3.0, DrainPattern::Triangular, strip, 1.351),
     ];
     for (name, spacing, pattern, dw, table) in cases {
-        let pvd = Pvd {
-            spacing,
-            pattern,
-            dw,
-            ds: dw,
-            kh_ks: 1.0,
-            qw: None,
-            length: 19.0,
-            t_install: 0.0,
-            vacuum: 0.0,
-        };
+        let pvd =
+            Pvd { spacing, pattern, dw, ds: dw, kh_ks: 1.0, qw: None, length: 19.0, t_install: 0.0, vacuum: 0.0 };
         pvd.validate().unwrap();
-        let de = pvd.de();
-        let n2 = (de / dw).powi(2);
-        let barron = n2 / (n2 - 1.0) * (de / dw).ln() - 0.75 + 0.25 / n2;
-        let lambda = |mu: f64| (de * de * mu / (8.0 * kh_kv)).sqrt();
-        assert!(
-            (lambda(barron) - table).abs() < 6e-4,
-            "case {name}: manual formula {:.4} vs {table}",
-            lambda(barron)
-        );
-        let ours = lambda(pvd.mu(0.0, 1.0));
-        assert!(
-            ours < table && ours > 0.99 * table,
-            "case {name}: this model {ours:.4} m vs {table} m"
-        );
+        let lambda = (pvd.de().powi(2) * pvd.mu(0.0, 1.0) / (8.0 * kh_kv)).sqrt();
+        assert!((lambda - table).abs() < 6e-4, "case {name}: leakage length {lambda:.4} m vs {table} m");
     }
 }
 

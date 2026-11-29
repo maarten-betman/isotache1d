@@ -104,7 +104,9 @@ upwards. Compression and settlement are positive.
    rejected with natural strain.
 6. **Drain sink** per cell is `8*kh/(gamma_w*mu*De^2) * h * (u - u_drain)`
    (Hansbo, equal strain), with `mu` including smear and optional well
-   resistance.
+   resistance. `mu` is the full expression of Hansbo (1981), not the short
+   form `ln(n/s) + (kh/ks) ln s - 3/4`; without smear it is Barron's F(n),
+   which is also the leakage length of D-Settlement.
 7. **Jacobian** is tridiagonal with positive diagonal and non-positive
    off-diagonals. Geometry and permeability are frozen within a Newton
    iteration and refreshed between iterations. With submergence on, a
@@ -163,7 +165,7 @@ upwards. Compression and settlement are positive.
 - Every new feature needs a test against a closed-form solution or an
   independent numerical check, not only a regression number.
 - The verification tests (`terzaghi`, `terzaghi_profile`, `olson_ramp`, `submerged_fill`,
-  `submerged_crust`, `hansbo`, `creep`, `nen_bjerrum_creep`, the `bm*` tests in `msettle_benchmarks.rs`, the `load` tests, `wide_load_matches_1d`,
+  `submerged_crust`, `hansbo`, `mu_is_the_mean_of_the_radial_solution`, `creep`, `nen_bjerrum_creep`, the `bm*` tests in `msettle_benchmarks.rs`, the `load` tests, `wide_load_matches_1d`,
   the tests in `terzaghi_model.rs`) keep their tolerances. If one fails, the change is
   wrong; do not loosen the tolerance.
 - The solver core (`column.rs`, `load.rs`) stays free of third-party

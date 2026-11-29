@@ -164,7 +164,12 @@ fn drain(length: f64) -> (Pvd, f64, f64) {
         vacuum: 0.0,
     };
     let de = 1.26;
-    let mu = (1.26f64 / 0.15).ln() + 3.0 * (0.15f64 / 0.066).ln() - 0.75;
+    // Hansbo (1981), full expression with smear
+    let (n, s, kh_ks) = (1.26f64 / 0.066, 0.15f64 / 0.066, 3.0);
+    let (n2, s2) = (n * n, s * s);
+    let mu = n2 / (n2 - 1.0) * ((n / s).ln() + kh_ks * s.ln() - 0.75)
+        + s2 / (n2 - 1.0) * (1.0 - s2 / (4.0 * n2))
+        + kh_ks / (n2 - 1.0) * ((s2 * s2 - 1.0) / (4.0 * n2) - s2 + 1.0);
     (pvd, de, mu)
 }
 

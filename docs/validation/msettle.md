@@ -1,7 +1,8 @@
 # MSettle manual benchmarks
 
 This page compares the model with benchmarks from the user manual of
-MSettle 8.2, the predecessor of D-Settlement.
+MSettle 8.2, the predecessor of D-Settlement, and from the verification
+report of D-Settlement 23.2, which has the same set of benchmarks.
 
 ## Source
 
@@ -16,8 +17,9 @@ The tests in `crates/core/tests/msettle_benchmarks.rs` rebuild the
 benchmarks that this model can express and compare them with the reference
 column of those tables. They run with `cargo test --release`.
 
-No input or output files of MSettle or D-Settlement were available.
-Everything on this page comes from the numbers printed in the manual. The
+Everything in the first sections of this page comes from the numbers
+printed in the MSettle manual. The benchmarks that were added later from
+the D-Settlement 23.2 report have their own section below. The
 reference values quoted here were compared with Tables 20-2, 20-7, 20-8,
 20-9, 22-3, 22-4, 22-7, 22-18 and 23-1 of the PDF when this page was
 written.
@@ -46,10 +48,17 @@ the Rust tests.
 | 3-9 C | 22.9, Table 22-18 | Darcy consolidation, head in mid-layer at 0.944, 2.82, 4.65 days, constant `kv` | 19.54, 16.22, 13.92 m | 19.70, 16.30, 13.92 m | +0.8 %, +0.5 %, 0.0 % |
 | 3-9 E | 22.9, Table 22-18 | Same, strain dependent permeability | 19.63, 16.79, 14.67 m | 19.78, 16.80, 14.58 m | +0.7 %, +0.1 %, -0.6 % |
 | 4-1 | 23.1, Table 23-1 | Final settlement of the 3-9 case | 0.0191 m | 0.01906 m | none at the precision of the table |
+| 3-4 F | report 23.2, Table 3.6 | Settlement with accurate submerging at 100, 2000 and 10 000 days | 0.412, 0.641, 0.654 m | 0.412, 0.642, 0.657 m | at most 0.003 m |
+| 3-8 b | report 23.2, Table 3.22 | Terzaghi consolidation, degree of consolidation of a sample drained at both sides | 16.16, 51.47, 98.86 % | 16.16, 51.46, 98.86 % | at most 0.01 % |
+| 3-14 a | report 23.2, Table 3.48 | Same, drained at one side | 2.62, 8.08, 25.77, 72.08 % | 2.62, 8.08, 25.77, 72.08 % | none at the precision of the table |
+| 3-9 A | report 23.2, Table 3.23 | Terzaghi consolidation, head in mid-layer | 18.40, 13.83, 11.75 m | 18.40, 13.83, 11.76 m | at most 0.006 m |
+| 4-1 | report 23.2, Table 4.1 | Settlement of that case with Terzaghi consolidation | 0.0087, 0.0169, 0.0191, 0.0191 m | 0.0088, 0.0170, 0.0191, 0.0191 m | +1.5 %, +0.6 %, -0.2 %, -0.2 %: a difference of method |
+| 3-10 | report 23.2, Table 3.27 | Leakage length of strip and column drains | 1.141, 1.038, 1.481, 1.351 m | 1.141, 1.038, 1.481, 1.351 m | at most 0.0003 m |
 
 All differences are within the rounding of the tables, except for benchmark
-3-9, where the reference contains a term that this model does not have (see
-the notes).
+3-9 C and E, where the reference contains a term that this model does not
+have (see the notes), and for the settlement of benchmark 4-1 during
+consolidation (see its section).
 
 The value of benchmark 4-1 is a result of MSettle itself. Table 23-1
 compares two consolidation models of MSettle and has no independent
@@ -251,6 +260,169 @@ The tests allow 1 % on the head. The final settlement of case C at 100 days
 is 0.01906 m; Table 23-1 (benchmark 4-1) lists 0.0191 m, and the test allows
 0.00005 m.
 
+## Benchmarks from the D-Settlement 23.2 report
+
+The *D-Settlement Verification Report*, version 23.2 (Deltares, 2023), has
+the same benchmarks as the MSettle manual, with the same numbers. Its
+tables are numbered 1.1 to 5.2. The benchmarks in this section were added
+from that report. Input that the report does not print was read from the
+benchmark input files that are installed with D-Settlement 23.2.1
+(`bm*.sli`, plain text). Those files are not in the repository; the values
+taken from them are written out below and in the tests. No D-Settlement
+output of the benchmarks was available, only the tables of the report.
+
+### Settlement with submergence (3-4 F)
+
+Table 3.6 of the report gives the settlement of the load stack of
+benchmark 3-4 for the Isotache model with Darcy consolidation and the
+accurate submerging model. From `bm3-4f.sli`: one clay layer of 1 m,
+drained, unit weight 14 kN/m3 above and 11 kN/m3 below the water table,
+which lies 0.1 m below the surface; `a` = 0.1, `b` = 0.3, `c` = 0.12,
+OCR 1.2, natural strain, reference time 1 day.
+
+The initial load of the benchmark (0.2 m, 100 and 30 kN/m3) is present
+before the calculation starts and goes under water like the other lifts.
+Here it is a stiff soil layer of 0.2 m on top of the clay (`a` = 1e-7), so
+that it belongs to the initial stress and can submerge. The clay has
+`kv` = 1 m/day, which makes it drained. Cell size 0.02 m.
+
+![Settlement in time of benchmark 3-4 F, model and the three values of the report](../assets/figures/msettle_submerged_settlement.png)
+
+| t [day] | report, spreadsheet [m] | report, D-Settlement [m] | this model [m] | this model - spreadsheet [m] |
+|---|---|---|---|---|
+| 100 | 0.412 | 0.413 | 0.4118 | -0.0002 |
+| 2000 | 0.641 | 0.642 | 0.6417 | +0.0007 |
+| 10 000 | 0.654 | 0.654 | 0.6573 | +0.0033 |
+
+The reference computes with a unit weight of water of 10 kN/m3, this model
+with 9.81. D-Settlement stops its submerging iteration at 0.01 m; the test
+allows that much.
+
+### Terzaghi consolidation: degree of consolidation (3-8 b, 3-14 a)
+
+The 20 mm sample of benchmark 3-2 with a consolidation coefficient of
+1e-10 m2/s and the Terzaghi model, drained at both sides (3-8 b) or at one
+side (3-14 a). Tables 3.22 and 3.48 give the degree of consolidation of
+one load step from t = 0.
+
+D-Settlement divides the consolidation coefficient by the creep rate
+reference time; the report says so in section 4.12. These benchmarks have
+a reference time of 4 days, and the tables follow from the formula of
+section 3.8.2 with \(c_v/4\) = 2.16e-6 m2/day. The model runs with that
+value. Cell size 0.04 mm, first time step 1e-5 day, growth factor 1.005,
+largest step 0.02 day. The degree of consolidation is
+\(1 - \bar{u}/q\) over the sample.
+
+![Degree of consolidation in time for the sample drained at both sides and at one side, model and report](../assets/figures/msettle_terzaghi_dissipation.png)
+
+| Case | t [day] | report, spreadsheet [%] | report, formula [%] | report, D-Settlement [%] | this model [%] | this model - formula |
+|---|---|---|---|---|---|---|
+| 3-8 b | 0.1 | 5.37 | 5.24 | 5.25 | 5.24 | 0.00 |
+| 3-8 b | 0.95 | 16.16 | 16.16 | 16.14 | 16.16 | -0.01 |
+| 3-8 b | 9.66 | 51.47 | 51.47 | 51.50 | 51.46 | -0.01 |
+| 3-8 b | 80 | 98.86 | 98.86 | 98.86 | 98.86 | 0.00 |
+| 3-14 a | 0.1 | 2.62 | 2.62 | 2.62 | 2.62 | 0.00 |
+| 3-14 a | 0.95 | 8.08 | 8.08 | 8.07 | 8.08 | 0.00 |
+| 3-14 a | 9.66 | 25.77 | 25.77 | 25.79 | 25.77 | -0.01 |
+| 3-14 a | 80 | 72.08 | 72.08 | 72.11 | 72.08 | 0.00 |
+
+The column "formula" is the formula of the report evaluated by the script.
+It equals the spreadsheet column except in the first row of 3-8 b: the
+report prints 5.37 % where its formula gives 5.24 %. D-Settlement has
+5.25 % there. The test checks that row against the formula. The tests
+allow 0.05 percentage points.
+
+The settlements of these benchmarks (Tables 3.21 and 3.47) are not
+compared in a test. D-Settlement multiplies the drained settlement by the
+degree of consolidation; this model computes the strain at every depth
+from its own pore pressure. With the full load sequence of the benchmark
+the two give:
+
+| Case | t [day] | report, spreadsheet [mm] | report, D-Settlement [mm] | this model [mm] |
+|---|---|---|---|---|
+| 3-8 b | 80 | 7.66 | 7.66 | 7.53 |
+| 3-14 a | 10 | 1.41 | 1.42 | 2.37 |
+| 3-14 a | 40 | 3.21 | 3.21 | 4.45 |
+| 3-14 a | 80 | 5.31 | 5.32 | 6.51 |
+
+The difference is one of method, see
+[Consolidation and vertical drains](../theory/consolidation.md#msettle-and-d-settlement).
+
+### Terzaghi consolidation: head and settlement (3-9 A, 4-1)
+
+The layer of benchmark 3-9 with a consolidation coefficient of
+0.0002 m2/s (17.28 m2/day) instead of a permeability, and the Terzaghi
+model. Natural strain, cell size 0.1 m, largest time step 0.004 day.
+
+Table 3.23, case A, gives the head in the middle of the layer. The
+benchmark computes with a unit weight of water of 10 kN/m3
+(`bm3-9a.sli`), so the head is \(10 + u/10\) here.
+
+| t [day] | report, analytical [m] | report, D-Settlement, Darcy [m] | this model [m] | this model - analytical [m] |
+|---|---|---|---|---|
+| 0.944 | 18.40 | 18.21 | 18.400 | 0.000 |
+| 2.82 | 13.83 | 14.00 | 13.829 | -0.001 |
+| 4.65 | 11.75 | 12.06 | 11.756 | +0.006 |
+
+The test allows 0.01 m. The analytical column is Terzaghi's series; at
+4.65 days the series gives 11.753 m.
+
+Table 4.1 gives the settlement of the same layer with the Terzaghi model
+of D-Settlement. The two result columns of that table are labelled the
+wrong way round: `bm4-1a.sli` is the Terzaghi run, and its column is the
+one that equals the degree of consolidation times the final settlement.
+
+| t [day] | report, D-Settlement [m] | this model [m] | difference |
+|---|---|---|---|
+| 0.94 | 0.0087 | 0.00883 | +1.5 % |
+| 4.65 | 0.0169 | 0.01701 | +0.6 % |
+| 31.21 | 0.0191 | 0.01905 | -0.2 % |
+| 100 | 0.0191 | 0.01905 | -0.2 % |
+
+The first two rows differ by more than the rounding of the table. The
+cause is the method: the strain \(a \ln(\sigma'/\sigma'_0)\) is curved
+over a load step of 10 %, so the strain summed over the depth is larger
+than the final strain times the average degree of consolidation. The test
+checks these two rows against that closed form (the strain of every depth
+at the pore pressure of Terzaghi's series), which the model meets within
+0.00002 m, and only the last two rows against the table.
+
+### Leakage length of drains (3-10)
+
+D-Settlement writes the drain as a leakage length. For strip and column
+drains (user manual, equation 17.15):
+
+\[
+\lambda^2 = \frac{k_v}{k_h}\,\frac{D_e^2}{8}
+\left( \frac{n^2}{n^2-1} \ln n - \frac{3}{4} + \frac{1}{4 n^2} \right),
+\qquad n = \frac{D_e}{d_w}
+\]
+
+with \(D_e\) = 1.05 or 1.13 times the spacing and
+\(d_w = 2(w+t)/\pi\) for a strip. This is the sink of this model written
+as a length, \(\lambda^2 = (k_v/k_h)\,\mu\,D_e^2/8\), with \(\mu\) without
+smear. Table 3.27 lists \(\lambda\) for \(k_h/k_v\) = 1.3. The script
+takes \(\mu\) from the decay of the pore pressure in a run with drains
+only.
+
+| Case | Drain | n | report [m] | this model [m] | difference [m] | with the short form of \(\mu\) [m] |
+|---|---|---|---|---|---|---|
+| E | column 0.25 m, rectangular, 2.5 m | 11.3 | 1.141 | 1.141 | -0.0002 | 1.134 |
+| F | column 0.25 m, triangular, 2.5 m | 10.5 | 1.038 | 1.038 | -0.0003 | 1.030 |
+| G | strip 0.3 x 0.05 m, rectangular, 3 m | 15.2 | 1.481 | 1.481 | +0.0001 | 1.476 |
+| H | strip 0.3 x 0.05 m, triangular, 3 m | 14.1 | 1.351 | 1.351 | +0.0001 | 1.346 |
+
+The last column is what the model gave before this benchmark was added,
+with Hansbo's short form \(\mu = \ln n - 3/4\). The model now uses the
+full expression (see [Vertical drains](../theory/consolidation.md#vertical-drains)).
+The Rust test computes \(\lambda\) from `Pvd::mu` directly and allows
+0.0006 m.
+
+Only the formula is compared. The head profiles of benchmark 3-10 need a
+water level in the drain and dewatering stages, which this model does not
+have. Cases D and I have a grid type "undetermined" with \(D_e\) equal to
+the spacing.
+
 ## Notes on the differences
 
 - **3-2 and 3-3, reference time.** Section 22.1 of the manual sets the creep
@@ -291,48 +463,58 @@ cases that converged before did not change.
 
 ## Benchmarks that cannot be expressed
 
-The manual has more benchmarks than the ten above. The others were not
-reproduced, for these reasons:
+The manual and the report have more benchmarks than the ones above. The
+others were not reproduced, for these reasons:
 
 | Benchmark | Reason |
 |---|---|
 | 1-1, 1-6, 1-10 (Buisman, rectangular and circular loads) | Other load types and spreading rules than this model has |
 | 1-3, 1-4, 2-3, 2-5, 3-1, 3-7 (NEN-Koppejan) | Model not implemented |
-| 1-5, 2-4 (degree of consolidation) | The manual does not print the layer and its consolidation coefficient |
+| 1-5, 2-4 (degree of consolidation) | NEN-Koppejan soils in the input files; not yet rebuilt with an equivalent elastic soil |
 | 2-1, 2-2 (strip load, final stresses) | Position of the load and initial stresses not printed |
-| 3-4, settlements | The soil of the benchmark is not printed; only its loads could be checked |
 | 3-4 A, B, C, E | Approximate submerging (from the final settlement), not implemented |
+| 3-4 D | NEN-Bjerrum with accurate submerging: possible, not yet done |
 | 3-5, 3-6, 3-13 | Multi-layer stress tables with water loads and load columns specific to MSettle |
-| 3-8, 3-11, 3-12, 3-14, 4-9, 4-10 | Terzaghi consolidation model. Not rebuilt: the benchmarks date from before this model had Terzaghi consolidation, and MSettle applies a degree of consolidation to the drained settlement where this model solves the pore pressure per cell; see [Consolidation and vertical drains](../theory/consolidation.md) |
-| 3-9 A, B | Storage given as a consolidation coefficient, not as a permeability |
-| 3-10 | Drain as a leakage term with a water level in the drain and dewatering stages; this model has the Hansbo sink with an optional vacuum |
+| 3-8 and 3-14, settlements | MSettle and D-Settlement apply a degree of consolidation to the drained settlement where this model solves the pore pressure per cell; only the degree of consolidation is a test, see above |
+| 3-14 b | Sample undrained at both sides; the surface of this model is always drained |
+| 3-11, 3-12, 4-9, 4-10 | Terzaghi with drains, sand walls, dewatering or water loads, and `a` = `b`, which this model rejects |
+| 3-9 A with Darcy, 3-9 B | Darcy with storage from a consolidation coefficient; NEN-Koppejan |
+| 3-10, head profiles | A water level in the drain and dewatering stages; sand walls; verticals outside the drain zone |
 | 3-15, 4-3 to 4-6 | FOSM, maintain profile, fit factors, imaginary surface, initial load: features of MSettle |
-| 4-2, 4-8 | Darcy against Terzaghi; drain input not printed |
+| 4-2 | Darcy from a consolidation coefficient against Terzaghi; not yet rebuilt |
+| 4-8 | The drain is a sand wall |
 | 4-7 | The printed parameters do not reproduce the printed settlements; the conversion set-up is not fully described |
-| 4-11, 4-12 | Approximate submerging; initial stress of the sample not printed |
+| 4-11 | Approximate submerging |
+| 4-12 | Darcy from a consolidation coefficient and preconsolidation by equivalent age |
 | 5-1 | Horizontal displacements, not modelled |
 
-This list is taken from `benchmarks/README.md`. The reasons were not checked
-again against the manual for this page.
+This list is taken from `benchmarks/README.md`. The reasons for the
+benchmarks of the MSettle manual were not checked again against the manual
+for this page; those that changed with the D-Settlement 23.2 report were
+read from the report and the input files.
 
 ## Still open
 
 The benchmarks above cover load spreading, the two constitutive
-formulations in a drained sample, the submergence rule and consolidation
-without drains. They do not cover:
+formulations in a drained sample, the submergence rule with its
+settlement, consolidation without drains in both consolidation models and
+the drain factor. They do not cover:
 
 - a full settlement curve of an embankment with consolidation and creep
   together;
-- vertical drains. D-Settlement solves the drain as a leakage term; this
-  model uses Hansbo's equal-strain sink. This is the part most likely to
-  differ.
+- the head in a drain during dewatering, which D-Settlement models with a
+  water level in the drain.
 
-A comparison of full settlement curves with D-Settlement (Isotache, Darcy,
-natural strain, with and without drains) needs input and output files from
-someone who can run D-Settlement.
+A comparison of full settlement curves with D-Settlement on an embankment
+case has not been made. The tutorials of the D-Settlement user manual are
+the planned cases.
 
 ## References
 
+- Deltares (2023). *D-Settlement. Embankment design and soil settlement
+  prediction. Verification Report*, version 23.2. Deltares, Delft.
+- Deltares (2023). *D-Settlement. Embankment design and soil settlement
+  prediction. User Manual*, version 23.2. Deltares, Delft.
 - Visschedijk, M.A.T. and Trompille, V. (eds.) (2009). *MSettle Version 8.2
   - Embankment Design and Soil Settlement Prediction*. Deltares, Delft.
   <https://repository.tudelft.nl/record/uuid:88aa11df-55a9-4266-89f1-aefb5568dca2>

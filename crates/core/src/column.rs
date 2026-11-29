@@ -250,10 +250,19 @@ impl Pvd {
     }
 
     /// Hansbo's mu at depth z along the drain, for soil with permeability kh.
+    ///
+    /// The full expression of Hansbo (1981) for equal strain with a smear
+    /// zone, not the short form `ln(n/s) + (kh/ks) ln s - 3/4` that it
+    /// tends to for large `n`. Without smear (`s = 1`) it is Barron's
+    /// `n^2/(n^2-1) ln n - (3 n^2 - 1)/(4 n^2)`, which is also the leakage
+    /// length of D-Settlement (benchmark 3-10).
     pub fn mu(&self, z: f64, kh: f64) -> f64 {
         let n = self.de() / self.dw;
         let s = self.ds / self.dw;
-        let mut mu = (n / s).ln() + self.kh_ks * s.ln() - 0.75;
+        let (n2, s2) = (n * n, s * s);
+        let mut mu = n2 / (n2 - 1.0) * ((n / s).ln() + self.kh_ks * s.ln() - 0.75)
+            + s2 / (n2 - 1.0) * (1.0 - s2 / (4.0 * n2))
+            + self.kh_ks / (n2 - 1.0) * ((s2 * s2 - 1.0) / (4.0 * n2) - s2 + 1.0);
         if let Some(qw) = self.qw {
             mu += std::f64::consts::PI * z * (2.0 * self.length - z) * kh / qw;
         }
@@ -1618,6 +1627,56 @@ mod tests {
             let got = recs.last().unwrap().u_avg;
             assert!((got - (1.0 - uh)).abs() < 0.01, "Uh={uh}: {got}");
         }
+    }
+
+    /// `Pvd::mu` against the radial flow solution it stands for, integrated
+    /// numerically: with equal strain the flow through a cylinder of radius
+    /// r is the volume change outside it, `du/dr = (re^2 - r^2)/(2 k r)`
+    /// per unit of `gamma_w * strain rate`, with `k = ks` inside the smear
+    /// zone. The mean of `u` over the soil between drain and outer radius
+    /// is `mu De^2/(8 kh)`. Also the two limits: Barron's expression
+    /// without smear and Hansbo's short form for large n.
+    #[test]
+    fn mu_is_the_mean_of_the_radial_solution() {
+        for (spacing, dw, ds, kh_ks) in [(1.2, 0.066, 0.15, 3.0), (0.5, 0.066, 0.2, 5.0), (2.5, 0.25, 0.25, 1.0)] {
+            let pvd = Pvd {
+                spacing,
+                pattern: DrainPattern::Triangular,
+                dw,
+                ds,
+                kh_ks,
+                qw: None,
+                length: 5.0,
+                t_install: 0.0,
+                vacuum: 0.0,
+            };
+            pvd.validate().unwrap();
+            let (rw, rs, re) = (0.5 * dw, 0.5 * ds, 0.5 * pvd.de());
+            let steps = 200_000;
+            let dr = (re - rw) / steps as f64;
+            let (mut u, mut sum) = (0.0, 0.0);
+            for i in 0..steps {
+                let r = rw + (i as f64 + 0.5) * dr;
+                let k = if r < rs { 1.0 / kh_ks } else { 1.0 };
+                let du = (re * re - r * r) / (2.0 * k * r) * dr;
+                sum += (u + 0.5 * du) * 2.0 * r * dr;
+                u += du;
+            }
+            let numeric = 8.0 * sum / (re * re - rw * rw) / pvd.de().powi(2);
+            let mu = pvd.mu(0.0, 1.0);
+            assert!((mu / numeric - 1.0).abs() < 1e-4, "spacing {spacing}: mu {mu} vs {numeric}");
+
+            let n = pvd.de() / dw;
+            if ds == dw {
+                let barron = n * n / (n * n - 1.0) * n.ln() - (3.0 * n * n - 1.0) / (4.0 * n * n);
+                assert!((mu - barron).abs() < 1e-12, "{mu} vs {barron}");
+            }
+        }
+        // large n: the short form
+        let wide =
+            Pvd { spacing: 200.0, pattern: DrainPattern::Square, dw: 0.05, ds: 0.1, kh_ks: 2.0, qw: None, length: 5.0, t_install: 0.0, vacuum: 0.0 };
+        let short = (wide.de() / 0.1).ln() + 2.0 * 2.0f64.ln() - 0.75;
+        assert!((wide.mu(0.0, 1.0) - short).abs() < 1e-5);
     }
 
     /// Drained creep at s' = s'p follows eps = c ln(1 + t/tau0).

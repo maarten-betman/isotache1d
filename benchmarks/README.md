@@ -42,9 +42,9 @@ of the benchmarks was available, only the tables of the report.
 | 3-4 F | 23.2, Table 3.6 | Settlement with accurate submerging, abc-isotache, drained clay of 1 m, at 100, 2000 and 10000 days | 0.412, 0.641, 0.654 m (D-Settlement: 0.413, 0.642, 0.654) | 0.412, 0.642, 0.657 m | at most 0.003 m |
 | 3-8 b | 23.2, Table 3.22 | Terzaghi consolidation, 20 mm sample drained at both sides, degree of consolidation at 0.95, 9.66 and 80 days | 16.16, 51.47, 98.86 % | 16.16, 51.46, 98.86 % | at most 0.01 % |
 | 3-14 a | 23.2, Table 3.48 | Same, drained at one side, at 0.1, 0.95, 9.66 and 80 days | 2.62, 8.08, 25.77, 72.08 % | 2.62, 8.08, 25.77, 72.08 % | none at the table's precision |
-| 3-9 A | 23.2, Table 3.23 | Terzaghi consolidation with cv = 0.0002 m2/s, head in mid-layer at 0.944, 2.82, 4.65 days | 18.40, 13.83, 11.75 m | 18.40, 13.83, 11.76 m | at most 0.003 m |
-| 4-1 | 23.2, Table 4.1 | Settlement of that case with Terzaghi consolidation at 0.94, 4.65, 31.21 and 100 days | 0.0087, 0.0169, 0.0191, 0.0191 m | 0.0088, 0.0170, 0.0191, 0.0191 m | +1.4 %, +0.6 %, none, none: see the notes |
-| 3-10 | 23.2, Table 3.27 | Leakage length of strip and column drains, cases E to H | 1.141, 1.038, 1.481, 1.351 m | 1.134, 1.030, 1.476, 1.346 m | -0.3 to -0.7 %: see the notes |
+| 3-9 A | 23.2, Table 3.23 | Terzaghi consolidation with cv = 0.0002 m2/s, head in mid-layer at 0.944, 2.82, 4.65 days | 18.40, 13.83, 11.75 m | 18.40, 13.83, 11.76 m | at most 0.006 m |
+| 4-1 | 23.2, Table 4.1 | Settlement of that case with Terzaghi consolidation at 0.94, 4.65, 31.21 and 100 days | 0.0087, 0.0169, 0.0191, 0.0191 m | 0.0088, 0.0170, 0.0191, 0.0191 m | +1.5 %, +0.6 %, none, none: see the notes |
+| 3-10 | 23.2, Table 3.27 | Leakage length of strip and column drains, cases E to H | 1.141, 1.038, 1.481, 1.351 m | 1.141, 1.038, 1.481, 1.351 m | at most 0.0003 m |
 
 ## Notes on the differences
 
@@ -108,12 +108,12 @@ of the benchmarks was available, only the tables of the report.
   length, `lambda^2 = (kv/kh) De^2 mu / 8`, with
   `mu = n^2/(n^2-1) ln n - 3/4 + 1/(4 n^2)`, `n = De/dw`,
   `De = 1.05 D` or `1.13 D` and `dw = 2 (w + t)/pi` for a strip. That is
-  the sink of this model, `8 kh/(gamma_w mu De^2)`, with one difference:
-  this model uses Hansbo's short form `mu = ln n - 3/4`. The full
-  expression reproduces the table to its last digit; the short form gives
-  a leakage length 0.3 to 0.7 % shorter for these cases (n = 10.5 to 15),
-  which is a slightly faster drain. For n above 20 the difference in `mu`
-  is below 0.4 %. Only the formula is compared. The head profiles of the
+  the sink of this model, `8 kh/(gamma_w mu De^2)`. When the benchmark was
+  added this model had Hansbo's short form `mu = ln n - 3/4`, which gave a
+  leakage length 0.3 to 0.7 % shorter for these cases (n = 10.5 to 15).
+  `Pvd::mu` was then changed to the full expression of Hansbo (1981), with
+  smear; without smear it is the expression above and the table is
+  reproduced to its last digit. Only the formula is compared. The head profiles of the
   benchmark need a water level in the drain and dewatering stages.
 
 ## What this benchmark changed in the code
@@ -157,4 +157,4 @@ case. The output files of the D-Settlement tutorials (settlement and head
 per time step) are available to the owner; the comparison is step 3 of
 WP11 in `PLAN.md`. The drain formulation is closer than was assumed here
 before: see the note on benchmark 3-10. What differs is the head in the
-drain during dewatering and the short form of `mu`.
+drain during dewatering.

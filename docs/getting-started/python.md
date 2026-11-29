@@ -45,12 +45,12 @@ print(res.u_avg[i])
 
 ```
 6
-[1.675 2.561 2.677 2.845]
-[14.249  1.736  0.274  0.018]
+[1.674 2.561 2.677 2.845]
+[14.261  1.74   0.275  0.018]
 ```
 
-At x = 0 the settlement is 1.675 m at 90 days and 2.845 m at 10 000 days.
-At 90 days 14.2 kPa of excess pore pressure is left from stage 1. The value
+At x = 0 the settlement is 1.674 m at 90 days and 2.845 m at 10 000 days.
+At 90 days 14.3 kPa of excess pore pressure is left from stage 1. The value
 at 90 days does not contain stage 2, which starts at that time.
 
 The settlement trough at the last output time:
@@ -81,7 +81,7 @@ print(ts["settlement"][-1])
 ['t', 'settlement', 'u_avg', 'u_max']
 (159,)
 [0.    0.01  0.021 0.035]
-2.844625958693981
+2.844624289814761
 ```
 
 `profile(ix, it)` returns all cells of one vertical at one output time,
@@ -97,7 +97,7 @@ print(prof["u"].max(), prof["z0"][prof["u"].argmax()])
 ```
 ['z0', 'depth', 'u', 'sig_eff', 'eps', 'eps_vp']
 (100,)
-3.206483222213742 5.15
+3.213784146246576 5.15
 ```
 
 There are 100 cells of 0.1 m. At 365 days the largest excess pore pressure
@@ -118,8 +118,8 @@ print(col.u_max.max(), col.t[col.u_max.argmax()])
 
 ```
 ColumnResult(x=0, 113 time steps)
-365.0 2.5619939574222688
-62.36037747145836 90.01
+365.0 2.561921888127944
+62.379339941314456 90.01
 ```
 
 The largest excess pore pressure, 62.4 kPa, occurs at 90.01 days. That is
