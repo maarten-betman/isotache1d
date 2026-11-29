@@ -16,7 +16,7 @@ that cite an entry are listed after it.
   Cited in: [Creep during consolidation: Osaka Bay clay in three thicknesses](validation/osaka-thickness.md)
 
 - Bjerrum, L. (1967). Engineering geology of Norwegian normally-consolidated marine clays as related to settlements of buildings. Géotechnique 17(2), 83-118.  
-  Cited in: [Compression and creep](theory/constitutive.md)
+  Cited in: [Compression and creep](theory/constitutive.md), [Undrained shear strength](theory/strength.md)
 
 - Boussinesq, J. (1885). *Application des potentiels à l'étude de l'équilibre et du mouvement des solides élastiques*. Gauthier-Villars, Paris.  
   Cited in: [Loads, stress distribution and submergence](theory/loads.md)
@@ -58,7 +58,7 @@ that cite an entry are listed after it.
   Cited in: [Bloemendalerpolder test embankments](validation/bloemendalerpolder.md)
 
 - Deltares (2023). *D-Settlement. Embankment design and soil settlement prediction. Verification Report*, version 23.2. Deltares, Delft.  
-  Cited in: [Consolidation and vertical drains](theory/consolidation.md), [D-Settlement tutorial 1: building site preparation](validation/dsettlement-tutorial-1.md), [D-Settlement tutorial 2: embankment with vertical drains](validation/dsettlement-tutorial-2.md), [MSettle manual benchmarks](validation/msettle.md)
+  Cited in: [Consolidation and vertical drains](theory/consolidation.md), [D-Settlement tutorial 1: building site preparation](validation/dsettlement-tutorial-1.md), [D-Settlement tutorial 2: embankment with vertical drains](validation/dsettlement-tutorial-2.md), [D-Settlement tutorial 3: settlement plate fit](validation/dsettlement-tutorial-3.md), [D-Settlement tutorial 4: ground improvement](validation/dsettlement-tutorial-4.md), [MSettle manual benchmarks](validation/msettle.md)
 
 - Den Haan, E.J. (1992). The formulation of virgin compression of soils. Géotechnique 42(3), 465-483.  
   Cited in: [Compression and creep](theory/constitutive.md)
@@ -126,8 +126,14 @@ that cite an entry are listed after it.
 - Koppejan, A.W. (1948). A formula combining the Terzaghi load compression relationship and the Buisman secular time effect. Proceedings of the 2nd International Conference on Soil Mechanics and Foundation Engineering, Rotterdam, 32-37.  
   Cited in: [Compression and creep](theory/constitutive.md)
 
+- Ladd, C.C. and Foott, R. (1974). New design procedure for stability of soft clays. Journal of the Geotechnical Engineering Division, ASCE, 100(GT7), 763-786. Not opened.  
+  Cited in: [Undrained shear strength](theory/strength.md)
+
 - Ladd, C.C., Foott, R., Ishihara, K., Schlosser, F. and Poulos, H.G. (1977). Stress-deformation and strength characteristics. State-of-the-art report. Proceedings of the 9th International Conference on Soil Mechanics and Foundation Engineering, Tokyo, Vol. 2, 421-494.  
   Cited in: [Compression and creep](theory/constitutive.md)
+
+- Ladd, C.C. (1991). Stability evaluation during staged construction. Journal of Geotechnical Engineering, ASCE, 117(4), 540-615. Not opened.  
+  Cited in: [Undrained shear strength](theory/strength.md)
 
 - Larsson, R. (1986). *Consolidation of soft soils.* Swedish Geotechnical Institute, Report No. 29, Linköping. (Not accessible in this session.)  
   Cited in: [Skå-Edeby test field: sand drains at three spacings](validation/ska-edeby.md), [Väsby test fill (Lilla Mellösa), 57 years without drains](validation/vasby.md)
@@ -152,6 +158,9 @@ that cite an entry are listed after it.
 
 - Marsaglia, G. (2003). Xorshift RNGs. *Journal of Statistical Software*, 8(14), 1-6.  
   Cited in: [Calibration and Monte Carlo](theory/probabilistic.md)
+
+- Mesri, G. (1975). Discussion of "New design procedure for stability of soft clays". Journal of the Geotechnical Engineering Division, ASCE, 101(GT4), 409-412. Not opened.  
+  Cited in: [Undrained shear strength](theory/strength.md)
 
 - Mesri, G. and Godlewski, P.M. (1977). Time- and stress-compressibility interrelationship. Journal of the Geotechnical Engineering Division, ASCE, 103(GT5), 417-430.  
   Cited in: [Compression and creep](theory/constitutive.md)

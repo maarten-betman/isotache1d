@@ -6,7 +6,7 @@ Stop and ask the owner at the points marked **ASK**.
 
 ## Current state
 
-Working and tested (172 Rust tests, 11 Python tests):
+Working and tested (181 Rust tests, 12 Python tests):
 
 - Multilayer 1D consolidation with abc-isotache creep, natural or linear strain
 - NEN-Bjerrum parameters (linear strain) through `trait Constitutive` (WP4)
@@ -26,6 +26,7 @@ Working and tested (172 Rust tests, 11 Python tests):
   verification report (WP11 step 1), see `benchmarks/README.md`
 - Terzaghi consolidation with `cv` and `ch` as a second consolidation model
   (WP10, issue 46)
+- Undrained shear strength per cell from SHANSEP, as output (WP12, issue 53)
 
 Known gaps: no comparison of full settlement curves with D-Settlement on a
 real case (needs files from the owner). No MSettle or D-Settlement result
@@ -679,10 +680,49 @@ What the files settle:
 Order: step 1, then the documentation of step 1, then 2.1 and 2.2,
 tutorial 1, then the rest of step 2 as decided, tutorials 2 and 3.
 
+## WP12 Undrained shear strength (done)
+
+GitHub issue 53. Staged construction is designed on strength gain; the
+model has the effective stress per cell and time, so it can give the
+strength that belongs to it. It still does not check stability.
+
+Design:
+- `Shansep { s, m }` on `Soil` (optional): `su = s * sig_eff^(1-m) *
+  sig_yield^m`. Output only, in `CellState` (`sig_yield`, `su`); nothing in
+  the solver reads it. Input: `soil.shansep = { s, m }`,
+  `settings.yield_stress`; the Python dict has the same keys.
+- Yield stress, decided by the owner on 2026-11-29: `YieldStress::MaxStress`
+  (default) is the largest effective stress of the converged steps, at
+  least `sigp0`; `YieldStress::Isotache` is the larger of that and
+  `sigp0 * exp(eps_vp/(b-a))`. `Cell.sig_eff_max` is the one new state.
+- Limits: `s > 0`, `0 < m <= 1` (`m = 1` is Mesri's `su = S * sigp`).
+- Profile files and the Python `profile()` get `sig_yield` and `su` only
+  when a soil has `shansep`; without it all output is byte for byte as
+  before.
+- Not in Monte Carlo or the fit (the draws of convention 10 stay).
+
+Tests: `crates/core/tests/shear_strength.rs` (closed forms: after
+consolidation, below the yield stress, during consolidation against the
+Terzaghi series, unloading, ageing with the isotache yield stress, and no
+change of the calculation), a validation rule, a CLI test and a Python
+test. Docs: `docs/theory/strength.md` with `docs/scripts/strength_figures.py`.
+
+Found while building: below the yield stress the gain per kPa is
+`S (1-m) OCR^m`, which is more than `S` for an OCR above `(1/(1-m))^(1/m)`
+(7.5 for m = 0.8). With `pop` the top cells are in that range. The page
+says so.
+
+Not done:
+- A measured initial strength (`su0` profile plus the computed gain).
+- Comparison with measured strength gain. Larsson and Mattsson (2003), SGI
+  Report 63, is in the references as not opened; by its title it covers
+  Lilla Mellösa and Skå-Edeby.
+- `S` and `m` in Monte Carlo and the fit.
+
 ## Order and dependencies
 
 WP0 -> WP1 -> WP2 -> WP3 -> WP4 -> WP5 -> WP6 -> WP7. WP8 can start any time
-after WP3 once reference data is available. WP10 was done after WP9. WP11 follows WP10 (it uses the Terzaghi model). WP1 and WP2 change results of
+after WP3 once reference data is available. WP10 was done after WP9. WP11 follows WP10 (it uses the Terzaghi model). WP12 is independent of WP11. WP1 and WP2 change results of
 real cases the most; WP3 is the largest refactor.
 
 ## Later, not planned in detail

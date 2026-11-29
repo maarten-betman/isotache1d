@@ -21,6 +21,6 @@ pub mod section;
 pub use column::*;
 pub use error::Error;
 pub use load::{Fill, StripLoad};
-pub use material::{AbcIsotache, Constitutive, Increment, Material, MaterialState, NenBjerrum};
+pub use material::{AbcIsotache, Constitutive, Increment, Material, MaterialState, NenBjerrum, Shansep};
 pub use montecarlo::{monte_carlo, McResult, MonteCarlo, Percentiles, Variation};
 pub use section::{DarcyFromCv, DrainZone, Section, SectionLayer, SectionResult};

@@ -34,7 +34,8 @@ Cargo workspace.
 - `crates/core` (`isotache1d`): the model, no third-party dependencies
   - `src/column.rs`   one vertical: soil cells, Newton solver, time loop; the
     consolidation model (`Consolidation::{Darcy, Terzaghi}`, `step_terzaghi`)
-  - `src/material.rs` constitutive models behind `trait Constitutive`, held in the `Material` enum
+  - `src/material.rs` constitutive models behind `trait Constitutive`, held in the `Material` enum;
+    `Shansep` (undrained shear strength, output only)
   - `src/load.rs`     strip loads and stress distribution with depth
   - `src/section.rs`  cross-section geometry, builds and runs the verticals;
     `darcy_from_cv` (kv, kh, ck for a given cv, D-Settlement's rule)
@@ -45,7 +46,8 @@ Cargo workspace.
     the Terzaghi consolidation model against closed forms (`terzaghi_model.rs`),
     the reference time and the equivalent age (`reference_time.rs`),
     the conversion from cv to Darcy parameters (`darcy_from_cv.rs`),
-    the piezometric level per layer (`piezometric_head.rs`)
+    the piezometric level per layer (`piezometric_head.rs`),
+    the undrained shear strength (`shear_strength.rs`)
 - `crates/fit` (`isotache-fit`): calibration on settlement plates, no third-party dependencies
   - `src/lm.rs`       Levenberg-Marquardt with bounds, finite-difference Jacobian
   - `src/lib.rs`      fit parameters per soil, residuals, `fit()`
@@ -199,13 +201,25 @@ upwards. Compression and settlement are positive.
     - Darcy results are bit-for-bit unchanged by the existence of this
       model.
 
+12. **Undrained shear strength** (`Soil.shansep`, off by default) is
+    output only: `su = s * sig_eff^(1-m) * sig_yield^m` in `CellState`.
+    Nothing in the solver may read `su`, `sig_yield` or
+    `Cell.sig_eff_max`. `sig_eff_max` is updated only when a step is
+    committed (see 3). The yield stress is `max(sigp0, sig_eff_max)`
+    (`YieldStress::MaxStress`, default) or the larger of that and
+    `sigp0 * exp(eps_vp/(b-a))` (`YieldStress::Isotache`), so OCR is never
+    below 1. `su` at an output time is interpolated like the other cell
+    values. The profile files and the Python `profile()` get the two
+    columns only when a soil has `shansep`; without it results and files
+    are bit-for-bit as before. Not part of Monte Carlo (see 10) or the fit.
+
 ## Rules for changes
 
 - Every new feature needs a test against a closed-form solution or an
   independent numerical check, not only a regression number.
 - The verification tests (`terzaghi`, `terzaghi_profile`, `olson_ramp`, `submerged_fill`,
   `submerged_crust`, `hansbo`, `mu_is_the_mean_of_the_radial_solution`, `ck_on_natural_strain_sets_the_late_decay_rate`, `creep`, `nen_bjerrum_creep`, the `bm*` tests in `msettle_benchmarks.rs`, the `load` tests, `wide_load_matches_1d`,
-  the tests in `terzaghi_model.rs`, `reference_time.rs`, `darcy_from_cv.rs` and `piezometric_head.rs`) keep their tolerances. If one fails, the change is
+  the tests in `terzaghi_model.rs`, `reference_time.rs`, `darcy_from_cv.rs`, `piezometric_head.rs` and `shear_strength.rs`) keep their tolerances. If one fails, the change is
   wrong; do not loosen the tolerance.
 - The solver core (`column.rs`, `load.rs`) stays free of third-party
   dependencies. Dependencies are allowed in I/O, CLI and binding crates.

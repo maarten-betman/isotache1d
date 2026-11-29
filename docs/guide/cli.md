@@ -112,6 +112,11 @@ One row per cell, top to bottom.
 | `sig_eff_kPa` | kPa | vertical effective stress |
 | `eps` | - | total strain in the strain measure of the case |
 | `eps_vp` | - | creep part of the strain |
+| `sig_yield_kPa` | kPa | yield stress, see `settings.yield_stress` |
+| `su_kPa` | kPa | undrained shear strength; empty for a soil without `shansep` |
+
+The last two columns are only written when a soil of the case has
+`shansep`. See [Undrained shear strength](../theory/strength.md).
 
 With `strain = "linear"` the geometry in the flow terms stays fixed, but
 `depth_m` still follows the settlement.

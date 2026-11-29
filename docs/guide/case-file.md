@@ -81,6 +81,7 @@ of the soil.
 | `submergence` | bool | | `false` | |
 | `ck_natural_strain` | bool | | `false` | `consolidation = "darcy"` only |
 | `tau0` | float | day | 1.0 | positive |
+| `yield_stress` | `"max-stress"` or `"isotache"` | | `"max-stress"` | only used for soils with `shansep` |
 
 - **`strain`**. With `"natural"` the strain is \( \ln(h_0/h) \) and the
   flow terms use the deformed cell thickness. With `"linear"` the strain is
@@ -127,6 +128,16 @@ of the soil.
   water table lose weight when they settle below it. Only loads with a
   `fill` table can submerge. See
   [Loads, stress distribution and submergence](../theory/loads.md).
+- **`yield_stress`**. The yield stress in the undrained shear strength of
+  soils with `shansep`. It never changes the settlement.
+    - `"max-stress"`: the largest effective stress the cell has had, and at
+      least its preconsolidation stress at the start.
+    - `"isotache"`: also at least the preconsolidation stress on the
+      reference isotache, which grows with creep. This gives a higher
+      strength; use it only when the strength ratio was derived in the
+      same way.
+
+    See [Undrained shear strength](../theory/strength.md).
 
 ```toml
 [settings]
@@ -154,6 +165,7 @@ One table per soil. A soil is used by naming it in a `[[layer]]`.
 | `pop` | float | kPa | see below | not negative |
 | `ocr` | float | - | see below | >= 1 |
 | `t_age` | float | day | see below | >= `settings.tau0`; needs `c` or `c_alpha` > 0 |
+| `shansep` | table | | none | keys `s` (positive) and `m` (above 0, at most 1); see below |
 | `variation` | table | | none | see below |
 
 **Unit weights.** `gamma_unsat` applies above the water table, `gamma_sat`
@@ -291,6 +303,23 @@ kv = 1e-4
 kh = 1e-4
 ck = 0.5
 ocr = 1.3
+```
+
+**Undrained shear strength.** `shansep = { s = 0.25, m = 0.8 }` adds the
+undrained shear strength \( s_u = S\,\sigma'\,\text{OCR}^m \) of this soil
+to the cell profiles, with `s` the strength ratio of the normally
+consolidated soil and `m` the exponent. Both keys are required. The
+strength is output only and changes no other result. When at least one
+soil has `shansep`, the profile files get the columns `sig_yield_kPa` and
+`su_kPa`; `su_kPa` is empty for the cells of a soil without it. `mc` and
+`fit` ignore the key. See
+[Undrained shear strength](../theory/strength.md).
+
+```toml
+[[soil]]
+name = "clay"
+# ... unit weights, compression and flow parameters, pop
+shansep = { s = 0.25, m = 0.8 }
 ```
 
 ### variation

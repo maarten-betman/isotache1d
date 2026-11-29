@@ -572,3 +572,20 @@ fn head_base_is_checked() {
     s.layers[1].head_base = Some(s.phreatic_level);
     assert_eq!(s.validate(), Ok(()));
 }
+
+#[test]
+fn shansep_parameters_are_checked() {
+    use isotache1d::Shansep;
+    let set = |s: f64, m: f64| move |sec: &mut Section| sec.layers[0].soil.shansep = Some(Shansep { s, m });
+    rejected("shansep s must be positive", set(0.0, 0.8));
+    rejected("shansep s must be positive", set(-0.25, 0.8));
+    rejected("shansep s must be positive", set(f64::NAN, 0.8));
+    rejected("shansep s must be positive", set(f64::INFINITY, 0.8));
+    rejected("shansep m must be above 0 and at most 1", set(0.25, 0.0));
+    rejected("shansep m must be above 0 and at most 1", set(0.25, 1.01));
+    rejected("shansep m must be above 0 and at most 1", set(0.25, f64::NAN));
+    // m = 1 is Mesri's su = S * yield stress
+    let mut ok = example_section();
+    set(0.22, 1.0)(&mut ok);
+    assert_eq!(ok.validate(), Ok(()));
+}

@@ -29,7 +29,9 @@ spread of the strip loads with depth. Everything else is one-dimensional.
 - **No stability.** The model does not check bearing capacity or slope
   stability. It computes a settlement for any load, also for one that the
   soil cannot carry. Check the stability of every load stage with other
-  tools.
+  tools. The undrained shear strength that the model can write (see
+  [Undrained shear strength](#undrained-shear-strength)) is input for
+  such a check, not the check itself.
 - **No horizontal displacements.** Lateral movement of the toe, loads on
   piles and movement of nearby structures cannot be derived.
 - **No horizontal flow between verticals.** Excess pore pressure dissipates
@@ -86,7 +88,8 @@ spread of the strip loads with depth. Everything else is one-dimensional.
   when the effective stress drops. There is no viscoplastic swelling, no
   hysteresis and no change of `a` on reloading. The preconsolidation
   stress is not a separate state that is updated; the creep strain is the
-  only memory. Preloading with surcharge removal is computed, and
+  only memory. (The largest effective stress is kept per cell, but only
+  for the undrained shear strength.) Preloading with surcharge removal is computed, and
   benchmarks 3-2 and 3-3 of the MSettle manual (an oedometer test with one
   unloading and reloading) are reproduced, but the settlement after
   unloading depends on a model feature that has had little checking
@@ -100,6 +103,32 @@ spread of the strip loads with depth. Everything else is one-dimensional.
   0.001 kPa. Cells at the surface with the water table at the surface
   start near this floor; their strains are very large and sensitive to
   POP.
+
+## Undrained shear strength
+
+Soils with `shansep` get an undrained shear strength in the cell profiles.
+See [Undrained shear strength](../theory/strength.md).
+
+- **Output only.** The strength does not limit the load and does not
+  change the settlement.
+- **SHANSEP on the vertical effective stress of a 1D vertical.** One
+  strength per cell, for one mode of shearing. No rotation of principal
+  stresses under a slope and no pore pressure from shearing. The strength
+  during consolidation is as good as the computed excess pore pressure.
+- **The yield stress is a choice.** The isotache model has no single yield
+  stress. The default, the largest effective stress so far, gives no
+  strength from ageing. `yield_stress = "isotache"` does, and gave a 25 %
+  higher strength in the example of the theory page. Which one is right
+  depends on how the strength ratio was derived.
+- **High OCR is an extrapolation.** Close to the surface a `pop` gives a
+  very high OCR, outside the range for which SHANSEP parameters are
+  measured.
+- **No measured initial strength.** The start is the relation itself. To
+  use a measured profile, add the computed gain since \( t = 0 \) to it.
+- **Not in Monte Carlo or the fit.** The strength parameters do not vary
+  and cannot be fitted; `mc` reports settlement only.
+- **Not compared with measurements.** The strength is checked against
+  closed forms only.
 
 ## Flow and drains
 

@@ -37,7 +37,7 @@
 
 use crate::error::{non_negative, positive, require, Error};
 use crate::load::{Fill, StripLoad};
-use crate::material::{Constitutive, Increment, Material, MaterialState};
+use crate::material::{Constitutive, Increment, Material, MaterialState, Shansep};
 
 pub const GAMMA_W: f64 = 9.81;
 const SE_MIN: f64 = 1e-3; // lower bound on effective stress [kPa]
@@ -63,6 +63,19 @@ pub enum Consolidation {
     /// a constant coefficient of consolidation `cv` (`ch` towards drains)
     /// per soil. The strain does not feed back into the pore pressure.
     Terzaghi,
+}
+
+/// The yield stress in the undrained shear strength (`Shansep`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum YieldStress {
+    /// The largest vertical effective stress the cell has had, and at
+    /// least its initial preconsolidation stress.
+    #[default]
+    MaxStress,
+    /// The larger of `MaxStress` and the preconsolidation stress on the
+    /// reference isotache, `sigp0 * exp(eps_vp/(b - a))`: creep at constant
+    /// stress (ageing) then raises the yield stress.
+    Isotache,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -132,6 +145,9 @@ pub struct Soil {
     /// optional permeability-strain modulus: k = k0 * 10^(-eps/ck); Darcy only
     pub ck: Option<f64>,
     pub precon: Precon,
+    /// optional: parameters of the undrained shear strength, which is then
+    /// part of the cell profiles (`CellState::su`)
+    pub shansep: Option<Shansep>,
 }
 
 impl Soil {
@@ -178,6 +194,9 @@ impl Soil {
         })?;
         if let Some(ck) = self.ck {
             require(positive(ck), || format!("soil '{name}': ck must be positive, got {ck}"))?;
+        }
+        if let Some(shansep) = &self.shansep {
+            shansep.validate(name)?;
         }
         match self.precon {
             Precon::Ocr(ocr) => {
@@ -419,8 +438,11 @@ pub struct Cell {
     pub gamma_sat: f64,
     /// part of `h0` that starts above the water table
     pub dry0: f64,
+    pub shansep: Option<Shansep>,
     // state
     pub sig_eff: f64,
+    /// largest `sig_eff` of the committed steps, the initial one included
+    pub sig_eff_max: f64,
     pub eps: f64,
     pub eps_vp: f64,
     pub u: f64,
@@ -435,6 +457,26 @@ impl Cell {
     fn increment(&self, se: f64, dt: f64, tau0: f64) -> Increment {
         let state = MaterialState { sig_eff: self.sig_eff, sigp0: self.sigp0, eps_vp: self.eps_vp };
         self.material.increment(&state, se, dt, tau0)
+    }
+
+    /// Yield stress [kPa]: the largest effective stress so far, at least
+    /// the initial preconsolidation stress. With `YieldStress::Isotache`
+    /// also at least the preconsolidation stress on the reference isotache.
+    pub fn sig_yield(&self, rule: YieldStress) -> f64 {
+        let max_stress = self.sigp0.max(self.sig_eff_max);
+        match rule {
+            YieldStress::MaxStress => max_stress,
+            YieldStress::Isotache => max_stress.max(self.material.sigp_reference(self.sigp0, self.eps_vp)),
+        }
+    }
+
+    /// Store the state at the end of a converged step.
+    fn commit(&mut self, se: f64, inc: &Increment, u: f64) {
+        self.eps += inc.de;
+        self.eps_vp += inc.dvp;
+        self.sig_eff = se;
+        self.sig_eff_max = self.sig_eff_max.max(se);
+        self.u = u;
     }
 
     /// Factor on the permeability at strain `eps`: `10^(-eps/ck)`. With
@@ -465,6 +507,10 @@ pub struct CellState {
     pub eps: f64,
     /// creep part of the strain
     pub eps_vp: f64,
+    /// yield stress [kPa], see `YieldStress`
+    pub sig_yield: f64,
+    /// undrained shear strength [kPa]; `None` for a soil without `shansep`
+    pub su: Option<f64>,
 }
 
 /// State of all cells of a vertical at time `t`, top to bottom.
@@ -491,6 +537,8 @@ impl Profile {
                 sig_eff: mix(a.sig_eff, b.sig_eff),
                 eps: mix(a.eps, b.eps),
                 eps_vp: mix(a.eps_vp, b.eps_vp),
+                sig_yield: mix(a.sig_yield, b.sig_yield),
+                su: a.su.zip(b.su).map(|(a, b)| mix(a, b)),
             })
             .collect();
         Profile { t, cells }
@@ -685,6 +733,9 @@ pub struct Model {
     /// default. No effect with natural strain (the strain is natural
     /// already) or without `ck`. Darcy only.
     pub ck_natural_strain: bool,
+    /// Which yield stress the undrained shear strength uses. Only read for
+    /// soils with `shansep`; it never changes the settlement.
+    pub yield_stress: YieldStress,
     /// Consolidation model. Set by `new` (Darcy) or `with_consolidation`;
     /// the soils are checked for it there, so do not change it afterwards.
     pub consolidation: Consolidation,
@@ -834,7 +885,9 @@ impl Model {
                     gamma_unsat: s.gamma_unsat,
                     gamma_sat: s.gamma_sat,
                     dry0: (phreatic - (z - 0.5 * h)).clamp(0.0, h),
+                    shansep: s.shansep,
                     sig_eff: se,
+                    sig_eff_max: se,
                     eps: 0.0,
                     eps_vp: 0.0,
                     u: 0.0,
@@ -856,6 +909,7 @@ impl Model {
             phreatic,
             submergence: false,
             ck_natural_strain: false,
+            yield_stress: YieldStress::MaxStress,
             consolidation,
         })
     }
@@ -1069,7 +1123,17 @@ impl Model {
                 let h = self.thickness(c.h0, c.eps);
                 let depth = top + 0.5 * h;
                 top += h;
-                CellState { z0: c.z0, depth, u: c.u, sig_eff: c.sig_eff, eps: c.eps, eps_vp: c.eps_vp }
+                let sig_yield = c.sig_yield(self.yield_stress);
+                CellState {
+                    z0: c.z0,
+                    depth,
+                    u: c.u,
+                    sig_eff: c.sig_eff,
+                    eps: c.eps,
+                    eps_vp: c.eps_vp,
+                    sig_yield,
+                    su: c.shansep.map(|p| p.su(c.sig_eff, sig_yield)),
+                }
             })
             .collect();
         Profile { t, cells }
@@ -1251,10 +1315,7 @@ impl Model {
                     let c = &mut self.cells[i];
                     let s = (c.sig_tot0 + dsig[i] - c.u_hydro - u[i]).max(SE_MIN);
                     let inc = c.increment(s, dt, self.tau0);
-                    c.eps += inc.de;
-                    c.eps_vp += inc.dvp;
-                    c.sig_eff = s;
-                    c.u = u[i];
+                    c.commit(s, &inc, u[i]);
                 }
                 return Ok(it);
             }
@@ -1397,10 +1458,7 @@ impl Model {
         for ((c, &ui), &ds) in self.cells.iter_mut().zip(u).zip(dsig) {
             let s = (c.sig_tot0 + ds - c.u_hydro - ui).max(SE_MIN);
             let inc = c.increment(s, dt, tau0);
-            c.eps += inc.de;
-            c.eps_vp += inc.dvp;
-            c.sig_eff = s;
-            c.u = ui;
+            c.commit(s, &inc, ui);
             c.dsig = ds;
         }
     }
@@ -1534,6 +1592,7 @@ mod tests {
             ch: None,
             ck: None,
             precon: Precon::Ocr(ocr),
+            shansep: None,
         }
     }
 

@@ -381,3 +381,59 @@ fn binary_reports_errors_without_panicking() {
     assert!(ok.status.success() && String::from_utf8_lossy(&ok.stdout).contains("ok (2 layers, 2 loads"));
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// `shansep` on a soil and `settings.yield_stress` reach the model, and
+/// the profile files then have the two strength columns: the yield stress
+/// for every cell, the strength only for the soil with `shansep`. The
+/// settlement does not change.
+#[test]
+fn shansep_keys() {
+    let text = example_text().replace("dz = 0.1", "dz = 0.5");
+    let with = text.replacen("name = \"peat\"", "name = \"peat\"\nshansep = { s = 0.3, m = 0.8 }", 1);
+    assert_ne!(text, with, "the example changed; adapt this test");
+    let run = |text: &str| {
+        let mut case = Case::from_toml(text).unwrap();
+        case.xs = vec![0.0];
+        case.times = vec![1000.0];
+        let res = case.run().unwrap();
+        (case, res)
+    };
+    let (plain_case, plain) = run(&text);
+    let (case, res) = run(&with);
+    assert!(plain_case.section.layers.iter().all(|l| l.soil.shansep.is_none()));
+    assert_eq!(case.section.layers[0].soil.shansep, Some(isotache1d::Shansep { s: 0.3, m: 0.8 }));
+    assert_eq!(case.section.yield_stress, isotache1d::YieldStress::MaxStress);
+    assert_eq!(plain.settlement, res.settlement);
+
+    let dir = scratch("shansep");
+    output::write_all(&dir, &res).unwrap();
+    let profile = std::fs::read_to_string(dir.join("profile_x0_t1000.csv")).unwrap();
+    let mut lines = profile.lines();
+    assert_eq!(lines.next().unwrap(), "z0_m,depth_m,u_kPa,sig_eff_kPa,eps,eps_vp,sig_yield_kPa,su_kPa");
+    let rows: Vec<Vec<&str>> = lines.map(|l| l.split(',').collect()).collect();
+    let cells = &res.profiles[0][0].cells;
+    assert_eq!(rows.len(), cells.len());
+    for (row, cell) in rows.iter().zip(cells) {
+        assert_eq!(row.len(), 8);
+        assert!((row[6].parse::<f64>().unwrap() - cell.sig_yield).abs() < 1e-3);
+        match cell.su {
+            Some(su) => assert!((row[7].parse::<f64>().unwrap() - su).abs() < 1e-3),
+            None => assert_eq!(row[7], ""),
+        }
+    }
+    // peat on top with a strength, clay below without
+    assert!(cells[0].su.is_some() && cells.last().unwrap().su.is_none());
+    std::fs::remove_dir_all(&dir).unwrap();
+
+    // the isotache yield stress is at least the default one, and higher after creep
+    let aged = run(&with.replace("dz = 0.5", "dz = 0.5\nyield_stress = \"isotache\"")).1;
+    assert_eq!(plain.settlement, aged.settlement);
+    let pairs = || cells.iter().zip(&aged.profiles[0][0].cells);
+    assert!(pairs().all(|(a, b)| b.sig_yield >= a.sig_yield));
+    assert!(pairs().any(|(a, b)| b.su > a.su));
+
+    expect_invalid(&with.replace("s = 0.3", "s = 0.0"), "shansep s must be positive");
+    expect_invalid(&with.replace("m = 0.8", "m = 1.2"), "shansep m must be above 0 and at most 1");
+    expect_parse_error(&with.replace("m = 0.8 }", "m = 0.8, k = 1.0 }"), "unknown field");
+    expect_parse_error(&text.replace("dz = 0.5", "dz = 0.5\nyield_stress = \"highest\""), "max-stress");
+}
