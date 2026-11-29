@@ -44,7 +44,7 @@ fn validation_case_files_pass_check() {
 #[test]
 fn example_case_files_pass_check() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    for name in ["embankment.toml", "terzaghi.toml"] {
+    for name in ["embankment.toml", "terzaghi.toml", "reclamation/case.toml", "surcharge-boxes/case.toml"] {
         let file = root.join("examples").join(name);
         let out = Command::new(env!("CARGO_BIN_EXE_isotache")).arg("check").arg(&file).output().unwrap();
         assert!(out.status.success(), "{}: {}", file.display(), String::from_utf8_lossy(&out.stderr));

@@ -79,6 +79,16 @@ Cargo workspace.
   listing in `docs/guide/case-file.md` must stay equal to it (a CLI test
   checks this)
 
+- `examples/reclamation/`: staged sand bund on soft marine clay with the
+  seabed below water, submergence on; `make_case.py` writes `case.toml`, `plot.py` draws
+  the deformed cross-section (`deformed.png`) from the files of
+  `isotache run` and prints the numbers of its README
+- `examples/surcharge-boxes/`: sand cap placed under water on soft clay,
+  then a surcharge that moves over three work boxes, with slopes in the
+  neighbouring boxes and submergence on; same set-up (`make_case.py`,
+  `case.toml`, `plot.py`, figures `deformed.png` and `slope.png`, README)
+  and `check_submergence.py` for the relief quoted in the README
+
 ## Units
 
 m, day, kPa, kN/m3. Permeability in m/day. `GAMMA_W = 9.81`. Depth `z` is
