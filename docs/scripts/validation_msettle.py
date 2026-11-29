@@ -38,6 +38,8 @@ import isotache_settlement as iso
 GAMMA_W = 9.81
 WIDE = 1e7
 MODEL, REFERENCE, DARK = "#0b7285", "#e8590c", "#343a40"
+# This model is always a solid line; several cases in one figure differ in colour.
+SHADES = [MODEL, "#3bc9db", "#1864ab", "#74c0fc"]
 FIGURES = Path(__file__).resolve().parents[1] / "assets" / "figures"
 
 
@@ -110,14 +112,13 @@ def stresses():
     fine = np.linspace(-20.0, 60.0, 161)
     fig, ax = plt.subplots(figsize=(7, 4.2))
     rows, worst = [], 0.0
-    lines = ["-", (0, (6, 1.5)), (0, (1.5, 1))]
     marks = ["o", "s", "^"]
-    for (name, shape, points, ref), ls, mk in zip(LOAD_TABLES, lines, marks):
+    for (name, shape, points, ref), shade, mk in zip(LOAD_TABLES, SHADES, marks):
         got = stress_at(points, xs, 25.0)
         worst = max(worst, np.abs(got - ref).max())
         for x, w, g in zip(xs, ref, got):
             rows.append((name, f"{x:g}", f"{w:.2f}", f"{g:.3f}", f"{g - w:+.3f}"))
-        ax.plot(fine, stress_at(points, fine, 25.0), color=MODEL, linestyle=ls, label=f"this model, {name} ({shape})")
+        ax.plot(fine, stress_at(points, fine, 25.0), color=shade, label=f"this model, {name} ({shape})")
         ax.plot(xs, ref, color=REFERENCE, marker=mk, linestyle="none", markerfacecolor="none", markeredgewidth=1.5,
                 label=f"manual, {name}")
     table("Benchmarks 1-7 to 1-9: stress increase at 25 m depth [kPa]",
@@ -189,11 +190,11 @@ def oedometers():
     fig, axes = plt.subplots(1, 2, figsize=(7, 4.2), sharey=True)
     for ax, group, title in [(axes[0], cases[:4], "3-2: abc-isotache, natural strain"),
                              (axes[1], cases[4:], "3-3: NEN-Bjerrum, linear strain")]:
-        for (name, model, strain, r, sig_p, ref, _), ls in zip(group, ["-", "--", "-.", ":"]):
+        for (name, model, strain, r, sig_p, ref, _), shade in zip(group, SHADES):
             t, s = oedometer(model, strain, sig_p, every_step=True)
-            ax.plot(t, s, color=MODEL, linestyle=ls, linewidth=1.3, label=name.split(" ", 1)[1])
+            ax.plot(t, s, color=shade, linewidth=1.3, label=name.split(" ", 1)[1])
             ax.plot([3, 8], ref, color=REFERENCE, marker="o", linestyle="none", markerfacecolor="none",
-                    markeredgewidth=1.5, label="manual" if ls == ":" else None)
+                    markeredgewidth=1.5, label="manual" if shade == SHADES[3] else None)
         ax.set_title(title, fontsize=9)
         style(ax, "time [day]", "settlement [mm]" if ax is axes[0] else "")
         ax.legend(fontsize=7, loc="lower left")
@@ -306,16 +307,16 @@ def darcy(ck):
 def darcy_heads():
     fig, ax = plt.subplots(figsize=(7, 4.2))
     rows = []
-    cases = [("3-9 C", "constant kv", None, [19.54, 16.22, 13.92], [19.35, 16.12, 13.94], "-", "o"),
-             ("3-9 E", "strain dependent kv", 0.01, [19.63, 16.79, 14.67], [19.38, 16.31, 14.18], (0, (6, 1.5)), "s")]
-    for name, what, ck, ref, msettle, ls, mk in cases:
+    cases = [("3-9 C", "constant kv", None, [19.54, 16.22, 13.92], [19.35, 16.12, 13.94], SHADES[0], "o"),
+             ("3-9 E", "strain dependent kv", 0.01, [19.63, 16.79, 14.67], [19.38, 16.31, 14.18], SHADES[1], "s")]
+    for name, what, ck, ref, msettle, shade, mk in cases:
         heads, settlement, t, curve = darcy(ck)
         for ti, w, ms, g in zip(HEAD_TIMES, ref, msettle, heads):
             rows.append((name, ti, f"{w:.2f}", f"{ms:.2f}", f"{g:.3f}", f"{100 * (g / w - 1):+.2f} %",
                          f"{100 * (ms / w - 1):+.1f} %"))
         if ck is None:
             print(f"\n4-1: final settlement (t = 100 days) = {settlement:.5f} m, manual 0.0191 m")
-        ax.plot(t[1:], curve[1:], color=MODEL, linestyle=ls, label=f"this model, {name} ({what})")
+        ax.plot(t[1:], curve[1:], color=shade, label=f"this model, {name} ({what})")
         ax.plot(HEAD_TIMES, ref, color=REFERENCE, marker=mk, linestyle="none", markerfacecolor="none",
                 markeredgewidth=1.5, label=f"manual, analytical, {name}")
         ax.plot(HEAD_TIMES, msettle, color=DARK, marker="x", linestyle="none",
@@ -378,16 +379,16 @@ def terzaghi_dissipation():
     fig, ax = plt.subplots(figsize=(7, 4.2))
     rows = []
     cases = [("3-8 b", "drained at both sides", "drained", SAMPLE / 2, [5.37, 16.16, 51.47, 98.86],
-              [5.25, 16.14, 51.50, 98.86], "-", "o"),
+              [5.25, 16.14, 51.50, 98.86], SHADES[0], "o"),
              ("3-14 a", "drained at one side", "impervious", SAMPLE, [2.62, 8.08, 25.77, 72.08],
-              [2.62, 8.07, 25.79, 72.11], (0, (6, 1.5)), "s")]
-    for name, what, bottom, h, sheet, dsettlement, ls, mk in cases:
+              [2.62, 8.07, 25.79, 72.11], SHADES[1], "s")]
+    for name, what, bottom, h, sheet, dsettlement, shade, mk in cases:
         got = sample_dissipation(terzaghi_sample(bottom, [(0, 5.0)], times), len(times), 5.0)
         for t, w, d, g in zip(times, sheet, dsettlement, got):
             formula = degree_of_consolidation(CV_SAMPLE * t / h**2)
             rows.append((name, t, f"{w:.2f}", f"{formula:.2f}", f"{d:.2f}", f"{g:.2f}", f"{g - formula:+.2f}"))
         curve = sample_dissipation(terzaghi_sample(bottom, [(0, 5.0)], curve_t, dz=0.0002), len(curve_t), 5.0)
-        ax.plot(curve_t, curve, color=MODEL, linestyle=ls, label=f"this model, {name} ({what})")
+        ax.plot(curve_t, curve, color=shade, label=f"this model, {name} ({what})")
         ax.plot(times, sheet, color=REFERENCE, marker=mk, linestyle="none", markerfacecolor="none",
                 markeredgewidth=1.5, label=f"report, spreadsheet, {name}")
     table("Benchmarks 3-8 b and 3-14 a: degree of consolidation [%]",
@@ -511,10 +512,10 @@ def drain_dewatering():
     fig, ax = plt.subplots(figsize=(5.5, 5.5))
     rows = []
     cases = [("E", 2.5, "square", 0.25, -18.0, -5.5, 15.0, [-5.30, -6.96, -7.01, -6.52], [-5.29, -6.96, -7.01, -6.52],
-              "-", "o"),
+              SHADES[0], "o"),
              ("H", 3.0, "triangular", strip, -19.0, -4.0, 5.0, [-3.76, -4.47, -4.49, -4.17],
-              [-3.76, -4.47, -4.49, -4.17], (0, (6, 1.5)), "s")]
-    for name, spacing, pattern, dw, tip, water, p_air, sheet, dsettlement, ls, mk in cases:
+              [-3.76, -4.47, -4.49, -4.17], SHADES[1], "s")]
+    for name, spacing, pattern, dw, tip, water, p_air, sheet, dsettlement, shade, mk in cases:
         # 1 m of water above the surface: a layer that is very permeable
         # vertically and has no flow to the drains, water table at its top
         water_layer = dict(name="water", gamma_unsat=GAMMA_W, gamma_sat=GAMMA_W, a=1e-7, b=1e-6, c=0.0, kv=1e3,
@@ -536,7 +537,7 @@ def drain_dewatering():
             g = float(np.interp(-yi, -y, heads[1]))
             rest = max(abs(float(np.interp(-yi, -y, h)) - 1.0) for h in (heads[0], heads[2]))
             rows.append((name, yi, f"{w:.2f}", f"{d:.2f}", f"{g:.3f}", f"{g - w:+.3f}", f"{rest:.4f}"))
-        ax.plot(heads[1], y, color=MODEL, linestyle=ls, label=f"this model, case {name}")
+        ax.plot(heads[1], y, color=shade, label=f"this model, case {name}")
         ax.plot(sheet, ys, color=REFERENCE, marker=mk, linestyle="none", markerfacecolor="none", markeredgewidth=1.5,
                 label=f"report, spreadsheet, case {name}")
     table("Benchmark 3-10: head along the drain at 600 days [m]",

@@ -37,6 +37,8 @@ GAMMA_W = 9.81
 CAP = 1e-3  # thickness of the cap [m]
 WIDE = 1e7  # half-width of a "uniform" load [m]
 MODEL, REFERENCE, DARK = "#0b7285", "#e8590c", "#343a40"
+# The model is a solid line and a closed form a dashed one; a second closed form has its own colour.
+REFERENCE_2 = "#f08c00"
 FIGURES = Path(__file__).resolve().parents[1] / "assets" / "figures"
 
 
@@ -335,7 +337,7 @@ def carrillo():
     ax.plot(t, 1 - both[1][1:], color=MODEL, label="model, vertical and radial flow")
     ax.plot(t, 1 - product, color=REFERENCE, linestyle="--", label="Carrillo: 1 - (1 - Uv)(1 - Ur)")
     ax.plot(t, 1 - uv, color=DARK, linewidth=0.8, linestyle=":", label="Terzaghi, vertical only")
-    ax.plot(t, 1 - ur, color=DARK, linewidth=0.8, linestyle="-.", label="Hansbo, radial only")
+    ax.plot(t, 1 - ur, color="#868e96", linewidth=0.8, linestyle=":", label="Hansbo, radial only")
     ax.set_xlim(1e-2, t_end)
     ax.invert_yaxis()
     style(ax, "time [day]", "average degree of consolidation U [-]", logx=True)
@@ -370,7 +372,7 @@ def double_drainage():
     ax.plot(single[0][1:], 1 - single[1][1:], color=MODEL, label="model, base impervious")
     ax.plot(single[0][1:], 1 - exact_single, color=REFERENCE, linestyle="--", label="Terzaghi, drainage length H")
     ax.plot(double[0][1:], 1 - double[1][1:], color=MODEL, linewidth=2.2, alpha=0.55, label="model, base drained")
-    ax.plot(double[0][1:], 1 - exact_double, color=REFERENCE, linestyle=":", linewidth=1.6,
+    ax.plot(double[0][1:], 1 - exact_double, color=REFERENCE_2, linestyle="--",
             label="Terzaghi, drainage length H/2")
     ax.set_xlim(1e-1, t_end)
     ax.invert_yaxis()
@@ -412,7 +414,7 @@ def creep():
               f"{100 * rel[t >= 1].max():.2f} % for t >= 1 day")
     t = np.logspace(-3, 3, 200)
     ax.plot(t, c * np.log(1 + t), color=REFERENCE, linestyle="--", label="c ln(1 + t/τ0), c = 0.01")
-    ax.plot(t, c_alpha * np.log10(1 + t), color=REFERENCE, linestyle=":", linewidth=1.6,
+    ax.plot(t, c_alpha * np.log10(1 + t), color=REFERENCE_2, linestyle="--",
             label="Cα log10(1 + t/τ0), Cα = 0.02")
     table("creep and nen_bjerrum_creep: strain per cell at t = 1000 days",
           ["case", "cells", "closed form", "model, all cells", "largest difference"], rows)

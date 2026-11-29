@@ -9,16 +9,19 @@ Summary of the result, settlement of the surface:
 
 | Variant | D-Settlement, 200 days | this model | D-Settlement, 10 000 days | this model |
 |---|---|---|---|---|
-| 1d, all layers drained | 0.414 m | 0.411 m | 0.416 m | 0.413 m |
-| 1b, Darcy consolidation | 0.264 m | 0.255 m | 0.381 m | 0.379 m |
-| 1a, Darcy with submergence | 0.258 m | 0.249 m | 0.352 m | 0.350 m |
-| 1e, Darcy, equivalent age 200 days | 0.345 m | 0.334 m | 0.562 m | 0.561 m |
-| 1c, Terzaghi consolidation | 0.178 m | 0.237 m | 0.416 m | 0.387 m |
+| 1d, all layers drained | 0.414 m | 0.413 m | 0.416 m | 0.416 m |
+| 1b, Darcy consolidation | 0.264 m | 0.258 m | 0.381 m | 0.382 m |
+| 1a, Darcy with submergence | 0.258 m | 0.251 m | 0.352 m | 0.352 m |
+| 1e, Darcy, equivalent age 200 days | 0.345 m | 0.337 m | 0.562 m | 0.564 m |
+| 1c, Terzaghi consolidation | 0.178 m | 0.240 m | 0.416 m | 0.389 m |
 
-The drained and the Darcy variants agree within 0.004 m at the end and
-within 0.010 m from day 100 on. In the first days this model settles
-faster, by up to 0.02 m. The Terzaghi variant differs by up to 0.09 m:
-the two programs mean different things by "Terzaghi".
+The drained variant agrees within 0.001 m at all times. The Darcy
+variants agree within 0.002 m at the end and within 0.008 m from day 100
+on; in the first days this model settles faster, by up to 0.025 m. The
+Terzaghi variant differs by up to 0.09 m: the two programs mean different
+things by "Terzaghi". D-Settlement's method, applied to the drained
+calculation of this model, gives D-Settlement's Terzaghi curve within
+0.001 m.
 
 ## The case
 
@@ -92,6 +95,12 @@ The case files are `validation/dsettlement-tutorial-1/case_1a.toml` to
   `ck` is not accepted for a soil with an OCR at the surface, so the top
   0.5 m has a constant permeability.
 - **Equivalent age (1e).** `t_age = 200.0` for both clays.
+- **Sand.** The tutorial gives the sand \(C_\alpha = 0\). Here it has
+  `c_alpha = 1e-5`. In this model all strain on the virgin line comes
+  from the creep term, so with 0 only RR would act, see
+  [Limitations](../guide/limitations.md). With a very small value the
+  strain of CR comes at once, which is what D-Settlement computes. It is
+  0.0025 m of settlement, see the discussion of variant 1d.
 
 Cell size 0.05 m, default time grid.
 
@@ -101,46 +110,46 @@ Cell size 0.05 m, default time grid.
 
 | Variant | t [day] | D-Settlement [m] | this model [m] | difference [m] | |
 |---|---|---|---|---|---|
-| 1d | 1 | 0.224 | 0.221 | -0.003 | -1 % |
-| 1d | 10 | 0.296 | 0.293 | -0.003 | -1 % |
-| 1d | 100 | 0.386 | 0.383 | -0.004 | -1 % |
-| 1d | 200 | 0.414 | 0.411 | -0.004 | -1 % |
-| 1d | 300 | 0.390 | 0.386 | -0.004 | -1 % |
-| 1d | 600 | 0.391 | 0.387 | -0.003 | -1 % |
-| 1d | 1500 | 0.394 | 0.391 | -0.003 | -1 % |
-| 1d | 10 000 | 0.416 | 0.413 | -0.003 | -1 % |
-| 1c | 1 | 0.009 | 0.052 | +0.042 | +459 % |
-| 1c | 10 | 0.031 | 0.116 | +0.085 | +278 % |
-| 1c | 100 | 0.118 | 0.201 | +0.083 | +70 % |
-| 1c | 200 | 0.178 | 0.237 | +0.059 | +33 % |
-| 1c | 300 | 0.213 | 0.243 | +0.029 | +14 % |
-| 1c | 600 | 0.290 | 0.268 | -0.022 | -7 % |
-| 1c | 1500 | 0.374 | 0.311 | -0.063 | -17 % |
-| 1c | 10 000 | 0.416 | 0.387 | -0.029 | -7 % |
-| 1b | 1 | 0.066 | 0.079 | +0.012 | +19 % |
-| 1b | 10 | 0.131 | 0.143 | +0.011 | +9 % |
-| 1b | 100 | 0.225 | 0.220 | -0.005 | -2 % |
-| 1b | 200 | 0.264 | 0.255 | -0.009 | -4 % |
-| 1b | 300 | 0.259 | 0.252 | -0.007 | -3 % |
-| 1b | 600 | 0.273 | 0.267 | -0.007 | -2 % |
-| 1b | 1500 | 0.303 | 0.297 | -0.005 | -2 % |
-| 1b | 10 000 | 0.381 | 0.379 | -0.002 | 0 % |
-| 1a | 1 | 0.066 | 0.079 | +0.012 | +19 % |
-| 1a | 10 | 0.130 | 0.142 | +0.011 | +9 % |
-| 1a | 100 | 0.220 | 0.216 | -0.005 | -2 % |
-| 1a | 200 | 0.258 | 0.249 | -0.009 | -3 % |
-| 1a | 300 | 0.250 | 0.244 | -0.007 | -3 % |
-| 1a | 600 | 0.262 | 0.256 | -0.006 | -2 % |
-| 1a | 1500 | 0.286 | 0.281 | -0.004 | -2 % |
-| 1a | 10 000 | 0.352 | 0.350 | -0.001 | 0 % |
-| 1e | 1 | 0.076 | 0.094 | +0.019 | +25 % |
-| 1e | 10 | 0.150 | 0.173 | +0.023 | +15 % |
-| 1e | 100 | 0.284 | 0.282 | -0.002 | -1 % |
-| 1e | 200 | 0.345 | 0.334 | -0.010 | -3 % |
-| 1e | 300 | 0.349 | 0.341 | -0.008 | -2 % |
-| 1e | 600 | 0.385 | 0.377 | -0.008 | -2 % |
-| 1e | 1500 | 0.448 | 0.442 | -0.007 | -2 % |
-| 1e | 10 000 | 0.562 | 0.561 | -0.001 | 0 % |
+| 1d | 1 | 0.224 | 0.224 | 0.000 | 0 % |
+| 1d | 10 | 0.296 | 0.295 | -0.001 | 0 % |
+| 1d | 100 | 0.386 | 0.385 | -0.001 | 0 % |
+| 1d | 200 | 0.414 | 0.413 | -0.001 | 0 % |
+| 1d | 300 | 0.390 | 0.389 | -0.001 | 0 % |
+| 1d | 600 | 0.391 | 0.390 | -0.001 | 0 % |
+| 1d | 1500 | 0.394 | 0.393 | -0.001 | 0 % |
+| 1d | 10 000 | 0.416 | 0.416 | 0.000 | 0 % |
+| 1c | 1 | 0.009 | 0.054 | +0.045 | +486 % |
+| 1c | 10 | 0.031 | 0.118 | +0.087 | +286 % |
+| 1c | 100 | 0.118 | 0.204 | +0.086 | +73 % |
+| 1c | 200 | 0.178 | 0.240 | +0.061 | +35 % |
+| 1c | 300 | 0.213 | 0.245 | +0.032 | +15 % |
+| 1c | 600 | 0.290 | 0.271 | -0.019 | -7 % |
+| 1c | 1500 | 0.374 | 0.314 | -0.061 | -16 % |
+| 1c | 10 000 | 0.416 | 0.389 | -0.026 | -6 % |
+| 1b | 1 | 0.066 | 0.081 | +0.015 | +22 % |
+| 1b | 10 | 0.131 | 0.145 | +0.014 | +11 % |
+| 1b | 100 | 0.225 | 0.222 | -0.002 | -1 % |
+| 1b | 200 | 0.264 | 0.258 | -0.007 | -3 % |
+| 1b | 300 | 0.259 | 0.254 | -0.005 | -2 % |
+| 1b | 600 | 0.273 | 0.269 | -0.004 | -2 % |
+| 1b | 1500 | 0.303 | 0.300 | -0.003 | -1 % |
+| 1b | 10 000 | 0.381 | 0.382 | +0.001 | 0 % |
+| 1a | 1 | 0.066 | 0.081 | +0.015 | +22 % |
+| 1a | 10 | 0.130 | 0.144 | +0.014 | +10 % |
+| 1a | 100 | 0.220 | 0.218 | -0.002 | -1 % |
+| 1a | 200 | 0.258 | 0.251 | -0.007 | -3 % |
+| 1a | 300 | 0.250 | 0.246 | -0.004 | -2 % |
+| 1a | 600 | 0.262 | 0.258 | -0.004 | -1 % |
+| 1a | 1500 | 0.286 | 0.284 | -0.002 | -1 % |
+| 1a | 10 000 | 0.352 | 0.352 | +0.001 | 0 % |
+| 1e | 1 | 0.076 | 0.097 | +0.021 | +28 % |
+| 1e | 10 | 0.150 | 0.176 | +0.025 | +17 % |
+| 1e | 100 | 0.284 | 0.284 | 0.000 | 0 % |
+| 1e | 200 | 0.345 | 0.337 | -0.008 | -2 % |
+| 1e | 300 | 0.349 | 0.343 | -0.006 | -2 % |
+| 1e | 600 | 0.385 | 0.379 | -0.006 | -1 % |
+| 1e | 1500 | 0.448 | 0.444 | -0.004 | -1 % |
+| 1e | 10 000 | 0.562 | 0.564 | +0.002 | 0 % |
 
 The tutorial asks for the settlement that remains between day 600 and day
 10 000, with a limit of 0.10 m:
@@ -150,7 +159,7 @@ The tutorial asks for the settlement that remains between day 600 and day
 | 1d | 0.025 | 0.026 | +0.001 |
 | 1c | 0.126 | 0.119 | -0.007 |
 | 1b | 0.107 | 0.113 | +0.005 |
-| 1a | 0.090 | 0.094 | +0.005 |
+| 1a | 0.090 | 0.094 | +0.004 |
 | 1e | 0.177 | 0.184 | +0.008 |
 
 Both programs put variant 1a just under the limit and the others, except
@@ -188,22 +197,28 @@ about 0.2 m lower.
 
 **Drained (1d).** This variant has no consolidation. It tests the
 NEN-Bjerrum model with loading and unloading, the initial stress with the
-piezometric level, and the load. The difference is 0.003 to 0.004 m (1 %)
-at all times. Part of it is the cell size: with cells of 0.005 m the
-model gives 0.2225 m at day 1 and 0.4140 m at the end, against 0.2243 and
-0.4155 m. The rest, 0.002 m, is not explained.
+piezometric level, and the load. The difference is at most 0.001 m at all
+times. At that level the cell size and the sand both count:
 
-| Cell size | 1 day [m] | 10 000 days [m] |
+| Case | 1 day [m] | 10 000 days [m] |
 |---|---|---|
 | D-Settlement | 0.2243 | 0.4155 |
-| 0.1 m | 0.2204 | 0.4119 |
-| 0.05 m | 0.2215 | 0.4130 |
-| 0.02 m | 0.2222 | 0.4137 |
-| 0.005 m | 0.2225 | 0.4140 |
+| Cells of 0.1 m | 0.2228 | 0.4145 |
+| Cells of 0.05 m (the case file) | 0.2239 | 0.4155 |
+| Cells of 0.02 m | 0.2246 | 0.4162 |
+| Cells of 0.005 m | 0.2249 | 0.4166 |
+| Cells of 0.05 m, sand with \(C_\alpha = 0\) | 0.2215 | 0.4130 |
+
+With the \(C_\alpha = 0\) of the tutorial this model gives about 0.0025 m less
+at all times, because the sand then only follows RR. The same 0.0025 m
+can be read from the curves of D-Settlement itself: it is the part of its
+Terzaghi curve that is there from the first time step (see variant 1c
+below). With finer cells the result rises by 0.001 m and ends 0.001 m
+above D-Settlement.
 
 **Darcy (1a, 1b, 1e).** From day 100 on the difference is at most
-0.010 m (4 %), and at the end 0.002 m. In the first ten days this model
-is 0.011 to 0.023 m ahead. Three things differ in how the permeability
+0.008 m (3 %), and at the end 0.002 m. In the first ten days this model
+is 0.014 to 0.025 m ahead. Three things differ in how the permeability
 enters, and each acts mainly early:
 
 - D-Settlement applies the conversion from \(c_v\) at every depth. Here
@@ -218,42 +233,79 @@ The table shows what these choices do in variant 1b:
 | Case | 10 days [m] | 200 days [m] | 10 000 days [m] |
 |---|---|---|---|
 | D-Settlement 1b | 0.131 | 0.264 | 0.381 |
-| Clay split into soils of 4 m | 0.141 | 0.255 | 0.380 |
-| Soils of 1 m | 0.145 | 0.256 | 0.380 |
-| Soils of 0.5 m (the case file) | 0.143 | 0.255 | 0.379 |
-| Soils of 0.25 m | 0.135 | 0.253 | 0.378 |
-| Soils of 0.5 m, constant permeability (no `ck`) | 0.153 | 0.273 | 0.385 |
-| Soils of 0.5 m, hydrostatic (no `head_base`) | 0.140 | 0.248 | 0.361 |
+| Clay split into soils of 4 m | 0.144 | 0.258 | 0.383 |
+| Soils of 1 m | 0.148 | 0.258 | 0.382 |
+| Soils of 0.5 m (the case file) | 0.145 | 0.258 | 0.382 |
+| Soils of 0.25 m | 0.137 | 0.256 | 0.381 |
+| Soils of 0.5 m, constant permeability (no `ck`) | 0.155 | 0.276 | 0.388 |
+| Soils of 0.5 m, hydrostatic (no `head_base`) | 0.142 | 0.251 | 0.363 |
 
 Finer soils bring day 10 closer and leave the later times almost as they
 are. Without `ck` the model is faster at all times. Without the
-piezometric level the final settlement is 0.018 m lower: the higher level
+piezometric level the final settlement is 0.019 m lower: the higher level
 under the clay lowers the effective stress, so the load passes the
 preconsolidation stress over a larger depth.
 
 **Submergence (1a against 1b).** Submergence lowers the final settlement
-by 0.029 m in both programs (0.381 to 0.352 m in D-Settlement, 0.379 to
-0.350 m here).
+in both programs: from 0.381 to 0.352 m in D-Settlement and from 0.382
+to 0.352 m here.
 
 **Equivalent age (1e).** With an age of 200 days in place of the OCR the
 final settlement rises from 0.381 to 0.562 m in D-Settlement and from
-0.379 to 0.561 m here.
+0.382 to 0.564 m here.
 
-**Terzaghi (1c).** The curves differ by up to 0.09 m, and they should.
-D-Settlement's Terzaghi model multiplies the settlement of the drained
-calculation by a degree of consolidation. This model solves the pore
-pressure with the same \(c_v\) and computes the strain of every depth
-from it, see
+**Terzaghi (1c).** The curves differ by up to 0.09 m, and they should:
+the two programs compute different things. This model solves the pore
+pressure at every depth with the \(c_v\) of that depth and computes the
+strain from the effective stress, see
 [Consolidation and vertical drains](../theory/consolidation.md#msettle-and-d-settlement).
-Three differences follow:
+D-Settlement multiplies a drained settlement by a degree of
+consolidation. Its curve of variant 1c follows from its own curve of
+variant 1d in three steps:
 
-- Early on this model is far ahead, because the sandy clay at the top
-  consolidates in days and yields, while D-Settlement gives every layer
-  the same small share of its final settlement.
+- The 6 m of clay between the surface and the sand is one layer, drained
+  on both sides, so the drainage length is 3 m. Its coefficient is the
+  equivalent one of the three clay layers,
+  \( \sum h_i / \sqrt{c_{v,eq}} = \sum h_i/\sqrt{c_{v,i}} \), which gives
+  0.00643 m2/day. \(U(t)\) is Terzaghi's average degree of consolidation
+  of that layer.
+- Each load has its own degree of consolidation, counted from the time it
+  is placed. D-Settlement reports the drained settlement with and without
+  the unloading at day 200. The first is the settlement without unloading
+  times \(U(t)\), plus the difference between the two times
+  \(U(t - 200)\).
+- The sand is not multiplied: its 0.0025 m is there from the first step.
+
+That rule gives the curve of variant 1c within 0.0001 m at every time
+step. The rule and the equivalent coefficient are those of the MSettle
+manual; that D-Settlement 23.2 applies them in this way was found from
+its output, not read in its manual. Applied to the drained calculation of
+this model, the same rule gives D-Settlement's curve within 0.001 m:
+
+![Settlement against time for variant 1c: this model, D-Settlement, and D-Settlement's rule applied to the drained run of this model, which lies on the curve of D-Settlement](../assets/figures/dsettlement_tutorial1_terzaghi.png)
+
+| t [day] | \(U\) | D-Settlement 1c [m] | rule on D-Settlement 1d [m] | rule on this model 1d [m] | this model 1c [m] |
+|---|---|---|---|---|---|
+| 1 | 0.030 | 0.009 | 0.009 | 0.009 | 0.054 |
+| 10 | 0.095 | 0.031 | 0.031 | 0.031 | 0.118 |
+| 100 | 0.302 | 0.118 | 0.118 | 0.118 | 0.204 |
+| 200 | 0.426 | 0.178 | 0.178 | 0.178 | 0.240 |
+| 300 | 0.521 | 0.213 | 0.213 | 0.213 | 0.245 |
+| 600 | 0.718 | 0.290 | 0.290 | 0.289 | 0.271 |
+| 1500 | 0.942 | 0.374 | 0.374 | 0.373 | 0.314 |
+| 10 000 | 1.000 | 0.416 | 0.416 | 0.416 | 0.389 |
+
+So the whole difference in this variant is the method, not the soil
+model, the stresses or the loads. What the two methods do differently:
+
+- Early on this model is far ahead. The sandy clay at the top has a
+  \(c_v\) 25 times that of the organic clay; it consolidates in days and
+  yields. D-Settlement gives every layer the same small share of its
+  final settlement, set mostly by the organic clay.
 - D-Settlement ends at the drained settlement by construction (0.416 m
-  in 1c and in 1d). This model ends at 0.387 m: the soil has spent a long
+  in 1c and in 1d). This model ends at 0.389 m: the soil has spent a long
   time at a lower effective stress and has crept less.
-- At day 100 this model's Terzaghi result (0.201 m) lies closer to
+- At day 100 this model's Terzaghi result (0.204 m) lies closer to
   D-Settlement's Darcy result (0.225 m) than to D-Settlement's own
   Terzaghi result (0.118 m). The manual itself calls its Darcy model the
   more accurate one for the settlement in time.
@@ -265,6 +317,10 @@ Three differences follow:
   permeability from \(c_v\). That covers the NEN-Bjerrum model with
   unloading, the equivalent age, the piezometric level, submergence, and
   the conversion of \(c_v\).
+- The Terzaghi variant cannot be compared directly. It does show that
+  D-Settlement's Terzaghi settlement is its drained settlement times one
+  degree of consolidation per load, and that this model gives the same
+  curve when that rule is applied to its drained result.
 - It is a comparison with another program, on a tutorial case with
   illustrative parameters. It says nothing about how either program
   performs on a real site.

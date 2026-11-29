@@ -9,7 +9,8 @@ Tables 9.1 to 9.3) and of the input files Tutorial-2c.sli to 2e.sli that are
 installed with D-Settlement 23.2.1, for what the manual shows only in
 screenshots: the shape of the eight construction stages, the drains and the
 preloads. The files have a drain distance of 1 m in all three variants; the
-manual text speaks of 2 m for variant 2c.
+manual text speaks of 2 m for variant 2c. One value differs from the tutorial:
+C_alpha of the sand is 1e-5 in place of 0, see case().
 
 D-Settlement's Darcy model takes the consolidation coefficient and turns it
 into a permeability that falls with strain (user manual, equation 17.8).
@@ -85,7 +86,9 @@ def case(preload=None, pattern="triangular", vacuum=None, load=None, t_install=N
                 cv=2.47e-8 * DAY)
     peat = dict(name="peat", gamma_unsat=10.15, gamma_sat=10.15, rr=0.186, cr=0.409, c_alpha=0.0312, pop=7.88,
                 cv=3.05e-7 * DAY)
-    sand = dict(name="sand", gamma_unsat=17.0, gamma_sat=20.0, rr=1e-4, cr=0.0023, c_alpha=0.0, pop=0.0, cv=1e4)
+    # The tutorial gives the sand C_alpha = 0, which in this model leaves only RR. D-Settlement compresses
+    # it with CR; a very small C_alpha gives that here, as in tutorial 1 (see its make_cases.py).
+    sand = dict(name="sand", gamma_unsat=17.0, gamma_sat=20.0, rr=1e-4, cr=0.0023, c_alpha=1e-5, pop=0.0, cv=1e4)
     if fit:   # the factors act before the permeability is derived from cv
         for s in (clay, peat):
             cr = s["cr"]

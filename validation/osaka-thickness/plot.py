@@ -158,7 +158,7 @@ def main():
     fig, ax = plt.subplots(figsize=(7.0, 4.2))
     for s in SPECIMENS:
         d = reference[s]
-        ax.plot(d[:, 0], d[:, 1], "--", color=REFERENCE, linewidth=1.3, label="SSC in PLAXIS, Wu et al. (2025) Fig. 7(b)" if s == "H2" else None)
+        ax.plot(d[:, 0], d[:, 1], linestyle=(0, (4, 2)), color=REFERENCE, linewidth=1.2, label="SSC in PLAXIS, Wu et al. (2025) Fig. 7(b)" if s == "H2" else None)
         ax.plot(uniform[s][0], uniform[s][1], "-", color=MODEL, linewidth=1.5, label="model, published input" if s == "H2" else None)
         ax.plot(shifted[s][0], shifted[s][1], "-", color=MODEL, linewidth=0.8, alpha=0.6,
                 label=f"model, k x {kf_r:.1f}, preconsolidation {dp_r:+.0f} kPa" if s == "H2" else None)
