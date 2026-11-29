@@ -188,17 +188,21 @@ def own_fit():
               ("D-Settlement, after its fit (3b)", ref_b["t_day"], ref_b["s_x50_m"]),
               ("this model, initial (3a)", t0, s0)]
     fitted = {}
-    for params in FITS:
-        fit = iso.fit(case, str(HERE / "plates.csv"), soils=["peat"], params=params)
-        label = "this model, fit of " + ", ".join(params) + " of the peat"
+    natural = copy.deepcopy(case)
+    natural["settings"]["ck_natural_strain"] = True
+    tn, sn = centre(run(natural))
+    curves.append(("this model, initial, ck_natural_strain = true", tn, sn))
+    for start, option, params in [(case, "", p) for p in FITS] + [(natural, ", ck_natural_strain = true", p) for p in FITS]:
+        fit = iso.fit(start, str(HERE / "plates.csv"), soils=["peat"], params=params)
+        label = "this model, fit of " + ", ".join(params) + " of the peat" + option
         table(label, ["parameter", "fitted"],
               [(p["parameter"], f"{p['value']:.3f}" + (" kPa" if p["parameter"] == "pop" else "")) for p in fit.parameters])
         print(f"converged {fit.converged}, {fit.iterations} iterations, {fit.evaluations} runs, "
               f"rms {fit.rms_start:.4f} -> {fit.rms:.4f} m (divisor n)")
         if fit.correlation is not None and len(params) == 2:
             print(f"correlation between {params[0]} and {params[1]}: {fit.correlation[0][1]:+.2f}")
-        t, s = centre(run(apply_fit(case, fit)))
-        fitted[tuple(params)] = (t, s)
+        t, s = centre(run(apply_fit(start, fit)))
+        fitted[(option != "", *params)] = (t, s)
         curves.append((label, t, s))
     rows = []
     for label, tt, ss in curves:
@@ -208,8 +212,10 @@ def own_fit():
           ["curve", "difference with the readings", "877 d", "1000 d", "10 000 d", "residual after 1000 d"], rows)
     fig, ax = plt.subplots(figsize=(8, 5))
     ax.plot(t0, s0, color=COLORS["3a"], linewidth=1, label="this model, initial prediction")
-    t, s = fitted[tuple(FITS[0])]
+    t, s = fitted[(False, *FITS[0])]
     ax.plot(t, s, color=COLORS["fit"], label="this model, after its fit (k and b of the peat)")
+    t, s = fitted[(True, *FITS[0])]
+    ax.plot(t, s, color=COLORS["fit"], linestyle=":", label="the same with ck_natural_strain = true")
     ax.plot(ref_b["t_day"], ref_b["s_x50_m"], color=COLORS["3b"], linestyle=DASH, linewidth=1.2,
             label="D-Settlement, after its fit (3b)")
     ax.plot(plates["t_day"], plates["settlement_m"], "k.", markersize=5, label="plate readings of the tutorial")

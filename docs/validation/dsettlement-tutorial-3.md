@@ -21,7 +21,8 @@ Summary of the result, settlement under the centre of the embankment:
   differ by metres of head.
 - A fit of this model on the readings halves the permeability of the
   peat and lowers its CR by 13 %. It predicts 3.43 m at 10 000 days,
-  against 3.48 m from the fit of D-Settlement.
+  against 3.48 m from the fit of D-Settlement. With
+  `ck_natural_strain = true` the fit changes less and predicts 3.50 m.
 
 ## The case
 
@@ -254,12 +255,14 @@ a fit, and the 0.140 m of this model is not.
 `fit` was run on the same 43 readings, starting from the case of 3a.
 The clay is 0.3 m thick at x = 50 m, so only the peat was fitted.
 
-![Settlement at x = 50 m on a logarithmic time axis: this model before and after its fit, D-Settlement after its fit, and the plate readings](../assets/figures/dsettlement_tutorial3_fit.png)
+![Settlement at x = 50 m on a logarithmic time axis: this model before and after its fit, with and without ck_natural_strain, D-Settlement after its fit, and the plate readings](../assets/figures/dsettlement_tutorial3_fit.png)
 
 | Fit of this model | k | b (CR) | c (\(C_\alpha\)) | POP shift | Runs |
 |---|---|---|---|---|---|
 | `k` and `b` of the peat | × 0.473 | × 0.869 | | | 35 |
 | `k`, `b`, `c` and `pop` of the peat | × 1.455 | × 0.864 | × 2.771 | +70.9 kPa | 75 |
+| `k` and `b`, with `ck_natural_strain = true` | × 0.644 | × 0.898 | | | 28 |
+| `k`, `b`, `c` and `pop`, with `ck_natural_strain = true` | × 1.400 | × 0.876 | × 2.407 | +40.9 kPa | 103 |
 
 | Curve at x = 50 m | Imperfection [m] | 877 days [m] | 1000 days [m] | 10 000 days [m] | After day 1000 [m] |
 |---|---|---|---|---|---|
@@ -268,6 +271,9 @@ The clay is 0.3 m thick at x = 50 m, so only the peat was fitted.
 | this model, initial (3a) | 0.322 | 3.633 | 3.610 | 3.752 | 0.142 |
 | this model, fit of `k` and `b` | 0.072 | 3.292 | 3.272 | 3.430 | 0.157 |
 | this model, fit of `k`, `b`, `c` and `pop` | 0.041 | 3.397 | 3.397 | 3.872 | 0.475 |
+| this model, initial, `ck_natural_strain = true` | 0.213 | 3.588 | 3.584 | 3.745 | 0.161 |
+| this model, fit of `k` and `b`, `ck_natural_strain = true` | 0.050 | 3.341 | 3.335 | 3.498 | 0.163 |
+| this model, fit of `k`, `b`, `c` and `pop`, `ck_natural_strain = true` | 0.038 | 3.392 | 3.396 | 3.811 | 0.415 |
 
 **Two parameters.** The fit lowers the permeability of the peat to 0.47
 times its value and CR to 0.87 times. D-Settlement lowers CR to 0.906
@@ -282,10 +288,23 @@ That the fit asks for half the permeability agrees with the comparison
 above: with the permeability law of this model the peat drains too
 quickly at large strain to follow these readings.
 
-**Four parameters.** The fit reaches the readings as closely as
-D-Settlement does (0.041 m), but with a POP of 79 kPa and a creep
-parameter of 2.8 times the start value, and its prediction for 10 000
-days is 0.4 m higher. The readings stop at day 877 and do not fix the
+**Two parameters with the permeability law on natural strain.** The
+fit starts closer to the readings (0.213 m) and ends closer (0.050 m).
+It changes the parameters less: the permeability to 0.64 times and CR
+to 0.90 times, where D-Settlement has CR × 0.906. The prediction for
+10 000 days is 3.50 m, 0.014 m from that of D-Settlement after its fit.
+The correlation between the two fitted values is -0.67.
+
+The settlement after day 1000 is 0.16 m with this setting, before and
+after the fit, so over the limit of 0.15 m. D-Settlement has 0.13 to
+0.14 m and passes. With the slower consolidation more of the settlement
+comes after day 1000.
+
+**Four parameters.** Without the setting the fit reaches the readings
+as closely as D-Settlement does (0.041 m), but with a POP of 79 kPa and
+a creep parameter of 2.8 times the start value, and its prediction for
+10 000 days is 0.4 m higher. With the setting the same happens (POP
++41 kPa, creep parameter × 2.4, 3.81 m at 10 000 days). The readings stop at day 877 and do not fix the
 creep. D-Settlement holds its factors near 1 with weights; the fit of
 this model has bounds only. A fit of this kind needs a choice of few
 parameters, or readings that go on long enough, see
@@ -312,7 +331,7 @@ python3 validation/dsettlement-tutorial-3/make_cases.py   # writes the case file
 python3 validation/dsettlement-tutorial-3/plot.py         # figures and the numbers of this page
 ```
 
-The script takes about half a minute; most of it is the two fits.
+The script takes about a minute; most of it is the four fits.
 
 ## References
 

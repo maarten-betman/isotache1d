@@ -80,7 +80,8 @@ under the centre, also with the fit factors of D-Settlement applied.
 During construction this model is again faster, by up to 11 %; the
 setting `ck_natural_strain` takes away most of that. A fit of
 this model on the readings (permeability and CR of the peat) predicts
-3.43 m at 10 000 days, against 3.48 m from the fit of D-Settlement. See
+3.43 m at 10 000 days, against 3.48 m from the fit of D-Settlement;
+with `ck_natural_strain` it predicts 3.50 m. See
 [D-Settlement tutorial 3](dsettlement-tutorial-3.md).
 
 ## Published cases

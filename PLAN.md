@@ -562,7 +562,10 @@ k × 0.47, CR × 0.87, imperfection 0.072 m (D-Settlement 0.038), 3.43 m
 at 10 000 days (3.48). Four parameters reach 0.041 m with POP +71 kPa
 and c × 2.8: no prior weights. A fit of `k`, `b`, `c`, `pop` of clay and
 peat together (eight parameters, clay 0.3 m thick) ran more than ten
-minutes and was stopped; not investigated.
+minutes and was stopped; not investigated. With `ck_natural_strain` on
+(added later) the two-parameter fit gives k × 0.64, CR × 0.90,
+imperfection 0.050 m and 3.50 m at 10 000 days; the residual settlement
+after day 1000 is then 0.16 m, over the limit of the tutorial.
 
 The scratch experiment of tutorial 2 (natural strain in the permeability
 law) repeated on tutorial 3: the lead at day 288 falls from 0.22 to
