@@ -27,6 +27,8 @@ Working and tested (181 Rust tests, 12 Python tests):
 - Terzaghi consolidation with `cv` and `ch` as a second consolidation model
   (WP10, issue 46)
 - Undrained shear strength per cell from SHANSEP, as output (WP12, issue 53)
+- State of a section for a calculation that continues from it: extra cell
+  values, exact states at load steps, state files (WP13)
 
 Known gaps: no comparison of full settlement curves with D-Settlement on a
 real case (needs files from the owner). No MSettle or D-Settlement result
@@ -719,10 +721,41 @@ Not done:
   Lilla Mellösa and Skå-Edeby.
 - `S` and `m` in Monte Carlo and the fit.
 
+## WP13 State for a coupled calculation (done)
+
+Asked for by slipplane2d (slope stability, `docs/requirements.md` section
+4.5 there), which builds its stages from a settlement run: settled
+geometry, pore pressure and undrained strength.
+
+- `CellState` has the initial pore pressure (`u_hydro`), the total
+  vertical stress (`sig_tot`) and the index of the layer (`layer`).
+  `Cell.dsig` is now also stored by Darcy; Darcy does not read it. The
+  yield stress was there already (WP12).
+- `Model::run_load_steps` and `SectionResult.load_steps`: the state at
+  every start and end of a load stage (`before`) and after the first time
+  step from there (`after`), both states of the time grid.
+- `SectionResult::state` and `load_step_state` give a `SectionState`:
+  per vertical x, surface, time, load, fill height and the cells.
+  `Section::surface_load` is the load and fill height at an x and time.
+- Case file `output.state = true` writes `state_t<t>.csv` and
+  `state_step<t>_before.csv`, `_after.csv`; Python has `state`,
+  `load_step_state` and `load_step_times`.
+- Without `output.state` the files of a run are as before; the Python
+  `profile()` is unchanged.
+
+Tests: `crates/core/tests/state.rs` (undrained response to a load step,
+the interpolated profile next to it, a ramp, the relief by submergence in
+the total stress, the layer where a layer pinches out, the state of the
+example), a CLI test that reads the files back, a Python test.
+
+Not done: JSON; the state at a drain installation or vacuum time (these
+are break points of the time grid but no load steps); a fully undrained
+state at a load step (see `docs/guide/limitations.md`).
+
 ## Order and dependencies
 
 WP0 -> WP1 -> WP2 -> WP3 -> WP4 -> WP5 -> WP6 -> WP7. WP8 can start any time
-after WP3 once reference data is available. WP10 was done after WP9. WP11 follows WP10 (it uses the Terzaghi model). WP12 is independent of WP11. WP1 and WP2 change results of
+after WP3 once reference data is available. WP10 was done after WP9. WP11 follows WP10 (it uses the Terzaghi model). WP12 is independent of WP11. WP13 follows WP12. WP1 and WP2 change results of
 real cases the most; WP3 is the largest refactor.
 
 ## Later, not planned in detail

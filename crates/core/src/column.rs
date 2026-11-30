@@ -446,9 +446,12 @@ pub struct Cell {
     pub eps: f64,
     pub eps_vp: f64,
     pub u: f64,
-    /// Terzaghi: net increase of total stress (load minus submergence
-    /// relief) at the end of the last step [kPa]. Not used by Darcy.
+    /// Net increase of total stress (load minus submergence relief) at
+    /// the end of the last committed step [kPa]. Terzaghi reads it in the
+    /// next step; Darcy only stores it, for `CellState::sig_tot`.
     pub dsig: f64,
+    /// index of the layer of this cell in the layers the column was built from
+    pub layer: usize,
 }
 
 impl Cell {
@@ -511,6 +514,15 @@ pub struct CellState {
     pub sig_yield: f64,
     /// undrained shear strength [kPa]; `None` for a soil without `shansep`
     pub su: Option<f64>,
+    /// initial pore pressure [kPa]: the pore pressure is `u_hydro + u`
+    pub u_hydro: f64,
+    /// total vertical stress [kPa]: initial stress plus load, minus the
+    /// relief by submergence. `sig_eff` is `sig_tot - u_hydro - u`, not
+    /// below `SE_MIN`.
+    pub sig_tot: f64,
+    /// Index of the layer of the cell: in the layers of the column for a
+    /// result of `Model`, in `Section::layers` for a result of `Section`.
+    pub layer: usize,
 }
 
 /// State of all cells of a vertical at time `t`, top to bottom.
@@ -519,6 +531,25 @@ pub struct Profile {
     pub t: f64,
     pub cells: Vec<CellState>,
 }
+
+/// State of a vertical around a load step: at the start or the end of a
+/// load stage, time `t`. Both profiles are states of the time grid itself,
+/// not interpolated.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LoadStep {
+    /// time of the start or the end of a stage [day]
+    pub t: f64,
+    /// state at `t`: a load that starts at `t` does not act yet
+    pub before: Profile,
+    /// State at the end of the first time step after `t`; `after.t` is
+    /// that time. A load placed instantly at `t` is in place, and the pore
+    /// pressure has had one time step (`dt0`, or less in a ramp) to drain.
+    pub after: Profile,
+}
+
+/// What `Model::run_load_steps` returns: the time series, the profiles at
+/// the times asked for, and the load steps.
+pub type ColumnRun = (Vec<Record>, Vec<Profile>, Vec<LoadStep>);
 
 impl Profile {
     /// Linear interpolation in time between two profiles of the same
@@ -539,6 +570,9 @@ impl Profile {
                 eps_vp: mix(a.eps_vp, b.eps_vp),
                 sig_yield: mix(a.sig_yield, b.sig_yield),
                 su: a.su.zip(b.su).map(|(a, b)| mix(a, b)),
+                u_hydro: a.u_hydro,
+                sig_tot: mix(a.sig_tot, b.sig_tot),
+                layer: a.layer,
             })
             .collect();
         Profile { t, cells }
@@ -892,6 +926,7 @@ impl Model {
                     eps_vp: 0.0,
                     u: 0.0,
                     dsig: 0.0,
+                    layer: i_layer,
                 });
             }
             sig_top = sig_at(z_top + layer.thickness);
@@ -1133,6 +1168,9 @@ impl Model {
                     eps_vp: c.eps_vp,
                     sig_yield,
                     su: c.shansep.map(|p| p.su(c.sig_eff, sig_yield)),
+                    u_hydro: c.u_hydro,
+                    sig_tot: c.sig_tot0 + c.dsig,
+                    layer: c.layer,
                 }
             })
             .collect();
@@ -1316,6 +1354,7 @@ impl Model {
                     let s = (c.sig_tot0 + dsig[i] - c.u_hydro - u[i]).max(SE_MIN);
                     let inc = c.increment(s, dt, self.tau0);
                     c.commit(s, &inc, u[i]);
+                    c.dsig = dsig[i];
                 }
                 return Ok(it);
             }
@@ -1493,6 +1532,35 @@ impl Model {
         dt_max: f64,
         profile_times: &[f64],
     ) -> Result<(Vec<Record>, Vec<Profile>), Error> {
+        let (records, profiles, _) = self.run_inner(t_end, dt0, growth, dt_max, profile_times, false)?;
+        Ok((records, profiles))
+    }
+
+    /// As `run_profiles`, and also return the state just before and just
+    /// after every load step: the start and the end of every load stage
+    /// before `t_end`, in order of time. The time loop has a break point
+    /// at each of these times, so these states are exact; asking for them
+    /// does not change the time grid or the results.
+    pub fn run_load_steps(
+        &mut self,
+        t_end: f64,
+        dt0: f64,
+        growth: f64,
+        dt_max: f64,
+        profile_times: &[f64],
+    ) -> Result<ColumnRun, Error> {
+        self.run_inner(t_end, dt0, growth, dt_max, profile_times, true)
+    }
+
+    fn run_inner(
+        &mut self,
+        t_end: f64,
+        dt0: f64,
+        growth: f64,
+        dt_max: f64,
+        profile_times: &[f64],
+        load_steps: bool,
+    ) -> Result<ColumnRun, Error> {
         self.validate()?;
         require(positive(t_end), || format!("end time must be positive, got {t_end}"))?;
         require(positive(dt0) && positive(dt_max), || {
@@ -1522,8 +1590,16 @@ impl Model {
                 }
             }
         }
+        let mut stage_times: Vec<f64> = Vec::new();
+        if load_steps {
+            stage_times = self.stages.iter().flat_map(|l| [l.t_start, l.t_end]).filter(|&t| t < t_end).collect();
+        }
+        let mut steps: Vec<LoadStep> = Vec::new();
         let mut t = 0.0;
         for tb in breaks {
+            // `t` is 0 or a break point here: a load step when a stage
+            // starts or ends at it
+            let mut open = stage_times.contains(&t).then(|| self.snapshot(t));
             // Every ramp starts and ends on a break point, so a ramp is
             // either active during this whole interval or not at all.
             let cap = self
@@ -1539,6 +1615,9 @@ impl Model {
                 self.advance(t, step, 0)?;
                 t = if last { tb } else { t + step };
                 out.push(self.record(t));
+                if let Some(start) = open.take() {
+                    steps.push(LoadStep { t: start.t, before: start, after: self.snapshot(t) });
+                }
                 if let Some(p0) = &mut before {
                     let p1 = self.snapshot(t);
                     for (slot, &tp) in profiles.iter_mut().zip(profile_times) {
@@ -1552,7 +1631,7 @@ impl Model {
             }
         }
         // every requested time is <= t_end, so every slot is filled
-        Ok((out, profiles.into_iter().flatten().collect()))
+        Ok((out, profiles.into_iter().flatten().collect(), steps))
     }
 }
 

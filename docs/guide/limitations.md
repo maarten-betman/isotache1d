@@ -260,6 +260,10 @@ See [Undrained shear strength](../theory/strength.md).
   points. The cell size matters much less. Check a result by halving `dt0`,
   `dt_max` and `dz`; see [Numerical method](../theory/numerics.md).
 - Results at output times are interpolated linearly between time steps.
+  The states before and after a load step (the state files and
+  `load_step_state`) are not. The state "after" is one time step after
+  the load step, so it is not a fully undrained state: near a drained
+  boundary and around drains some pore pressure is gone already.
   With the default `dt_max` of 250 days this is visible only in very long
   runs.
 - If Newton does not converge after halving the step 30 times, the run

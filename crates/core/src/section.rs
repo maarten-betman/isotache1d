@@ -7,7 +7,7 @@
 //! horizontal flow between verticals and no lateral deformation.
 
 use crate::column::{check_age, darcy_from_cv, Precon, 
-    check_surface_layer, record_at, storage_from_kv, Bottom, Consolidation, Layer, Model, Profile, Pvd, Record, Soil,
+    check_surface_layer, record_at, storage_from_kv, Bottom, CellState, ColumnRun, Consolidation, Layer, LoadStep, Model, Profile, Pvd, Record, Soil,
     StrainType, YieldStress,
 };
 use crate::error::{non_negative, positive, require, Error};
@@ -121,6 +121,82 @@ pub struct SectionResult {
     pub series: Vec<Vec<Record>>,
     /// state of all cells: profiles[ix][it]
     pub profiles: Vec<Vec<Profile>>,
+    /// State just before and just after every load step, not
+    /// interpolated: load_steps[ix][i], the same times for every vertical
+    /// (the start and the end of every load before the end time).
+    pub load_steps: Vec<Vec<LoadStep>>,
+}
+
+/// One vertical in a `SectionState`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct VerticalState {
+    pub x: f64,
+    /// elevation of the original surface [m]
+    pub surface: f64,
+    /// time of this state [day]
+    pub t: f64,
+    /// load on the surface at this time, as given: before spreading and
+    /// before the relief by submergence [kPa]
+    pub load: f64,
+    /// height of the fill in place, `q / gamma_unsat` summed over the
+    /// loads with `fill` [m]
+    pub fill_height: f64,
+    /// Cells from top to bottom; `layer` is the index in `Section::layers`.
+    /// The elevation of a cell centre is `surface - depth`.
+    pub cells: Vec<CellState>,
+}
+
+/// Everything a later calculation needs from the section at one time:
+/// see `SectionResult::state`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SectionState {
+    pub verticals: Vec<VerticalState>,
+}
+
+/// Which state of a load step, see `SectionResult::load_step_state`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    Before,
+    After,
+}
+
+impl SectionResult {
+    /// The state of all verticals at output time `it`. `section` must be
+    /// the section of this result. `None` when there is no such time.
+    pub fn state(&self, section: &Section, it: usize) -> Option<SectionState> {
+        (it < self.times.len()).then(|| self.state_of(section, |ix| &self.profiles[ix][it]))
+    }
+
+    /// The state of all verticals just before or just after load step `i`
+    /// (see `LoadStep`). `None` when there is no such step.
+    pub fn load_step_state(&self, section: &Section, i: usize, side: Side) -> Option<SectionState> {
+        let n = self.load_steps.first().map_or(0, Vec::len);
+        (i < n).then(|| {
+            self.state_of(section, |ix| match side {
+                Side::Before => &self.load_steps[ix][i].before,
+                Side::After => &self.load_steps[ix][i].after,
+            })
+        })
+    }
+
+    /// Times of the load steps [day].
+    pub fn load_step_times(&self) -> Vec<f64> {
+        self.load_steps.first().map_or_else(Vec::new, |steps| steps.iter().map(|s| s.t).collect())
+    }
+
+    fn state_of<'a>(&'a self, section: &Section, profile: impl Fn(usize) -> &'a Profile) -> SectionState {
+        let verticals = self
+            .xs
+            .iter()
+            .enumerate()
+            .map(|(ix, &x)| {
+                let p = profile(ix);
+                let (load, fill_height) = section.surface_load(x, p.t);
+                VerticalState { x, surface: interp(&section.surface, x), t: p.t, load, fill_height, cells: p.cells.clone() }
+            })
+            .collect();
+        SectionState { verticals }
+    }
 }
 
 impl Section {
@@ -136,6 +212,45 @@ impl Section {
             top = base;
         }
         out
+    }
+
+    /// Index in `layers` of every layer of `profile(x)`.
+    fn layer_indices(&self, x: f64) -> Vec<usize> {
+        let mut top = interp(&self.surface, x);
+        let mut out = Vec::new();
+        for (i, l) in self.layers.iter().enumerate() {
+            let base = interp(&l.base, x).min(top);
+            if top - base > 1e-6 {
+                out.push(i);
+            }
+            top = base;
+        }
+        out
+    }
+
+    /// Load on the surface at `x` and time `t` [kPa], and the height of
+    /// the fill in place [m]: every load weighted by the fraction that is
+    /// in place at `t`, as in the calculation (an instant load counts
+    /// after its time, not at it). The fill height is `q / gamma_unsat` of
+    /// the loads with `fill`; the load is not reduced for submergence.
+    pub fn surface_load(&self, x: f64, t: f64) -> (f64, f64) {
+        let (mut q, mut height) = (0.0, 0.0);
+        for l in &self.loads {
+            let t_end = l.t_end.unwrap_or(l.time);
+            let f = if t <= l.time {
+                0.0
+            } else if t >= t_end {
+                1.0
+            } else {
+                (t - l.time) / (t_end - l.time)
+            };
+            let part = f * l.q_at(x);
+            q += part;
+            if let Some(fill) = l.fill {
+                height += part / fill.gamma_unsat;
+            }
+        }
+        (q, height)
     }
 
     /// Remarks on a valid section: input that is accepted but rests on an
@@ -409,8 +524,16 @@ impl Section {
         })?;
 
         let chunk = xs.len().div_ceil(threads.max(1)).max(1);
-        let solve = |x: f64| -> Result<(Vec<Record>, Vec<Profile>), Error> {
-            self.column_unchecked(x)?.run_profiles(t_end, dt0, growth, dt_max, times)
+        let solve = |x: f64| -> Result<ColumnRun, Error> {
+            let (recs, mut profiles, mut steps) =
+                self.column_unchecked(x)?.run_load_steps(t_end, dt0, growth, dt_max, times)?;
+            // layer of the column -> layer of the section
+            let layers = self.layer_indices(x);
+            let all = profiles.iter_mut().chain(steps.iter_mut().flat_map(|s| [&mut s.before, &mut s.after]));
+            for c in all.flat_map(|p| p.cells.iter_mut()) {
+                c.layer = layers[c.layer];
+            }
+            Ok((recs, profiles, steps))
         };
         let solve = &solve;
 
@@ -434,14 +557,16 @@ impl Section {
             u_avg: Vec::new(),
             series: Vec::new(),
             profiles: Vec::new(),
+            load_steps: Vec::new(),
         };
         for column in columns {
-            let (recs, profiles) = column?;
+            let (recs, profiles, steps) = column?;
             let at: Vec<Record> = times.iter().map(|&t| record_at(&recs, t)).collect();
             res.settlement.push(at.iter().map(|r| r.settlement).collect());
             res.u_avg.push(at.iter().map(|r| r.u_avg).collect());
             res.series.push(recs);
             res.profiles.push(profiles);
+            res.load_steps.push(steps);
         }
         Ok(res)
     }

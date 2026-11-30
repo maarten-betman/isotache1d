@@ -47,13 +47,14 @@ Cargo workspace.
     the reference time and the equivalent age (`reference_time.rs`),
     the conversion from cv to Darcy parameters (`darcy_from_cv.rs`),
     the piezometric level per layer (`piezometric_head.rs`),
-    the undrained shear strength (`shear_strength.rs`)
+    the undrained shear strength (`shear_strength.rs`),
+    the state for a coupled calculation (`state.rs`)
 - `crates/fit` (`isotache-fit`): calibration on settlement plates, no third-party dependencies
   - `src/lm.rs`       Levenberg-Marquardt with bounds, finite-difference Jacobian
   - `src/lib.rs`      fit parameters per soil, residuals, `fit()`
 - `crates/cli` (`isotache-cli`, binary `isotache`): serde/toml/clap live here
   - `src/input.rs`    TOML schema, converted to core types
-  - `src/output.rs`   CSV files, the settlement table and the fit report
+  - `src/output.rs`   CSV files (with `output.state` also the state files), the settlement table and the fit report
   - `src/plates.rs`   plate readings (CSV: `x_m, t_day, settlement_m[, weight]`)
 - `crates/py` (`isotache-settlement`, Python module `isotache_settlement`): PyO3 bindings
   - `src/lib.rs`      `run`, `column`, `fit`, `monte_carlo`; the solve releases the GIL
@@ -213,13 +214,27 @@ upwards. Compression and settlement are positive.
     columns only when a soil has `shansep`; without it results and files
     are bit-for-bit as before. Not part of Monte Carlo (see 10) or the fit.
 
+13. **State for a coupled calculation.** `CellState` carries `u_hydro`,
+    `sig_tot` (`sig_tot0 + Cell.dsig`: load minus submergence relief at
+    the last committed step) and `layer`; `sig_eff = sig_tot - u_hydro - u`
+    unless clamped at `SE_MIN`. `layer` counts the layers of the column in
+    a `Model` result and `Section::layers` in a `Section` result (they
+    differ where a layer pinches out). Darcy stores `Cell.dsig` and never
+    reads it. A load step is the start or end of a load stage before the
+    end time: `before` is the snapshot at that break point, `after` the
+    snapshot after the first time step from it, neither interpolated
+    (`Model::run_load_steps`, `SectionResult.load_steps`). Asking for
+    them changes no result. `Section::surface_load` weighs loads as
+    `Stage::factor` does. State files are written only with
+    `output.state = true`.
+
 ## Rules for changes
 
 - Every new feature needs a test against a closed-form solution or an
   independent numerical check, not only a regression number.
 - The verification tests (`terzaghi`, `terzaghi_profile`, `olson_ramp`, `submerged_fill`,
   `submerged_crust`, `hansbo`, `mu_is_the_mean_of_the_radial_solution`, `ck_on_natural_strain_sets_the_late_decay_rate`, `creep`, `nen_bjerrum_creep`, the `bm*` tests in `msettle_benchmarks.rs`, the `load` tests, `wide_load_matches_1d`,
-  the tests in `terzaghi_model.rs`, `reference_time.rs`, `darcy_from_cv.rs`, `piezometric_head.rs` and `shear_strength.rs`) keep their tolerances. If one fails, the change is
+  the tests in `terzaghi_model.rs`, `reference_time.rs`, `darcy_from_cv.rs`, `piezometric_head.rs`, `shear_strength.rs` and `state.rs`) keep their tolerances. If one fails, the change is
   wrong; do not loosen the tolerance.
 - The solver core (`column.rs`, `load.rs`) stays free of third-party
   dependencies. Dependencies are allowed in I/O, CLI and binding crates.

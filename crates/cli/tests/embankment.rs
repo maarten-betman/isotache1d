@@ -437,3 +437,59 @@ fn shansep_keys() {
     expect_parse_error(&with.replace("m = 0.8 }", "m = 0.8, k = 1.0 }"), "unknown field");
     expect_parse_error(&text.replace("dz = 0.5", "dz = 0.5\nyield_stress = \"highest\""), "max-stress");
 }
+
+/// `output.state = true`: one state file per output time and two per load
+/// step. Read back, a file gives the cells of the run exactly, and the
+/// rows of a vertical balance: `sig_eff = sig_tot - u_hydro - u`.
+#[test]
+fn state_files() {
+    let text = example_text().replace("[output]", "[output]\nstate = true");
+    let mut case = Case::from_toml(&text).unwrap();
+    assert!(case.state && !Case::load(&example_path()).unwrap().state);
+    case.xs = vec![-10.0, 0.0];
+    case.times = vec![365.0];
+    let res = case.run().unwrap();
+    let dir = scratch("state");
+    let written = output::write_states(&dir, &case.section, &res).unwrap();
+    // the example has loads at t = 0 and t = 90
+    let names: Vec<String> = written.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+    assert_eq!(
+        names,
+        ["state_t365.csv", "state_step0_before.csv", "state_step0_after.csv", "state_step90_before.csv", "state_step90_after.csv"]
+    );
+
+    let read = |name: &str| -> Vec<Vec<String>> {
+        let text = std::fs::read_to_string(dir.join(name)).unwrap();
+        let mut lines = text.lines();
+        assert_eq!(lines.next().unwrap(), output::STATE_HEADER);
+        lines.map(|l| l.split(',').map(str::to_string).collect()).collect()
+    };
+    let num = |row: &[String], i: usize| row[i].parse::<f64>().unwrap();
+
+    let rows = read("state_t365.csv");
+    let cells: Vec<_> = res.profiles.iter().flat_map(|p| &p[0].cells).collect();
+    assert_eq!(rows.len(), cells.len());
+    for (row, c) in rows.iter().zip(&cells) {
+        assert_eq!(row.len(), 18);
+        assert_eq!(num(row, 2), 365.0);
+        assert_eq!(row[6], ["peat", "clay"][c.layer]);
+        assert_eq!(row[5].parse::<usize>().unwrap(), c.layer);
+        let got = [7, 8, 10, 11, 12, 13, 14, 15, 16].map(|i| num(row, i));
+        assert_eq!(got, [c.z0, c.depth, c.u_hydro, c.u, c.sig_tot, c.sig_eff, c.eps, c.eps_vp, c.sig_yield]);
+        assert_eq!(num(row, 9), num(row, 1) - c.depth);
+        assert!((num(row, 13) - (num(row, 12) - num(row, 10) - num(row, 11))).abs() < 1e-9);
+        assert_eq!(row[17], "");
+    }
+    // x = -10 is on the slope (toe at -14, crest at -5), x = 0 under the crest
+    assert!((num(&rows[0], 3) - 90.0 * 4.0 / 9.0).abs() < 1e-9);
+    assert_eq!(num(rows.last().unwrap(), 3), 90.0);
+
+    let load = |name: &str| {
+        let rows = read(name);
+        (num(rows.last().unwrap(), 2), num(rows.last().unwrap(), 3))
+    };
+    assert_eq!(load("state_step0_before.csv"), (0.0, 0.0));
+    assert_eq!(load("state_step90_before.csv"), (90.0, 54.0));
+    let (t, q) = load("state_step90_after.csv");
+    assert!(t > 90.0 && t <= 90.0 + case.dt0 && q == 90.0);
+}
