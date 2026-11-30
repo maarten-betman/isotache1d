@@ -327,7 +327,10 @@ def test_loads_returns_the_fitted_loads():
         case = tomllib.load(f)
     fitted = iso.loads(case)
     assert len(fitted) == 2 and fitted[0]["fill"] == {"gamma_unsat": 18.0, "gamma_sat": 20.0}
-    assert all(q < 0.0 for _, q in fitted[1]["points"])          # the crest is graded down
+    # the crest is graded down; the load goes to zero just outside the two ends of its level
+    graded = fitted[1]["points"]
+    assert all(q < 0.0 for _, q in graded[1:-1]) and graded[0][1] == 0.0 and graded[-1][1] == 0.0
+    assert abs(graded[0][0] + 5.001) < 1e-9 and abs(graded[-1][0] - 5.001) < 1e-9
     res = iso.run(case)
     case["load"] = [{k: v for k, v in ld.items() if v is not None} for ld in fitted]
     np.testing.assert_allclose(iso.run(case).settlement, res.settlement, atol=1e-9)
