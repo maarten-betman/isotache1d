@@ -6,7 +6,7 @@ spread of the strip loads.
 
 - abc-isotache creep in natural or linear strain, or NEN-Bjerrum parameters
   (RR, CR, C_alpha) in linear strain
-- consolidation with Darcy flow, backward Euler in time
+- consolidation with Darcy flow or Terzaghi with `cv` and `ch`, backward Euler in time
 - prefabricated vertical drains (PVD) with smear, well resistance and vacuum
 - staged and ramped loads, optional submergence of fill
 - calibration on settlement plates
@@ -27,10 +27,14 @@ cargo run --release -- run examples/embankment.toml   # example case: settlement
 cargo run --release -- check <case.toml>          # validate a case file without solving
 cargo run --release -- fit <case.toml> <plates.csv>   # calibrate on settlement plates
 cargo run --release -- mc <case.toml>             # Monte Carlo: P5/P50/P95 of settlement
+cargo run --release -- darcy-from-cv <case.toml>  # kv, kh, ck that give the cv of a Terzaghi case
 cargo clippy --workspace --all-targets -- -D warnings
 
 # Python bindings (not part of plain `cargo test`; need Python and maturin)
 cd crates/py && maturin develop --release && pytest python/tests
+
+# Documentation site (needs `pip install -r docs-requirements.txt`)
+zensical build --clean --strict
 ```
 
 ## Layout
@@ -39,9 +43,11 @@ cd crates/py && maturin develop --release && pytest python/tests
 - `crates/fit`: calibration on settlement plates
 - `crates/cli`: the `isotache` binary and the TOML case file
 - `crates/py`: Python bindings (PyO3)
-- `examples/embankment.toml`: the example case
+- `examples/embankment.toml`: the example case; `examples/terzaghi.toml`: the same with Terzaghi consolidation
+- `examples/reclamation/`, `examples/surcharge-boxes/`: two worked embankment cases with their figures
+- `validation/`: published cases and the tutorials of the D-Settlement manual
 - `benchmarks/README.md`: benchmarks from the MSettle manual
-- `docs/`: source of the documentation site (MkDocs Material)
+- `docs/`: source of the documentation site (Zensical)
 
 ## Licence
 
