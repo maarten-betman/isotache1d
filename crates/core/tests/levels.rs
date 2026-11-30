@@ -42,9 +42,12 @@ fn a_level_holds_at_its_time() {
     let fitted = fit(&section, &[stage(0.0, 30.0, 300.0, &level)]);
     assert!(fitted.runs > 2 && fitted.change < 1e-3);
     section.loads = fitted.loads.clone();
-    let tops = top(&section, &fitted.stations, 300.0);
-    assert!(fitted.stations.len() > 12);
-    for (x, y) in fitted.stations.iter().zip(&tops) {
+    // the stations of the level; the two just outside it have no fill
+    let on: Vec<f64> = fitted.stations.iter().cloned().filter(|x| x.abs() <= 14.0).collect();
+    assert_eq!(on.len() + 2, fitted.stations.len());
+    let tops = top(&section, &on, 300.0);
+    assert!(on.len() > 12);
+    for (x, y) in on.iter().zip(&tops) {
         let want = isotache1d::section::interp(&level, *x);
         assert!((y - want).abs() < 2e-3, "x = {x}: top at {y}, level {want}");
     }
@@ -141,6 +144,22 @@ fn trimming_takes_fill_away() {
     assert!(trim.len() == 1 && trim[0].q_at(0.0) < -1.0 && trim[0].q_at(-8.0) == 0.0);
     let i = fitted.stations.iter().position(|&x| x == -14.0).unwrap();
     assert!((fitted.thickness[1][i] - fitted.thickness[0][i]).abs() < 1e-12);
+    // a stage that takes all fill away leaves no load anywhere, also not
+    // between the stations and just outside the ends of the first level
+    let mut gone = ground();
+    let all = [
+        stage(0.0, 30.0, 200.0, &[(-14.0, 0.0), (-5.0, 4.0), (5.0, 4.0), (14.0, 0.0)]),
+        stage(200.0, 210.0, 400.0, &[(-30.0, -5.0), (30.0, -5.0)]),
+    ];
+    gone.loads = fit(&gone, &all).loads;
+    for i in 0..=6000 {
+        let x = -15.0 + 0.005 * i as f64;
+        assert!(gone.surface_load(x, 300.0).0.abs() < 1e-9, "x = {x}: {}", gone.surface_load(x, 300.0).0);
+    }
+    for x in [-14.001, -14.0005, -14.0, 13.9995, 14.0, 14.0005, 14.001] {
+        assert!(gone.surface_load(x, 100.0).0 >= 0.0);
+    }
+
     // a load that was there before the stages counts as fill in place
     let mut with_load = ground();
     with_load.loads = vec![StripLoad::uniform(0.0, -5.0, 5.0, 18.0).with_fill(18.0, 20.0)];
