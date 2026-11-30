@@ -381,20 +381,20 @@ largest settlement at the time the level holds, and the loads as
 `[[load]]` tables with `points`.
 
 ```
-# 9 runs of the settlement model; the settlement changed 0.0008 m in the last one
+# 10 runs of the settlement model; the settlement changed 0.0005 m in the last one
 # stage 1: fill up to 6.108 m thick, on ground that has settled up to 2.608 m when the level holds
-# stage 2: fill up to 5.815 m thick, on ground that has settled up to 2.815 m when the level holds
+# stage 2: fill up to 6.073 m thick, on ground that has settled up to 2.815 m when the level holds
 
 # stage 1, fill
 [[load]]
 time = 0.0
 t_end = 60.0
-points = [[-15.5, 9.8564], [-13.4, 37.6892], ...]
+points = [[-15.501, 0.0], [-15.5, 9.8667], [-13.4002, 37.6937], ...]
 fill = { gamma_unsat = 18.0, gamma_sat = 20.0 }
 ```
 
 In the example a surcharge of 3.5 m above ground level after one year
-takes 6.1 m of fill, because the ground settles 2.6 m in that year.
+takes 6.1 m of fill, because the ground settles 2.6 m in that year. The thickness of stage 2 is the largest in the section after it: 6.07 m just beside the graded crest, 5.8 m on it. A load goes to zero 1 mm outside the two ends of its level.
 Paste the tables in place of the loads with `level` to run the case
 without the fit, or to change the loads by hand. A test holds that the
 pasted case gives the same settlement.
@@ -429,13 +429,13 @@ isotache design examples/levels.toml --vary level --load 1 --min 3.2 --max 6.0
 ```
                      level of load 1 [m]  largest residual settlement [m]
                                   3.2000  0.2568
-                                  6.0000  0.0641
-                                  4.0248  0.1759
-                                  3.7792  0.1974
-                                  3.4896  0.2254
-                                  3.7518  0.1999
+                                  6.0000  0.0640
+                                  4.0245  0.1759
+                                  3.7789  0.1974
+                                  3.4895  0.2254
+                                  3.7516  0.1999
 
-the residual settlement is 0.200 m with: level of load 1 [m] = 3.7518
+the residual settlement is 0.200 m with: level of load 1 [m] = 3.7516
 ```
 
 followed by the table of `residual` for that value. A surcharge to
