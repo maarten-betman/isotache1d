@@ -39,6 +39,11 @@ nav = [
     { "Monte Carlo" = "guide/monte-carlo.md" },
     { "Limitations" = "guide/limitations.md" },
   ] },
+  { "Examples" = [
+    { "Overview" = "examples/index.md" },
+    { "Reclamation bund on soft marine clay" = "examples/reclamation.md" },
+    { "Surcharge on work boxes" = "examples/surcharge-boxes.md" },
+  ] },
   { "Validation" = [
     { "Overview" = "validation/index.md" },
     { "Closed-form solutions" = "validation/analytical.md" },

@@ -87,6 +87,7 @@ the case, at its 13 output verticals. Both figures are made by
 | Run the example from Python | [First run with Python](getting-started/python.md) |
 | Write your own case | [Case file reference](guide/case-file.md) |
 | Look up a command or an output column | [Command line](guide/cli.md), [Python API](guide/python-api.md) |
+| See worked cases: a reclamation bund, a surcharge on work boxes | [Examples](examples/index.md) |
 | Calibrate on settlement plates | [Fitting to settlement plates](guide/fitting.md) |
 | Get a range instead of one number | [Monte Carlo](guide/monte-carlo.md) |
 | Know the equations | [Theory](theory/index.md) |

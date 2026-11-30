@@ -20,6 +20,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
+DOCS = Path(__file__).resolve().parents[2] / "docs" / "assets" / "figures"
+
 from make_case import (BOX, BOXES, CAP, CLAY, HERE, PLATFORM, SEABED, T_CAP, T_DRAINS, TIMES, WATER, X_MAX, X_MIN, XS,
                        surcharge_height)
 
@@ -85,7 +87,8 @@ def deformed():
     fig.colorbar(pc, ax=axes, shrink=0.35, pad=0.01, label="excess pore pressure [kPa]")
     fig.suptitle("Sand cap and a surcharge that moves from box to box: deformed geometry "
                  "(isotache1d, illustrative parameters)", fontsize=12)
-    fig.savefig(HERE / "deformed.png", dpi=120)
+    for path in (HERE / "deformed.png", DOCS / "example_surcharge_boxes_deformed.png"):  # the second is the copy of the documentation site
+        fig.savefig(path, dpi=120)
 
 
 def slope():
@@ -125,7 +128,8 @@ def slope():
     a3.set_ylabel("settlement of the seabed [m]"); a3.invert_yaxis()
     a3.set_xlabel("time [day]"); a3.set_xlim(0, t_end)
     fig.suptitle("Across the boundaries of the boxes", fontsize=12)
-    fig.savefig(HERE / "slope.png", dpi=120)
+    for path in (HERE / "slope.png", DOCS / "example_surcharge_boxes_slope.png"):  # the second is the copy of the documentation site
+        fig.savefig(path, dpi=120)
 
 
 if __name__ == "__main__":

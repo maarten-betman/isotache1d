@@ -91,6 +91,9 @@ Cargo workspace.
   neighbouring boxes and submergence on; same set-up (`make_case.py`,
   `case.toml`, `plot.py`, figures `deformed.png` and `slope.png`, README)
   and `check_submergence.py` for the relief quoted in the README
+- `docs/examples/`: the pages of the two examples above, written from
+  their READMEs; keep page and README equal. `plot.py` also writes each
+  figure to `docs/assets/figures/example_<name>_<figure>.png`
 
 ## Units
 
