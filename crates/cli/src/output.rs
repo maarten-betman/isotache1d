@@ -4,11 +4,14 @@
 //! - `timeseries_x<x>.csv`         every time step of one vertical
 //! - `profile_x<x>_t<t>.csv`       all cells of one vertical at one output time; with `shansep` on a
 //!   soil also the yield stress and the undrained shear strength
+//! - `state_t<t>.csv`              with `output.state`: all cells of all verticals at one output time,
+//!   with the load, for a calculation that continues from this one
+//! - `state_step<t>_before.csv`, `state_step<t>_after.csv`   the same just before and after the load step at `<t>`
 //! - `montecarlo.csv`              P5, P50 and P95 of settlement per x and time (`isotache mc`)
 //! - `fit_residuals.csv`           measured and computed settlement per reading (`isotache fit`)
 
 use crate::CliError;
-use isotache1d::{DarcyFromCv, McResult, SectionResult};
+use isotache1d::{DarcyFromCv, McResult, Section, SectionResult, SectionState, Side};
 use isotache_fit::{FitResult, Observation};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -128,6 +131,78 @@ pub fn write_all(dir: &Path, res: &SectionResult) -> Result<Vec<PathBuf>, CliErr
         write(dir.join(format!("timeseries_x{x}.csv")), timeseries_csv(res, ix), &mut written)?;
         for (it, t) in res.times.iter().enumerate() {
             write(dir.join(format!("profile_x{x}_t{t}.csv")), profile_csv(res, ix, it, strength), &mut written)?;
+        }
+    }
+    Ok(written)
+}
+
+/// Header of the state files.
+pub const STATE_HEADER: &str = "x_m,surface_m,t_day,load_kPa,fill_m,layer,soil,z0_m,depth_m,y_m,u_hydro_kPa,u_kPa,\
+sig_tot_kPa,sig_eff_kPa,eps,eps_vp,sig_yield_kPa,su_kPa";
+
+/// A soil name as a CSV field: in quotes when it has a comma or a quote.
+fn csv_text(name: &str) -> String {
+    if name.contains([',', '"', '\n']) {
+        format!("\"{}\"", name.replace('"', "\"\""))
+    } else {
+        name.to_string()
+    }
+}
+
+/// One row per cell, verticals in the order of `output.xs`, cells from top
+/// to bottom. Numbers are written in full, so that reading the file gives
+/// the values of the run. `su` is empty for a soil without `shansep`.
+pub fn state_csv(section: &Section, state: &SectionState) -> String {
+    let mut out = String::from(STATE_HEADER);
+    out.push('\n');
+    for v in &state.verticals {
+        for c in &v.cells {
+            let soil = section.layers.get(c.layer).map_or("", |l| l.soil.name.as_str());
+            let _ = write!(
+                out,
+                "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},",
+                v.x,
+                v.surface,
+                v.t,
+                v.load,
+                v.fill_height,
+                c.layer,
+                csv_text(soil),
+                c.z0,
+                c.depth,
+                v.surface - c.depth,
+                c.u_hydro,
+                c.u,
+                c.sig_tot,
+                c.sig_eff,
+                c.eps,
+                c.eps_vp,
+                c.sig_yield
+            );
+            if let Some(su) = c.su {
+                let _ = write!(out, "{su}");
+            }
+            out.push('\n');
+        }
+    }
+    out
+}
+
+/// Write the state files into `dir`: one per output time and two per load
+/// step. `section` must be the section of `res`. Returns the paths written.
+pub fn write_states(dir: &Path, section: &Section, res: &SectionResult) -> Result<Vec<PathBuf>, CliError> {
+    std::fs::create_dir_all(dir).map_err(|source| CliError::Io { path: dir.to_path_buf(), source })?;
+    let mut written = Vec::new();
+    for (it, t) in res.times.iter().enumerate() {
+        if let Some(state) = res.state(section, it) {
+            write(dir.join(format!("state_t{t}.csv")), state_csv(section, &state), &mut written)?;
+        }
+    }
+    for (i, t) in res.load_step_times().iter().enumerate() {
+        for (side, name) in [(Side::Before, "before"), (Side::After, "after")] {
+            if let Some(state) = res.load_step_state(section, i, side) {
+                write(dir.join(format!("state_step{t}_{name}.csv")), state_csv(section, &state), &mut written)?;
+            }
         }
     }
     Ok(written)

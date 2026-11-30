@@ -249,6 +249,34 @@ def test_monte_carlo_options_and_errors():
         iso.monte_carlo(small_case(), residual=(500.0, 100.0))
 
 
+def test_state_and_load_steps():
+    case = example_dict()
+    case["output"] = {"xs": [-10.0, 0.0], "times": [365.0]}
+    res = iso.run(case)
+    state = res.state(0)
+    n = sum(len(res.profile(ix, 0)["z0"]) for ix in range(2))
+    assert all(len(v) == n for v in state.values())
+    assert set(state["soil"]) == {"peat", "clay"}
+    assert state["layer"].dtype == np.int64 and set(state["layer"]) == {0, 1}
+    np.testing.assert_allclose(state["sig_eff"], state["sig_tot"] - state["u_hydro"] - state["u"], atol=1e-9)
+    np.testing.assert_array_equal(state["y"], state["surface"] - state["depth"])
+    assert state["load"][0] == pytest.approx(40.0) and state["load"][-1] == 90.0
+    assert np.isnan(state["su"]).all()
+
+    np.testing.assert_array_equal(res.load_step_times, [0.0, 90.0])
+    before = res.load_step_state(1)
+    after = res.load_step_state(1, after=True)
+    assert before["t"][0] == 90.0 and 90.0 < after["t"][0] <= 90.01
+    assert before["load"][-1] == 54.0 and after["load"][-1] == 90.0
+    # under the crest the top cell gets all of the second load at once
+    top = np.flatnonzero(before["x"] == 0.0)[0]
+    assert after["sig_tot"][top] - before["sig_tot"][top] == pytest.approx(36.0, abs=1e-3)
+    with pytest.raises(ValueError, match="no load step 2"):
+        res.load_step_state(2)
+    with pytest.raises(ValueError, match="no output time 1"):
+        res.state(1)
+
+
 def test_gil_is_released_during_the_solve():
     case = example_dict()
     case["settings"]["dz"] = 0.02  # make the run long enough to observe

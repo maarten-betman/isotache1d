@@ -550,6 +550,7 @@ column.
 |---|---|---|---|
 | `xs` | array of floats | m | at least one for `run` and `mc`; finite; soil must be present at each x |
 | `times` | array of floats | day | at least one; each not negative and not beyond the end time |
+| `state` | boolean | - | default `false`; `true` makes `isotache run` also write the [state files](cli.md#files-written-by-run) |
 
 ```toml
 [output]

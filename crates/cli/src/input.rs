@@ -223,6 +223,9 @@ struct LoadIn {
 struct OutputIn {
     xs: Vec<f64>,
     times: Vec<f64>,
+    // also write the state files
+    #[serde(default)]
+    state: bool,
 }
 
 /// A case ready to run: the section, where and when to report, and the
@@ -232,6 +235,8 @@ pub struct Case {
     pub section: Section,
     pub xs: Vec<f64>,
     pub times: Vec<f64>,
+    /// `isotache run` also writes the state files, see `output::write_states`
+    pub state: bool,
     pub t_end: f64,
     pub dt0: f64,
     pub growth: f64,
@@ -400,6 +405,7 @@ impl Case {
             section,
             xs: file.output.xs,
             times: file.output.times,
+            state: file.output.state,
             t_end: set.t_end.unwrap_or(last),
             dt0: set.dt0,
             growth: set.growth,

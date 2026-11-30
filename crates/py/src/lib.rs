@@ -51,6 +51,38 @@ fn vector<'py>(py: Python<'py>, values: impl Iterator<Item = f64>) -> Bound<'py,
 #[pyclass(frozen, module = "isotache_settlement")]
 struct SectionResult {
     inner: isotache1d::SectionResult,
+    section: isotache1d::Section,
+}
+
+/// All cells of all verticals as a dict of arrays, one value per cell.
+fn state_dict<'py>(
+    py: Python<'py>,
+    section: &isotache1d::Section,
+    state: &isotache1d::SectionState,
+) -> PyResult<Bound<'py, PyDict>> {
+    let rows = || state.verticals.iter().flat_map(|v| v.cells.iter().map(move |c| (v, c)));
+    let d = PyDict::new(py);
+    d.set_item("x", vector(py, rows().map(|(v, _)| v.x)))?;
+    d.set_item("surface", vector(py, rows().map(|(v, _)| v.surface)))?;
+    d.set_item("t", vector(py, rows().map(|(v, _)| v.t)))?;
+    d.set_item("load", vector(py, rows().map(|(v, _)| v.load)))?;
+    d.set_item("fill_height", vector(py, rows().map(|(v, _)| v.fill_height)))?;
+    d.set_item("layer", rows().map(|(_, c)| c.layer as i64).collect::<Vec<i64>>().into_pyarray(py))?;
+    let soil: Vec<&str> =
+        rows().map(|(_, c)| section.layers.get(c.layer).map_or("", |l| l.soil.name.as_str())).collect();
+    d.set_item("soil", soil)?;
+    d.set_item("z0", vector(py, rows().map(|(_, c)| c.z0)))?;
+    d.set_item("depth", vector(py, rows().map(|(_, c)| c.depth)))?;
+    d.set_item("y", vector(py, rows().map(|(v, c)| v.surface - c.depth)))?;
+    d.set_item("u_hydro", vector(py, rows().map(|(_, c)| c.u_hydro)))?;
+    d.set_item("u", vector(py, rows().map(|(_, c)| c.u)))?;
+    d.set_item("sig_tot", vector(py, rows().map(|(_, c)| c.sig_tot)))?;
+    d.set_item("sig_eff", vector(py, rows().map(|(_, c)| c.sig_eff)))?;
+    d.set_item("eps", vector(py, rows().map(|(_, c)| c.eps)))?;
+    d.set_item("eps_vp", vector(py, rows().map(|(_, c)| c.eps_vp)))?;
+    d.set_item("sig_yield", vector(py, rows().map(|(_, c)| c.sig_yield)))?;
+    d.set_item("su", vector(py, rows().map(|(_, c)| c.su.unwrap_or(f64::NAN))))?;
+    Ok(d)
 }
 
 #[pymethods]
@@ -114,6 +146,41 @@ impl SectionResult {
             d.set_item("su", vector(py, cells.iter().map(|c| c.su.unwrap_or(f64::NAN))))?;
         }
         Ok(d)
+    }
+
+    /// All cells of all verticals at output time `it`, for a calculation
+    /// that continues from this one: dict with one value per cell, the
+    /// verticals after each other and the cells from top to bottom. Arrays
+    /// x, surface (elevation of the original surface), t, load (on the
+    /// surface, kPa), fill_height, layer (index of the layer in the case),
+    /// z0, depth, y (elevation now), u_hydro (initial pore pressure), u,
+    /// sig_tot, sig_eff, eps, eps_vp, sig_yield and su (NaN without
+    /// `shansep`), and the list soil with the name of the soil.
+    fn state<'py>(&self, py: Python<'py>, it: usize) -> PyResult<Bound<'py, PyDict>> {
+        let state = self
+            .inner
+            .state(&self.section, it)
+            .ok_or_else(|| PyValueError::new_err(format!("no output time {it}, there are {}", self.inner.times.len())))?;
+        state_dict(py, &self.section, &state)
+    }
+
+    /// Times of the load steps [day]: the start and the end of every load
+    /// before the end time.
+    #[getter]
+    fn load_step_times<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
+        vector(py, self.inner.load_step_times().into_iter())
+    }
+
+    /// As `state`, for load step `i`: the state at its time, before the
+    /// load acts, or with `after=True` the state one time step later, with
+    /// the load. Neither is interpolated.
+    #[pyo3(signature = (i, after=false))]
+    fn load_step_state<'py>(&self, py: Python<'py>, i: usize, after: bool) -> PyResult<Bound<'py, PyDict>> {
+        let side = if after { isotache1d::Side::After } else { isotache1d::Side::Before };
+        let state = self.inner.load_step_state(&self.section, i, side).ok_or_else(|| {
+            PyValueError::new_err(format!("no load step {i}, there are {}", self.inner.load_step_times().len()))
+        })?;
+        state_dict(py, &self.section, &state)
     }
 
     fn __repr__(&self) -> String {
@@ -418,7 +485,7 @@ mod isotache_settlement {
     fn run(py: Python<'_>, case: &Bound<'_, PyAny>) -> PyResult<SectionResult> {
         let case = load_case(case)?;
         let inner = py.detach(|| case.run()).map_err(py_err)?;
-        Ok(SectionResult { inner })
+        Ok(SectionResult { inner, section: case.section })
     }
 
     /// Solve one vertical of the case at `x` and return every time step.

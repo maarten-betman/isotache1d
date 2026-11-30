@@ -78,6 +78,8 @@ does not depend on the number of cores.
 | `settlement.csv` | settlement per vertical and output time |
 | `timeseries_x<x>.csv` | every time step of the vertical at `<x>` |
 | `profile_x<x>_t<t>.csv` | all cells of the vertical at `<x>` at output time `<t>` |
+| `state_t<t>.csv` | with `output.state = true`: all cells of all verticals at output time `<t>` |
+| `state_step<t>_before.csv`, `state_step<t>_after.csv` | with `output.state = true`: the same just before and just after the load step at `<t>` |
 
 `<x>` and `<t>` are the numbers of the case file in their shortest form:
 `timeseries_x0.csv`, `timeseries_x-10.csv`, `profile_x2.5_t365.csv`.
@@ -122,7 +124,52 @@ With `strain = "linear"` the geometry in the flow terms stays fixed, but
 `depth_m` still follows the settlement.
 
 Values at output times are interpolated linearly between the two time steps
-around them. This holds for the table, `settlement.csv` and the profiles.
+around them. This holds for the table, `settlement.csv`, the profiles and
+`state_t<t>.csv`.
+
+**state_t&lt;t&gt;.csv, state_step&lt;t&gt;_before.csv, state_step&lt;t&gt;_after.csv**
+
+Written with `output.state = true`. A state file holds what another
+calculation needs to continue from this one, for example a slope stability
+calculation on the settled geometry: where the soil is, what the pore
+pressure is and how strong the soil is. One row per cell, the verticals in
+the order of `output.xs`, the cells from top to bottom. Numbers are written
+in full.
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `x_m` | m | x of the vertical |
+| `surface_m` | m | elevation of the original surface at this x |
+| `t_day` | day | time of the state |
+| `load_kPa` | kPa | load on the surface at this x and time, as given in `[[load]]`: not spread and not reduced for submergence |
+| `fill_m` | m | height of the fill in place, `q / gamma_unsat` of the loads with `fill` |
+| `layer` | - | position of the layer of the cell in the case file, the first `[[layer]]` is 0 |
+| `soil` | - | name of its soil |
+| `z0_m` | m | depth of the cell centre below the original surface at t = 0 |
+| `depth_m` | m | current depth of the cell centre below the original surface |
+| `y_m` | m | current elevation of the cell centre, `surface_m - depth_m` |
+| `u_hydro_kPa` | kPa | initial pore pressure; the pore pressure is `u_hydro_kPa + u_kPa` |
+| `u_kPa` | kPa | excess pore pressure |
+| `sig_tot_kPa` | kPa | total vertical stress: initial stress plus spread load, minus the relief by submergence |
+| `sig_eff_kPa` | kPa | vertical effective stress, `sig_tot_kPa - u_hydro_kPa - u_kPa` |
+| `eps` | - | total strain in the strain measure of the case |
+| `eps_vp` | - | creep part of the strain |
+| `sig_yield_kPa` | kPa | yield stress, see `settings.yield_stress` |
+| `su_kPa` | kPa | undrained shear strength; empty for a soil without `shansep` |
+
+A load step is the start or the end of a `[[load]]` before the end time.
+The time loop has a time step that ends there, so the two files of a load
+step are not interpolated:
+
+- `before` is the state at the time of the load step. A load that starts
+  at that time does not act yet.
+- `after` is the state at the end of the first time step after it;
+  `t_day` gives that time. A load placed at once is fully in place, and
+  the pore pressure has had one time step (`settings.dt0`) to drain. For a
+  ramp it is the first step of the ramp, with that part of the load.
+
+An output time just after a load step gives an interpolated state between
+these two: use the `after` file for the state right after loading.
 
 ## check
 

@@ -92,6 +92,11 @@ Values at output times are interpolated linearly between time steps.
 |---|---|
 | `timeseries(ix)` | every time step of vertical `ix`, as a dict of arrays |
 | `profile(ix, it)` | all cells of vertical `ix` at output time `it`, as a dict of arrays |
+| `state(it)` | all cells of all verticals at output time `it`, as a dict |
+| `load_step_state(i, after=False)` | the same just before or just after load step `i` |
+
+`load_step_times` is an array with the times of the load steps: the start
+and the end of every load before the end time.
 
 `ix` and `it` are zero-based positions in `xs` and `times`. An index
 beyond the end raises `ValueError`. Negative indices are not accepted; they
@@ -123,6 +128,28 @@ from top to bottom:
 
 `sig_yield` and `su` are only present when a soil of the case has
 `shansep`. See [Undrained shear strength](../theory/strength.md).
+
+**`state(it)`** returns what another calculation needs to continue from
+this one, for example slope stability on the settled geometry. It is a
+dict with one value per cell, the verticals after each other and the
+cells from top to bottom. The keys are the columns of the
+[state files](cli.md#files-written-by-run) without their unit: `x`,
+`surface`, `t`, `load`, `fill_height` (the column `fill_m`), `layer`,
+`soil`, `z0`, `depth`, `y`, `u_hydro`, `u`, `sig_tot`, `sig_eff`, `eps`,
+`eps_vp`, `sig_yield` and `su`. `soil` is a list of names, `layer` an
+integer array, `su` is NaN for a soil without `shansep`.
+
+**`load_step_state(i, after=False)`** returns the same dict for load step
+`i` of `load_step_times`: the state at that time, before the load acts, or
+with `after=True` the state one time step later, with the load. These two
+are states of the time grid and are not interpolated.
+
+```python
+res = iso.run("examples/embankment.toml")
+res.load_step_times                               # array([ 0., 90.])
+after = res.load_step_state(1, after=True)        # right after the second lift
+after["u_hydro"] + after["u"]                     # pore pressure per cell
+```
 
 `repr(res)` gives `SectionResult(13 verticals, 4 output times)`.
 

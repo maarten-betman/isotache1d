@@ -107,10 +107,14 @@ fn load(path: &std::path::Path) -> Result<Case, CliError> {
 fn execute(cli: Cli) -> Result<(), CliError> {
     match cli.command {
         Command::Run { case, out, no_files } => {
-            let res = load(&case)?.run()?;
+            let case = load(&case)?;
+            let res = case.run()?;
             print!("{}", output::settlement_table(&res));
             if !no_files {
-                let written = output::write_all(&out, &res)?;
+                let mut written = output::write_all(&out, &res)?;
+                if case.state {
+                    written.extend(output::write_states(&out, &case.section, &res)?);
+                }
                 println!("{} files written to {}", written.len(), out.display());
             }
         }
