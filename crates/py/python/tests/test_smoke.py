@@ -301,3 +301,33 @@ def test_gil_is_released_during_the_solve():
         thread.join()
     # with the GIL held the ticker could not run at all during the solve
     assert elapsed > 0.02 and ticks > 5, (elapsed, ticks)
+
+
+def test_a_case_with_a_level_runs_from_a_dict_and_from_a_file():
+    """examples/levels.toml: the fill thickness is fitted when the case is read, either way."""
+    path = EXAMPLE.with_name("levels.toml")
+    with open(path, "rb") as f:
+        case = tomllib.load(f)
+    res = iso.run(case)
+    centre = list(res.xs).index(0.0)
+    # 3.5 m above ground level after a year takes far more than 3.5 m of fill: the ground settles over 2 m
+    assert np.interp(365.0, res.timeseries(centre)["t"], res.timeseries(centre)["settlement"]) > 2.0
+    np.testing.assert_allclose(iso.run(path).settlement, res.settlement)
+
+
+def test_loads_returns_the_fitted_loads():
+    """`loads`: plain loads as they are; a load with `level` as the loads the fit found, which give the same run."""
+    with open(EXAMPLE, "rb") as f:
+        plain = tomllib.load(f)
+    got = iso.loads(plain)
+    assert [ld["time"] for ld in got] == [ld["time"] for ld in plain["load"]]
+    assert got[0]["points"] == plain["load"][0]["points"] and got[0]["fill"] is None and got[0]["t_end"] is None
+
+    with open(EXAMPLE.with_name("levels.toml"), "rb") as f:
+        case = tomllib.load(f)
+    fitted = iso.loads(case)
+    assert len(fitted) == 2 and fitted[0]["fill"] == {"gamma_unsat": 18.0, "gamma_sat": 20.0}
+    assert all(q < 0.0 for _, q in fitted[1]["points"])          # the crest is graded down
+    res = iso.run(case)
+    case["load"] = [{k: v for k, v in ld.items() if v is not None} for ld in fitted]
+    np.testing.assert_allclose(iso.run(case).settlement, res.settlement, atol=1e-9)

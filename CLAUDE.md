@@ -16,6 +16,9 @@ cargo run --release -- check <case.toml>          # validate a case file without
 cargo run --release -- fit <case.toml> <plates.csv>   # calibrate on settlement plates
 cargo run --release -- mc <case.toml>             # Monte Carlo: P5/P50/P95 of settlement
 cargo run --release -- darcy-from-cv <case.toml>  # kv, kh, ck that give the cv of a Terzaghi case
+cargo run --release -- levels examples/levels.toml   # the loads that bring fill to the levels of a case
+cargo run --release -- residual examples/levels.toml # the residual settlement against the target of [design]
+cargo run --release -- design examples/levels.toml --vary level --load 1 --min 3.2 --max 6   # the surcharge level that meets it
 cargo clippy --workspace --all-targets -- -D warnings
 
 # Python bindings (not part of plain `cargo test`; need Python and maturin)
@@ -39,6 +42,8 @@ Cargo workspace.
   - `src/load.rs`     strip loads and stress distribution with depth
   - `src/section.rs`  cross-section geometry, builds and runs the verticals;
     `darcy_from_cv` (kv, kh, ck for a given cv, D-Settlement's rule)
+  - `src/levels.rs`   fill placed to a level: `LevelStage`, `fit_levels` (runs the section until
+    the fill thickness fits the settlement)
   - `src/montecarlo.rs` seeded Monte Carlo over soil parameters (own xorshift generator)
   - `src/error.rs`    `Error::{InvalidInput, NoConvergence}` and the validation helpers
   - `src/examples.rs` example section shared by the tests
@@ -48,16 +53,19 @@ Cargo workspace.
     the conversion from cv to Darcy parameters (`darcy_from_cv.rs`),
     the piezometric level per layer (`piezometric_head.rs`),
     the undrained shear strength (`shear_strength.rs`),
-    the state for a coupled calculation (`state.rs`)
+    the state for a coupled calculation (`state.rs`),
+    fill placed to a level (`levels.rs`)
 - `crates/fit` (`isotache-fit`): calibration on settlement plates, no third-party dependencies
   - `src/lm.rs`       Levenberg-Marquardt with bounds, finite-difference Jacobian
   - `src/lib.rs`      fit parameters per soil, residuals, `fit()`
 - `crates/cli` (`isotache-cli`, binary `isotache`): serde/toml/clap live here
   - `src/input.rs`    TOML schema, converted to core types
+  - `src/design.rs`   the residual settlement of a case (`[design]`) and `solve`: the value of one
+    variable (level of a load, drain spacing, installation time, waiting period) that meets its target
   - `src/output.rs`   CSV files (with `output.state` also the state files), the settlement table and the fit report
   - `src/plates.rs`   plate readings (CSV: `x_m, t_day, settlement_m[, weight]`)
 - `crates/py` (`isotache-settlement`, Python module `isotache_settlement`): PyO3 bindings
-  - `src/lib.rs`      `run`, `column`, `fit`, `monte_carlo`; the solve releases the GIL
+  - `src/lib.rs`      `run`, `column`, `fit`, `monte_carlo`, `loads`; the solve releases the GIL
   - `LICENSE`         copy of the root `LICENSE` (MIT), so that it ships in the wheel and sdist; keep them equal
   - `python/tests/`   pytest smoke tests
   - excluded from `default-members`, so `cargo test` works without Python
@@ -78,6 +86,9 @@ Cargo workspace.
   The pages are `docs/validation/<id>.md`
 - `examples/embankment.toml`: the example case; must stay equal to
   `examples::example_section()` (a CLI test checks this)
+- `examples/levels.toml`: example case with loads that give a `level` and a
+  `[design]` table; CLI tests hold that it reaches its levels, that the loads
+  `isotache levels` prints give the same run, and what `isotache design` finds
 - `examples/terzaghi.toml`: example case with Terzaghi consolidation; the
   listing in `docs/guide/case-file.md` must stay equal to it (a CLI test
   checks this)
@@ -231,13 +242,43 @@ upwards. Compression and settlement are positive.
     `Stage::factor` does. State files are written only with
     `output.state = true`.
 
+14. **Fill placed to a level** (`fit_levels`, case file `level` and
+    `level_at`). Thickness at an x: `max(0, level - surface + settlement
+    at level_at)`; outside the polyline the stage changes nothing. With
+    `d` the depth of water above the original surface, the first `d`
+    metres of fill are a load of `gamma_sat - GAMMA_W` per metre without
+    `fill` and the rest `gamma_unsat` per metre with `fill`; all load in
+    place at the start of a stage is read back as thickness that way.
+    Placing, the part in water comes first; trimming, last; the time is
+    split in proportion to the load. Fixed-point iteration from zero
+    settlement until the settlement at the stations changes less than
+    `LevelOptions::tolerance` (1 mm), at most 40 runs. Stations: the
+    points of the levels, the kinks of surface, layer bases and loads,
+    1e-3 m on both sides of the ends of the drains, at most `spacing`
+    apart inside the surface. The case file is fitted when it is read
+    (`Case::levels`), so every command and every user of `Case` sees
+    plain loads. A case without `level` is untouched, bit for bit.
+
+15. **Residual settlement target** (`[design]`, `crates/cli/src/design.rs`).
+    The residual settlement is `settlement(residual_to) -
+    settlement(residual_from)`, the largest over `xs`. `solve` tries
+    both ends of the interval, then false position with a bisection
+    every third step, until the largest residual settlement is within
+    `RESIDUAL_TOLERANCE` (1 mm) of `residual_max`; no value when the
+    target is not between the two ends. `apply` edits the case file as
+    a TOML table and every trial reads it anew (levels are fitted
+    again). `Vary::Level` moves the highest points of a `level` only;
+    `Vary::Wait(n)` adds the delay to every time at or after the start
+    of load `n`, except the placement of loads that start earlier.
+    `run`, `mc` and `fit` never read `[design]`.
+
 ## Rules for changes
 
 - Every new feature needs a test against a closed-form solution or an
   independent numerical check, not only a regression number.
 - The verification tests (`terzaghi`, `terzaghi_profile`, `olson_ramp`, `submerged_fill`,
   `submerged_crust`, `hansbo`, `mu_is_the_mean_of_the_radial_solution`, `ck_on_natural_strain_sets_the_late_decay_rate`, `creep`, `nen_bjerrum_creep`, the `bm*` tests in `msettle_benchmarks.rs`, the `load` tests, `wide_load_matches_1d`,
-  the tests in `terzaghi_model.rs`, `reference_time.rs`, `darcy_from_cv.rs`, `piezometric_head.rs`, `shear_strength.rs` and `state.rs`) keep their tolerances. If one fails, the change is
+  the tests in `terzaghi_model.rs`, `reference_time.rs`, `darcy_from_cv.rs`, `piezometric_head.rs`, `shear_strength.rs`, `state.rs` and `levels.rs`) keep their tolerances. If one fails, the change is
   wrong; do not loosen the tolerance.
 - The solver core (`column.rs`, `load.rs`) stays free of third-party
   dependencies. Dependencies are allowed in I/O, CLI and binding crates.

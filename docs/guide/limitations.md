@@ -222,9 +222,25 @@ See [Undrained shear strength](../theory/strength.md).
 ## Loads and geometry
 
 - **The fill is a load, not soil.** It has no stiffness, does not
-  consolidate and does not spread the load. Its top level is not tracked:
-  the model does not add fill to keep a design level. To keep a level, add
-  stages by hand.
+  consolidate and does not spread the load. Its top level is not tracked
+  during a run. A load with `level` gets the thickness that brings its
+  top to a level at one time
+  ([Fill placed to a level](case-file.md#fill-placed-to-a-level)); it is
+  placed once, and is not topped up to keep that level. Between that time
+  and the next stage the top goes on settling.
+- **Residual settlement as a target** (`[design]`, `isotache design`)
+  is solved for one variable at a time; the others stay as they are in
+  the file. There is no search over several variables and no cost. The
+  residual settlement is taken to change one way over the interval that
+  is given. It is the settlement of the model: after a surcharge is
+  taken off it is creep after unloading, see
+  [Constitutive models](#constitutive-models). Stability is not part of
+  it: a higher surcharge or a shorter wait must be checked elsewhere.
+- **A load with `level`** is fitted on the case as it is in the file.
+  Monte Carlo and the fit on plates keep those loads, so a realisation
+  with more settlement ends below the level. All load in place counts as
+  fill of the stage. The level holds at the points of the load, to about
+  a millimetre; between them to centimetres.
 - **Submergence** is optional and local to the vertical. It needs the
   unit weights of the fill. The approximate method of MSettle (from final
   settlement) is not implemented.

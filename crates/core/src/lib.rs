@@ -13,6 +13,7 @@
 pub mod column;
 pub mod error;
 pub mod examples;
+pub mod levels;
 pub mod load;
 pub mod material;
 pub mod montecarlo;
@@ -20,6 +21,7 @@ pub mod section;
 
 pub use column::*;
 pub use error::Error;
+pub use levels::{fit_levels, LevelFit, LevelOptions, LevelStage};
 pub use load::{Fill, StripLoad};
 pub use material::{AbcIsotache, Constitutive, Increment, Material, MaterialState, NenBjerrum, Shansep};
 pub use montecarlo::{monte_carlo, McResult, MonteCarlo, Percentiles, Variation};

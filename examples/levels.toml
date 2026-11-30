@@ -1,0 +1,117 @@
+# Embankment that is placed to levels, on peat over soft clay over sand.
+#
+# The loads give the top of the fill and the time at which it must be
+# there, not the amount of fill. The program fits the thickness of the
+# fill to the settlement: it runs the case until the two fit, then runs
+# it once more for the output. The ground and the drains are those of
+# embankment.toml. Soil parameters are illustrative, not site data.
+#
+# The last table gives a target for the settlement after grading; see
+# `isotache residual` and `isotache design`.
+#
+# Run with:  cargo run --release -- run examples/levels.toml
+# The loads it found:  cargo run --release -- levels examples/levels.toml
+
+# Surface and layer bases are polylines of [x, elevation] points.
+surface = [[-40.0, 0.0], [40.0, 0.0]]
+phreatic_level = -0.5
+
+[settings]
+strain = "natural"      # "natural" or "linear"; a, b, c belong to this choice
+bottom = "drained"      # "drained" or "impervious"
+dz = 0.1                # target cell size
+submergence = true      # fill that settles below the water table loses weight
+# Optional: consolidation = "darcy" (default) or "terzaghi". With "terzaghi"
+# the soils have cv and ch [m2/day] instead of kv and kh, see terzaghi.toml.
+# Optional: t_end (default: the last output time) and the time grid
+# dt0 = 0.01, growth = 1.15, dt_max = 250.0 (these are the defaults).
+
+[[soil]]
+name = "peat"
+gamma_unsat = 10.5
+gamma_sat = 10.5
+a = 0.03
+b = 0.30
+c = 0.020
+kv = 8.64e-4            # 1e-8 m/s
+kh = 1.728e-3           # 2e-8 m/s
+pop = 10.0              # give either pop [kPa] or ocr
+# Optional, for `isotache mc`: coefficients of variation. The values above
+# are the means. kv, kh, b, c are lognormal (kv and kh move together), pop
+# is normal. Parameters left out do not vary.
+variation = { kv = 0.5, kh = 0.5, b = 0.1, c = 0.2, pop = 0.2 }
+# Instead of a, b, c a soil may have NEN-Bjerrum parameters rr, cr, c_alpha
+# (log10, linear strain only): a = rr/ln 10, b = cr/ln 10, c = c_alpha/ln 10.
+# ck = 0.5              # optional: k = k0 * 10^(-eps/ck)
+# Optional: shansep = { s = 0.25, m = 0.8 } adds the undrained shear strength
+# su = s * sig_eff * OCR^m to the profile files. Output only.
+
+[[soil]]
+name = "clay"
+gamma_unsat = 15.0
+gamma_sat = 15.0
+a = 0.012
+b = 0.12
+c = 0.006
+kv = 4.32e-5            # 5e-10 m/s
+kh = 8.64e-5            # 1e-9 m/s
+pop = 10.0
+variation = { kv = 0.5, kh = 0.5, b = 0.1, c = 0.2, pop = 0.2 }
+
+# Layers from top to bottom, each with the polyline of its base.
+[[layer]]
+soil = "peat"
+base = [[-40.0, -2.0], [40.0, -4.0]]
+
+[[layer]]
+soil = "clay"
+base = [[-40.0, -10.0], [40.0, -10.0]]
+
+# Optional. Drains between x_min and x_max.
+[drains]
+x_min = -20.0
+x_max = 20.0
+spacing = 1.0
+pattern = "triangular"  # "triangular" or "square"
+dw = 0.066              # equivalent drain diameter
+ds = 0.132              # smear zone diameter
+kh_ks = 2.0             # kh / k_smear
+length = 10.0           # tip depth below the surface
+# Optional: qw (discharge capacity, m3/day), t_install = 0.0, vacuum = 0.0 (kPa)
+
+# A load with `level` instead of `points`: polyline of [x, elevation] of
+# the top of the fill. It needs `fill`. Outside its first and last point
+# the stage leaves the fill as it is.
+#
+# Stage 1: a surcharge with its top at +3.5 m one year after the start,
+# placed in 60 days. Crest 10 m wide, slopes 1:3, toes at ground level.
+[[load]]
+time = 0.0
+t_end = 60.0
+level = [[-15.5, 0.0], [-5.0, 3.5], [5.0, 3.5], [15.5, 0.0]]
+level_at = 365.0        # optional: when the level holds; default t_end
+fill = { gamma_unsat = 18.0, gamma_sat = 20.0 }
+
+# Stage 2: the crest is graded in 10 days, so that it is at +3.0 m after
+# 10 000 days. A stage starts when the level of the one before it holds.
+[[load]]
+time = 365.0
+t_end = 375.0
+level = [[-5.0, 3.0], [5.0, 3.0]]
+level_at = 10000.0
+fill = { gamma_unsat = 18.0, gamma_sat = 20.0 }
+
+[output]
+xs = [-15.0, -10.0, -5.0, 0.0, 5.0, 10.0, 15.0]
+times = [60.0, 365.0, 375.0, 1000.0, 10000.0]
+
+# Optional: a target for the settlement after the crest is graded. Not
+# used by `isotache run`.
+#   isotache residual examples/levels.toml     the settlement in the period, against the target
+#   isotache design examples/levels.toml --vary level --load 1 --min 3.2 --max 6.0
+#                                              the surcharge level that brings it to the target
+[design]
+residual_from = 375.0   # day: the crest has been graded
+residual_to = 10000.0
+residual_max = 0.20     # m
+xs = [-5.0, 0.0, 5.0]   # optional: where; default output.xs

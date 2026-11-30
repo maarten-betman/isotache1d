@@ -502,6 +502,36 @@ mod isotache_settlement {
         Ok(ColumnResult { x, recs })
     }
 
+    /// The loads of a case as the model runs them, in order of their
+    /// start: the loads with `points` as they are, and for every load
+    /// with `level` the loads that the fit found for it. Each is a dict
+    /// with `time`, `t_end` (or `None`), `points` (a list of `[x, q]`)
+    /// and `fill` (a dict with the two unit weights, or `None`).
+    #[pyfunction]
+    fn loads<'py>(py: Python<'py>, case: &Bound<'py, PyAny>) -> PyResult<Vec<Bound<'py, PyDict>>> {
+        let c = load_case(case)?;
+        c.section
+            .loads
+            .iter()
+            .map(|l| {
+                let d = PyDict::new(py);
+                d.set_item("time", l.time)?;
+                d.set_item("t_end", l.t_end)?;
+                d.set_item("points", l.points.iter().map(|p| vec![p.0, p.1]).collect::<Vec<_>>())?;
+                match l.fill {
+                    Some(f) => {
+                        let fill = PyDict::new(py);
+                        fill.set_item("gamma_unsat", f.gamma_unsat)?;
+                        fill.set_item("gamma_sat", f.gamma_sat)?;
+                        d.set_item("fill", fill)?;
+                    }
+                    None => d.set_item("fill", py.None())?,
+                }
+                Ok(d)
+            })
+            .collect()
+    }
+
     /// Darcy parameters that give the consolidation coefficients of a case.
     ///
     /// `case` must have `consolidation = "terzaghi"`. Returns one dict per

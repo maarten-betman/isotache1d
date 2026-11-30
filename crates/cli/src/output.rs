@@ -10,8 +10,10 @@
 //! - `montecarlo.csv`              P5, P50 and P95 of settlement per x and time (`isotache mc`)
 //! - `fit_residuals.csv`           measured and computed settlement per reading (`isotache fit`)
 
+use crate::design::{largest, ResidualRow, Solution, Vary};
+use crate::input::Design;
 use crate::CliError;
-use isotache1d::{DarcyFromCv, McResult, Section, SectionResult, SectionState, Side};
+use isotache1d::{DarcyFromCv, LevelFit, McResult, Section, SectionResult, SectionState, Side};
 use isotache_fit::{FitResult, Observation};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -303,4 +305,75 @@ pub fn write_monte_carlo(dir: &Path, res: &McResult) -> Result<PathBuf, CliError
     let mut written = Vec::new();
     write(dir.join("montecarlo.csv"), text, &mut written)?;
     Ok(written.remove(0))
+}
+
+/// The fit of the loads with `level`: a summary per stage as comments,
+/// then the loads it found as `[[load]]` tables. Pasted into the case
+/// file in place of the loads with `level`, they give the same run
+/// without the fit.
+pub fn levels_report(fit: &LevelFit) -> String {
+    let mut out = format!(
+        "# {} runs of the settlement model; the settlement changed {:.4} m in the last one\n",
+        fit.runs, fit.change
+    );
+    for (k, (thick, settled)) in fit.thickness.iter().zip(&fit.settlement).enumerate() {
+        let max = |v: &[f64]| v.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+        let _ = writeln!(
+            out,
+            "# stage {}: fill up to {:.3} m thick, on ground that has settled up to {:.3} m when the level holds",
+            k + 1,
+            max(thick),
+            max(settled)
+        );
+    }
+    for (k, loads) in fit.stage_loads.iter().enumerate() {
+        for l in loads {
+            let _ = writeln!(out, "\n# stage {}, {}\n[[load]]\ntime = {:?}", k + 1, if l.fill.is_some() { "fill" } else { "fill placed in water" }, l.time);
+            if let Some(t_end) = l.t_end {
+                let _ = writeln!(out, "t_end = {t_end:?}");
+            }
+            let points: Vec<String> = l.points.iter().map(|p| format!("[{:?}, {:?}]", p.0, (p.1 * 1e4).round() / 1e4)).collect();
+            let _ = writeln!(out, "points = [{}]", points.join(", "));
+            if let Some(f) = l.fill {
+                let _ = writeln!(out, "fill = {{ gamma_unsat = {:?}, gamma_sat = {:?} }}", f.gamma_unsat, f.gamma_sat);
+            }
+        }
+    }
+    out
+}
+
+/// The residual settlement per x against its target.
+pub fn residual_report(design: &Design, rows: &[ResidualRow]) -> String {
+    let mut out = format!(
+        "settlement between day {} and day {} (at most {:.3} m)\n   x [m]  at start [m]    at end [m]  residual [m]\n",
+        (design.from * 1e3).round() / 1e3,
+        (design.to * 1e3).round() / 1e3,
+        design.max
+    );
+    for r in rows {
+        let mark = if r.residual() > design.max { "  too much" } else { "" };
+        let _ = writeln!(out, "{:8.1}  {:12.3}  {:12.3}  {:12.3}{mark}", r.x, r.at_from, r.at_to, r.residual());
+    }
+    let worst = largest(rows);
+    let verdict = if worst > design.max { "above" } else { "within" };
+    let _ = writeln!(out, "largest: {worst:.3} m, {verdict} the target");
+    out
+}
+
+/// The trials of `isotache design` and what they led to.
+pub fn design_report(vary: Vary, solution: &Solution) -> String {
+    let mut out = format!("{:>40}  largest residual settlement [m]\n", vary.describe());
+    for (value, residual) in &solution.trials {
+        let _ = writeln!(out, "{value:40.4}  {residual:.4}");
+    }
+    match solution.value {
+        Some(v) => {
+            let _ = writeln!(out, "\nthe residual settlement is {:.3} m with: {} = {v:.4}", solution.max, vary.describe());
+        }
+        None => {
+            let side = if solution.trials[0].1 > solution.max { "above" } else { "below" };
+            let _ = writeln!(out, "\nno value: over the whole interval the residual settlement stays {side} {:.3} m", solution.max);
+        }
+    }
+    out
 }

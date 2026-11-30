@@ -352,6 +352,42 @@ on the [validation pages](../validation/index.md). The section test
 settlement with submergence is smaller under the crest, under the slope and,
 by a smaller amount, beyond the toe.
 
+## Fill placed to a level
+
+A design gives the top of the fill at a time, not an amount of fill. With
+\(y_0(x)\) the original surface, \(s(x, t)\) its settlement and
+\(T(x)\) the thickness of the fill, the top is at
+
+\[ y_{top}(x, t) = y_0(x) - s(x, t) + T(x) \]
+
+A load with `level` asks for \(y_{top}(x, t_L) = L(x)\), so
+
+\[ T(x) = \max\bigl(0,\; L(x) - y_0(x) + s(x, t_L)\bigr) \]
+
+The settlement depends on \(T\). The program starts with \(s = 0\),
+runs the section, reads \(s(x, t_L)\) at a row of points, sets \(T\)
+and runs again, until \(s\) changes less than 1 mm between two runs. A
+metre of fill more gives less than a metre of settlement more, so the
+iteration converges; if it has not after 40 runs the case is refused.
+
+The thickness becomes load with the unit weights of the fill. With
+\(d\) the depth of water above the original surface (zero on land):
+
+\[ q_{wet} = (\gamma_{sat} - \gamma_w) \min(T, d), \qquad q_{dry} = \gamma_{unsat} \max(T - d, 0) \]
+
+\(q_{wet}\) is a load without `fill`: the model has no free water, so
+fill placed in water loads the soil with its submerged weight. \(q_{dry}\)
+is a load with `fill`, which loses weight when it settles below the water
+level (see [Submergence](#submergence)). The load in place at the start
+of a stage is read back as thickness the same way, and the stage places
+the difference: the part in water first when it adds fill, last when it
+takes fill away.
+
+Checks (`crates/core/tests/levels.rs`): the top is at its level in a
+separate run of the loads that were found; on a wide fill the thickness
+is the root that a bisection on plain runs finds; fill in water has its
+submerged weight; a second stage takes fill away.
+
 ## What is not modelled
 
 - **Fixed stress distribution.** \(\Delta\sigma_i\) is computed once, for the
