@@ -250,8 +250,9 @@ upwards. Compression and settlement are positive.
     settlement until the settlement at the stations changes less than
     `LevelOptions::tolerance` (1 mm), at most 40 runs. Stations: the
     points of the levels, the kinks of surface, layer bases and loads,
-    1e-3 m on both sides of the ends of the drains, at most `spacing`
-    apart inside the surface. The case file is fitted when it is read
+    1e-3 m on both sides of the ends of the drains and outside the ends
+    of every level (where the load of its stage goes to zero), at most
+    `spacing` apart inside the surface. The case file is fitted when it is read
     (`Case::levels`), so every command and every user of `Case` sees
     plain loads. A case without `level` is untouched, bit for bit.
 
