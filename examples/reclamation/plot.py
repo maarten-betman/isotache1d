@@ -19,6 +19,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
+DOCS = Path(__file__).resolve().parents[2] / "docs" / "assets" / "figures"
+
 from make_case import HERE, SEABED, STAGES, TIMES, WATER, XS, top
 
 OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "out/reclamation")
@@ -74,4 +76,5 @@ axes[0].legend(h, l, loc="upper right", fontsize=8, ncol=2, frameon=False)
 axes[-1].set_xlabel("x [m]   (vertical scale 2x)")
 fig.colorbar(pc, ax=axes, shrink=0.4, pad=0.01, label="excess pore pressure [kPa]")
 fig.suptitle("Staged sand bund on soft marine clay, seabed -5 m CD: deformed geometry (isotache1d, illustrative parameters)", fontsize=12)
-fig.savefig(HERE / "deformed.png", dpi=120)
+for path in (HERE / "deformed.png", DOCS / "example_reclamation_deformed.png"):  # the second is the copy of the documentation site
+    fig.savefig(path, dpi=120)
