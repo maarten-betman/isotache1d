@@ -21,7 +21,7 @@ import isotache_settlement as iso
 - the path of a TOML case file (`str` or `pathlib.Path`), or
 - a `dict` with the same layout as the file.
 
-The layout is described in the [case file reference](case-file.md). A case with loads that give a `level` is fitted when it is read, as on the command line; the loads that were found are not returned, use `isotache levels` for those.
+The layout is described in the [case file reference](case-file.md). A case with loads that give a `level` is fitted when it is read, as on the command line; [`loads`](#loads) returns the loads that were found.
 `tomllib.load` turns a case file into such a dict. In a dict, a point of a
 polyline may be a list or a tuple of two numbers. Arrays of the case must
 be lists or tuples; a NumPy array inside the dict is rejected with a
@@ -353,6 +353,21 @@ for r in rows:
 
 See [`darcy-from-cv`](cli.md#darcy-from-cv) for the formula and for what
 to keep in mind when using the result.
+
+## loads
+
+```python
+iso.loads(case)
+```
+
+The loads of a case as the model runs them, in order of their start: a
+list of dicts with `time`, `t_end` (or `None`), `points` (a list of
+`[x, q]`) and `fill` (a dict with `gamma_unsat` and `gamma_sat`, or
+`None`). A load with `points` comes back as it is. A load with `level`
+comes back as the loads the fit found for it
+([Fill placed to a level](case-file.md#fill-placed-to-a-level)), so the
+call takes as long as the fit. The thickness of the fill at an x and a
+time follows from these loads.
 
 ## What is not in the Python API
 
