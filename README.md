@@ -29,6 +29,8 @@ cargo run --release -- fit <case.toml> <plates.csv>   # calibrate on settlement 
 cargo run --release -- mc <case.toml>             # Monte Carlo: P5/P50/P95 of settlement
 cargo run --release -- darcy-from-cv <case.toml>  # kv, kh, ck that give the cv of a Terzaghi case
 cargo run --release -- levels <case.toml>         # the loads that bring fill to the levels of a case
+cargo run --release -- residual <case.toml>       # the residual settlement against the target of [design]
+cargo run --release -- design <case.toml> --vary level --load 1 --min 3 --max 6   # the surcharge level that meets it
 cargo clippy --workspace --all-targets -- -D warnings
 
 # Python bindings (not part of plain `cargo test`; need Python and maturin)

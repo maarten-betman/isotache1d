@@ -26,6 +26,30 @@ struct CaseFile {
     load: Vec<LoadIn>,
     output: OutputIn,
     monte_carlo: Option<MonteCarloIn>,
+    design: Option<DesignIn>,
+}
+
+/// Design targets next to the levels of the loads.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DesignIn {
+    // the settlement between these two times [day] ...
+    residual_from: f64,
+    residual_to: f64,
+    // ... is at most this [m]
+    residual_max: f64,
+    // where; `output.xs` without it
+    xs: Option<Vec<f64>>,
+}
+
+/// The residual settlement target of a case: the settlement between
+/// `from` and `to` is at most `max`, at every x of `xs`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Design {
+    pub from: f64,
+    pub to: f64,
+    pub max: f64,
+    pub xs: Vec<f64>,
 }
 
 /// Coefficients of variation of a soil, for Monte Carlo.
@@ -258,6 +282,8 @@ pub struct Case {
     /// The fit of the loads with `level`, whose loads are in
     /// `section.loads`. `None` when the case has no such load.
     pub levels: Option<LevelFit>,
+    /// The `[design]` table: the residual settlement target.
+    pub design: Option<Design>,
 }
 
 fn invalid(msg: String) -> CliError {
@@ -440,6 +466,29 @@ impl Case {
             section.loads = fit.loads.clone();
             Some(fit)
         };
+        let design = match file.design {
+            None => None,
+            Some(d) => {
+                let ok = d.residual_from.is_finite() && d.residual_from >= 0.0 && d.residual_to.is_finite() && d.residual_to > d.residual_from;
+                if !ok {
+                    return Err(invalid(format!(
+                        "design: the residual settlement runs from {} to {}; give times with 0 <= residual_from < residual_to",
+                        d.residual_from, d.residual_to
+                    )));
+                }
+                if d.residual_to > end {
+                    return Err(invalid(format!("design: residual_to is {}, beyond the end time {end}", d.residual_to)));
+                }
+                if !(d.residual_max.is_finite() && d.residual_max > 0.0) {
+                    return Err(invalid(format!("design: residual_max must be positive, got {}", d.residual_max)));
+                }
+                let xs = d.xs.unwrap_or_else(|| file.output.xs.clone());
+                if xs.is_empty() || xs.iter().any(|x| !x.is_finite()) {
+                    return Err(invalid("design: xs must be finite numbers, at least one (or give output.xs)".into()));
+                }
+                Some(Design { from: d.residual_from, to: d.residual_to, max: d.residual_max, xs })
+            }
+        };
         Ok(Case {
             section,
             xs: file.output.xs,
@@ -451,6 +500,7 @@ impl Case {
             dt_max: set.dt_max,
             monte_carlo,
             levels,
+            design,
         })
     }
 

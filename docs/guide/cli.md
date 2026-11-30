@@ -29,6 +29,8 @@ Options:
 | `isotache fit <CASE> <PLATES>` | calibrate on plates | report on stdout, `fit_residuals.csv` on request |
 | `isotache darcy-from-cv <CASE>` | Darcy parameters for the `cv` of a Terzaghi case | table on stdout |
 | `isotache levels <CASE>` | the loads that reach the levels of a case with `level` | `[[load]]` tables on stdout |
+| `isotache residual <CASE>` | the residual settlement against the target of `[design]` | table on stdout |
+| `isotache design <CASE> --vary <WHAT>` | the value of one variable that meets the residual settlement target | trials and table on stdout |
 
 When working from the source tree, `cargo run --release --` replaces
 `isotache`:
@@ -399,6 +401,78 @@ pasted case gives the same settlement.
 
 `mc` and `fit` fit the levels once, on the case as it is in the file,
 and keep those loads for every realisation and every trial.
+
+## residual and design
+
+For a case with a [`[design]` table](case-file.md#design).
+
+```
+isotache residual examples/levels.toml
+```
+
+```
+settlement between day 375 and day 10000 (at most 0.200 m)
+   x [m]  at start [m]    at end [m]  residual [m]
+    -5.0         2.482         2.704         0.222  too much
+     0.0         2.598         2.801         0.203  too much
+     5.0         2.575         2.799         0.224  too much
+largest: 0.224 m, above the target
+```
+
+The example does not meet its target of 0.20 m. `design` changes one
+thing until it does:
+
+```
+isotache design examples/levels.toml --vary level --load 1 --min 3.2 --max 6.0
+```
+
+```
+                     level of load 1 [m]  largest residual settlement [m]
+                                  3.2000  0.2568
+                                  6.0000  0.0641
+                                  4.0248  0.1759
+                                  3.7792  0.1974
+                                  3.4896  0.2254
+                                  3.7518  0.1999
+
+the residual settlement is 0.200 m with: level of load 1 [m] = 3.7518
+```
+
+followed by the table of `residual` for that value. A surcharge to
++3.75 m in place of +3.5 m meets the target.
+
+| `--vary` | Changes | Needs |
+|---|---|---|
+| `level` | the level of the highest points of `level` of one load; the other points stay | `--load` |
+| `spacing` | `drains.spacing` | |
+| `install` | `drains.t_install` | |
+| `wait` | a delay: every time of the case at or after the start of one load moves by it | `--load` |
+
+- `--load N` is the number of the `[[load]]` table in the file, 1 for
+  the first.
+- `--min` and `--max` are the lowest and the highest value to try. Both
+  are tried first. When the target lies between their results the
+  interval is narrowed until the residual settlement is within 1 mm of
+  the target. When it does not, the command says on which side the
+  residual settlement stays, and finds no value.
+- `--table N` does not solve: it prints the residual settlement at N
+  values from `--min` to `--max`.
+- **`wait`** moves the start, the end and `level_at` of that load and of
+  every later load, `level_at` of earlier loads when it is at or after
+  that start, the two times of `[design]`, the output times,
+  `settings.t_end` and the times of the drains, each when it is at or
+  after that start. A load that starts earlier keeps its placement. So
+  with a surcharge whose level holds when the next load starts, the
+  delay is extra waiting with the surcharge on.
+- Every trial reads the changed case anew, so loads with `level` are
+  fitted again: a trial costs several runs. The command does not write
+  a file; type the value into the case.
+
+On the same example, each of these alone also meets 0.20 m: drains at
+0.74 m in place of 1.0 m (`--vary spacing --min 0.7 --max 1.5`), or 80
+days more of waiting before the crest is graded
+(`--vary wait --load 2 --min 0 --max 400`). Later drains make it worse
+(`--vary install --min 0 --max 60 --table 3`: 0.224, 0.226 and 0.236 m).
 
 ## Exit codes
 

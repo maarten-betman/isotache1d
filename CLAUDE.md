@@ -17,6 +17,8 @@ cargo run --release -- fit <case.toml> <plates.csv>   # calibrate on settlement 
 cargo run --release -- mc <case.toml>             # Monte Carlo: P5/P50/P95 of settlement
 cargo run --release -- darcy-from-cv <case.toml>  # kv, kh, ck that give the cv of a Terzaghi case
 cargo run --release -- levels examples/levels.toml   # the loads that bring fill to the levels of a case
+cargo run --release -- residual examples/levels.toml # the residual settlement against the target of [design]
+cargo run --release -- design examples/levels.toml --vary level --load 1 --min 3.2 --max 6   # the surcharge level that meets it
 cargo clippy --workspace --all-targets -- -D warnings
 
 # Python bindings (not part of plain `cargo test`; need Python and maturin)
@@ -58,6 +60,8 @@ Cargo workspace.
   - `src/lib.rs`      fit parameters per soil, residuals, `fit()`
 - `crates/cli` (`isotache-cli`, binary `isotache`): serde/toml/clap live here
   - `src/input.rs`    TOML schema, converted to core types
+  - `src/design.rs`   the residual settlement of a case (`[design]`) and `solve`: the value of one
+    variable (level of a load, drain spacing, installation time, waiting period) that meets its target
   - `src/output.rs`   CSV files (with `output.state` also the state files), the settlement table and the fit report
   - `src/plates.rs`   plate readings (CSV: `x_m, t_day, settlement_m[, weight]`)
 - `crates/py` (`isotache-settlement`, Python module `isotache_settlement`): PyO3 bindings
@@ -82,9 +86,9 @@ Cargo workspace.
   The pages are `docs/validation/<id>.md`
 - `examples/embankment.toml`: the example case; must stay equal to
   `examples::example_section()` (a CLI test checks this)
-- `examples/levels.toml`: example case with loads that give a `level`; a
-  CLI test holds that it reaches its levels and that the loads
-  `isotache levels` prints give the same run
+- `examples/levels.toml`: example case with loads that give a `level` and a
+  `[design]` table; CLI tests hold that it reaches its levels, that the loads
+  `isotache levels` prints give the same run, and what `isotache design` finds
 - `examples/terzaghi.toml`: example case with Terzaghi consolidation; the
   listing in `docs/guide/case-file.md` must stay equal to it (a CLI test
   checks this)
@@ -254,6 +258,19 @@ upwards. Compression and settlement are positive.
     apart inside the surface. The case file is fitted when it is read
     (`Case::levels`), so every command and every user of `Case` sees
     plain loads. A case without `level` is untouched, bit for bit.
+
+15. **Residual settlement target** (`[design]`, `crates/cli/src/design.rs`).
+    The residual settlement is `settlement(residual_to) -
+    settlement(residual_from)`, the largest over `xs`. `solve` tries
+    both ends of the interval, then false position with a bisection
+    every third step, until the largest residual settlement is within
+    `RESIDUAL_TOLERANCE` (1 mm) of `residual_max`; no value when the
+    target is not between the two ends. `apply` edits the case file as
+    a TOML table and every trial reads it anew (levels are fitted
+    again). `Vary::Level` moves the highest points of a `level` only;
+    `Vary::Wait(n)` adds the delay to every time at or after the start
+    of load `n`, except the placement of loads that start earlier.
+    `run`, `mc` and `fit` never read `[design]`.
 
 ## Rules for changes
 
