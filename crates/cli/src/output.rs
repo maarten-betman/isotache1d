@@ -10,6 +10,8 @@
 //! - `montecarlo.csv`              P5, P50 and P95 of settlement per x and time (`isotache mc`)
 //! - `fit_residuals.csv`           measured and computed settlement per reading (`isotache fit`)
 
+use crate::design::{largest, ResidualRow, Solution, Vary};
+use crate::input::Design;
 use crate::CliError;
 use isotache1d::{DarcyFromCv, LevelFit, McResult, Section, SectionResult, SectionState, Side};
 use isotache_fit::{FitResult, Observation};
@@ -335,6 +337,42 @@ pub fn levels_report(fit: &LevelFit) -> String {
             if let Some(f) = l.fill {
                 let _ = writeln!(out, "fill = {{ gamma_unsat = {:?}, gamma_sat = {:?} }}", f.gamma_unsat, f.gamma_sat);
             }
+        }
+    }
+    out
+}
+
+/// The residual settlement per x against its target.
+pub fn residual_report(design: &Design, rows: &[ResidualRow]) -> String {
+    let mut out = format!(
+        "settlement between day {} and day {} (at most {:.3} m)\n   x [m]  at start [m]    at end [m]  residual [m]\n",
+        (design.from * 1e3).round() / 1e3,
+        (design.to * 1e3).round() / 1e3,
+        design.max
+    );
+    for r in rows {
+        let mark = if r.residual() > design.max { "  too much" } else { "" };
+        let _ = writeln!(out, "{:8.1}  {:12.3}  {:12.3}  {:12.3}{mark}", r.x, r.at_from, r.at_to, r.residual());
+    }
+    let worst = largest(rows);
+    let verdict = if worst > design.max { "above" } else { "within" };
+    let _ = writeln!(out, "largest: {worst:.3} m, {verdict} the target");
+    out
+}
+
+/// The trials of `isotache design` and what they led to.
+pub fn design_report(vary: Vary, solution: &Solution) -> String {
+    let mut out = format!("{:>40}  largest residual settlement [m]\n", vary.describe());
+    for (value, residual) in &solution.trials {
+        let _ = writeln!(out, "{value:40.4}  {residual:.4}");
+    }
+    match solution.value {
+        Some(v) => {
+            let _ = writeln!(out, "\nthe residual settlement is {:.3} m with: {} = {v:.4}", solution.max, vary.describe());
+        }
+        None => {
+            let side = if solution.trials[0].1 > solution.max { "above" } else { "below" };
+            let _ = writeln!(out, "\nno value: over the whole interval the residual settlement stays {side} {:.3} m", solution.max);
         }
     }
     out

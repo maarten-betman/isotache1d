@@ -600,6 +600,36 @@ fill = { gamma_unsat = 18.0, gamma_sat = 20.0 }
   [the command line](cli.md#levels). `examples/levels.toml` is a worked
   case.
 
+## [design]
+
+Optional. A target for the residual settlement: the settlement between
+two times, for example between hand-over and the end of the life. `run`,
+`mc` and `fit` do not use it.
+
+| Key | Type | Unit | Default | Rule |
+|---|---|---|---|---|
+| `residual_from` | float | day | required | not negative, below `residual_to` |
+| `residual_to` | float | day | required | not beyond the end time |
+| `residual_max` | float | m | required | positive |
+| `xs` | array of floats | m | `output.xs` | at least one, finite |
+
+```toml
+[design]
+residual_from = 375.0
+residual_to = 10000.0
+residual_max = 0.20
+xs = [-5.0, 0.0, 5.0]
+```
+
+`isotache residual <CASE>` prints the settlement in the period at every
+x of `xs` against `residual_max`. `isotache design <CASE>` changes one
+thing in the case until the largest of them is `residual_max`: the level
+of a load with `level`, the spacing or the installation time of the
+drains, or the waiting period before a load. See
+[the command line](cli.md#residual-and-design). Together with loads that
+give a `level` this covers the two usual targets of a preload design:
+the level at the end, and the settlement after hand-over.
+
 ## [output]
 
 | Key | Type | Unit | Rule |

@@ -6,6 +6,9 @@
 # it once more for the output. The ground and the drains are those of
 # embankment.toml. Soil parameters are illustrative, not site data.
 #
+# The last table gives a target for the settlement after grading; see
+# `isotache residual` and `isotache design`.
+#
 # Run with:  cargo run --release -- run examples/levels.toml
 # The loads it found:  cargo run --release -- levels examples/levels.toml
 
@@ -101,3 +104,14 @@ fill = { gamma_unsat = 18.0, gamma_sat = 20.0 }
 [output]
 xs = [-15.0, -10.0, -5.0, 0.0, 5.0, 10.0, 15.0]
 times = [60.0, 365.0, 375.0, 1000.0, 10000.0]
+
+# Optional: a target for the settlement after the crest is graded. Not
+# used by `isotache run`.
+#   isotache residual examples/levels.toml     the settlement in the period, against the target
+#   isotache design examples/levels.toml --vary level --load 1 --min 3.2 --max 6.0
+#                                              the surcharge level that brings it to the target
+[design]
+residual_from = 375.0   # day: the crest has been graded
+residual_to = 10000.0
+residual_max = 0.20     # m
+xs = [-5.0, 0.0, 5.0]   # optional: where; default output.xs
