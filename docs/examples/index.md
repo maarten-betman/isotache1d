@@ -9,6 +9,7 @@ data.
 | `embankment.toml` | An embankment in two stages on peat over clay, with drains | [First run with the CLI](../getting-started/quickstart.md), [First run with Python](../getting-started/python.md) |
 | `embankment.ipynb` | A notebook tour of the Python package on the same case | [First run with Python](../getting-started/python.md) |
 | `terzaghi.toml` | Terzaghi consolidation with `cv` in place of Darcy flow | [Case file reference](../guide/case-file.md) |
+| `levels.toml` | A surcharge and a graded crest given as levels at a time; the program fits the fill thickness to the settlement | [Fill placed to a level](../guide/case-file.md#fill-placed-to-a-level) |
 | `reclamation/` | A sand bund in four lifts on soft marine clay, with the seabed under water | [Reclamation bund](reclamation.md) |
 | `surcharge-boxes/` | A sand cap placed under water and a surcharge that moves over three work boxes | [Surcharge on work boxes](surcharge-boxes.md) |
 

@@ -11,7 +11,7 @@
 //! - `fit_residuals.csv`           measured and computed settlement per reading (`isotache fit`)
 
 use crate::CliError;
-use isotache1d::{DarcyFromCv, McResult, Section, SectionResult, SectionState, Side};
+use isotache1d::{DarcyFromCv, LevelFit, McResult, Section, SectionResult, SectionState, Side};
 use isotache_fit::{FitResult, Observation};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -303,4 +303,39 @@ pub fn write_monte_carlo(dir: &Path, res: &McResult) -> Result<PathBuf, CliError
     let mut written = Vec::new();
     write(dir.join("montecarlo.csv"), text, &mut written)?;
     Ok(written.remove(0))
+}
+
+/// The fit of the loads with `level`: a summary per stage as comments,
+/// then the loads it found as `[[load]]` tables. Pasted into the case
+/// file in place of the loads with `level`, they give the same run
+/// without the fit.
+pub fn levels_report(fit: &LevelFit) -> String {
+    let mut out = format!(
+        "# {} runs of the settlement model; the settlement changed {:.4} m in the last one\n",
+        fit.runs, fit.change
+    );
+    for (k, (thick, settled)) in fit.thickness.iter().zip(&fit.settlement).enumerate() {
+        let max = |v: &[f64]| v.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+        let _ = writeln!(
+            out,
+            "# stage {}: fill up to {:.3} m thick, on ground that has settled up to {:.3} m when the level holds",
+            k + 1,
+            max(thick),
+            max(settled)
+        );
+    }
+    for (k, loads) in fit.stage_loads.iter().enumerate() {
+        for l in loads {
+            let _ = writeln!(out, "\n# stage {}, {}\n[[load]]\ntime = {:?}", k + 1, if l.fill.is_some() { "fill" } else { "fill placed in water" }, l.time);
+            if let Some(t_end) = l.t_end {
+                let _ = writeln!(out, "t_end = {t_end:?}");
+            }
+            let points: Vec<String> = l.points.iter().map(|p| format!("[{:?}, {:?}]", p.0, (p.1 * 1e4).round() / 1e4)).collect();
+            let _ = writeln!(out, "points = [{}]", points.join(", "));
+            if let Some(f) = l.fill {
+                let _ = writeln!(out, "fill = {{ gamma_unsat = {:?}, gamma_sat = {:?} }}", f.gamma_unsat, f.gamma_sat);
+            }
+        }
+    }
+    out
 }

@@ -82,6 +82,7 @@ of the soil.
 | `ck_natural_strain` | bool | | `false` | `consolidation = "darcy"` only |
 | `tau0` | float | day | 1.0 | positive |
 | `yield_stress` | `"max-stress"` or `"isotache"` | | `"max-stress"` | only used for soils with `shansep` |
+| `level_spacing` | float | m | 2.5 | positive; only used for loads with `level` |
 
 - **`strain`**. With `"natural"` the strain is \( \ln(h_0/h) \) and the
   flow terms use the deformed cell thickness. With `"linear"` the strain is
@@ -504,8 +505,10 @@ extends without limit perpendicular to the section.
 |---|---|---|---|---|
 | `time` | float | day | required | not negative |
 | `t_end` | float | day | none | finite, `t_end >= time` |
-| `points` | polyline `[x, q]` | m, kPa | required | at least two points, finite, x does not decrease |
-| `fill` | table | | none | see below |
+| `points` | polyline `[x, q]` | m, kPa | this or `level` | at least two points, finite, x does not decrease |
+| `level` | polyline `[x, elevation]` | m | this or `points` | at least two points, finite, x does not decrease; needs `fill` |
+| `level_at` | float | day | `t_end`, or `time` without it | only with `level`; not before the end of placement, after 0, not beyond the end time |
+| `fill` | table | | none | see below; required with `level` |
 
 - **`points`** give the surface pressure `q`. It is interpolated linearly
   between the points and is zero left of the first and right of the last
@@ -543,6 +546,59 @@ fill = { gamma_unsat = 18.0, gamma_sat = 20.0 }
 
 A case without any load is accepted. It shows the creep of the unloaded
 column.
+
+### Fill placed to a level
+
+A load with `level` instead of `points` gives the top of the fill, and
+`level_at` the time at which the top must be there. The thickness of fill
+that takes depends on the settlement, and the settlement on the
+thickness. When the case is read, the program runs it until the two fit
+and puts the loads it found in place of the load with `level`. Every
+command then works on those loads.
+
+```toml
+[[load]]
+time = 0.0
+t_end = 60.0
+level = [[-15.5, 0.0], [-5.0, 3.5], [5.0, 3.5], [15.5, 0.0]]
+level_at = 365.0
+fill = { gamma_unsat = 18.0, gamma_sat = 20.0 }
+```
+
+- **Thickness.** At every x the fill gets the thickness
+  `level - surface + settlement at level_at`, and never less than zero.
+  A level at the original surface therefore fills the settlement up to
+  that surface; give a level below the settled surface to take all fill
+  away.
+- **Outside the polyline** the stage leaves the fill as it is. End the
+  polyline where the level meets the surface or the fill of an earlier
+  stage.
+- **Fill in place.** All load that is in place at `time` counts as fill
+  with the unit weights of this stage. The stage places the difference
+  with what the level needs, and takes fill away where there is more:
+  the load is then negative.
+- **Order.** A stage with `level` starts at or after `level_at` of the
+  stage with `level` before it. Loads with `points` can come at any
+  time.
+- **Fill placed in water.** Where the surface lies below
+  `phreatic_level`, the first metres of fill, up to the water level, are
+  a load of `gamma_sat - 9.81` per metre without `fill`, placed first.
+  The rest is a load of `gamma_unsat` per metre with `fill`. This is the
+  set-up of the [reclamation example](../examples/reclamation.md), made
+  by the program. `gamma_sat` must be above 9.81.
+- **Points of the load.** The settlement is read at the points of the
+  polyline, at the kinks of the surface, the layer bases and the other
+  loads, on both sides of the ends of the drains, and at most
+  `settings.level_spacing` apart. Between two points the load is linear
+  and the settlement is not, so the top can be off by centimetres there;
+  lower `level_spacing` where that matters.
+- **Precision and cost.** The fit stops when the settlement at those
+  points changes less than 1 mm between two runs; the levels then hold
+  to about a millimetre at the points. That takes 5 to 10 runs of the
+  case up to the last `level_at`.
+- `isotache levels <CASE>` prints the loads that were found, see
+  [the command line](cli.md#levels). `examples/levels.toml` is a worked
+  case.
 
 ## [output]
 

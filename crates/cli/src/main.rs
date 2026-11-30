@@ -40,6 +40,12 @@ enum Command {
         #[arg(short, long, allow_negative_numbers = true)]
         x: Option<f64>,
     },
+    /// For a case with loads that give a `level`: the loads that reach
+    /// the levels, as `[[load]]` tables
+    Levels {
+        /// Case file (TOML)
+        case: PathBuf,
+    },
     /// Monte Carlo over the soils that have a `variation` table
     Mc {
         /// Case file (TOML)
@@ -98,6 +104,9 @@ impl FitKind {
 /// Read the case and print the remarks of the model on it to stderr.
 fn load(path: &std::path::Path) -> Result<Case, CliError> {
     let case = Case::load(path)?;
+    if let Some(fit) = &case.levels {
+        eprintln!("levels: the fill thickness was fitted to the settlement in {} runs (see `isotache levels`)", fit.runs);
+    }
     for w in case.section.warnings() {
         eprintln!("warning: {w}");
     }
@@ -164,6 +173,13 @@ fn execute(cli: Cli) -> Result<(), CliError> {
                 None => return Err(CliError::Model(isotache1d::Error::InvalidInput("give --x or output.xs".into()))),
             };
             print!("{}", output::darcy_from_cv_report(x, &c.section.darcy_from_cv(x)?));
+        }
+        Command::Levels { case } => {
+            let c = load(&case)?;
+            match &c.levels {
+                Some(fit) => print!("{}", output::levels_report(fit)),
+                None => return Err(CliError::Model(isotache1d::Error::InvalidInput("no load of the case gives a `level`".into()))),
+            }
         }
         Command::Check { case } => {
             let c = load(&case)?;

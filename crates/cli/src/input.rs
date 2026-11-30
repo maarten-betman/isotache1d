@@ -5,7 +5,7 @@
 
 use crate::CliError;
 use isotache1d::{
-    Bottom, Consolidation, DrainPattern, DrainZone, Error, Fill, Material, McResult, MonteCarlo, Precon, Pvd, Section, SectionLayer, SectionResult, Soil,
+    fit_levels, Bottom, Consolidation, DrainPattern, DrainZone, Error, Fill, LevelFit, LevelOptions, LevelStage, Material, McResult, MonteCarlo, Precon, Pvd, Section, SectionLayer, SectionResult, Soil,
     Shansep, StrainType, StripLoad, Variation, YieldStress,
 };
 use serde::Deserialize;
@@ -92,6 +92,10 @@ fn default_growth() -> f64 {
 fn default_dt_max() -> f64 {
     250.0
 }
+fn default_level_spacing() -> f64 {
+    LevelOptions::default().spacing
+}
+
 fn default_tau0() -> f64 {
     1.0
 }
@@ -122,6 +126,9 @@ struct SettingsIn {
     // yield stress of the undrained shear strength (soils with shansep)
     #[serde(default)]
     yield_stress: YieldStressIn,
+    // largest distance between the points of a load with `level` [m]
+    #[serde(default = "default_level_spacing")]
+    level_spacing: f64,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -214,7 +221,11 @@ struct FillIn {
 struct LoadIn {
     time: f64,
     t_end: Option<f64>,
-    points: Vec<Point>,
+    // the load as (x, q), or the top of the fill as (x, level)
+    points: Option<Vec<Point>>,
+    level: Option<Vec<Point>>,
+    // when the level holds; the end of placement without it
+    level_at: Option<f64>,
     fill: Option<FillIn>,
 }
 
@@ -244,6 +255,9 @@ pub struct Case {
     /// Monte Carlo settings: the soils with a `variation`, and the
     /// `[monte_carlo]` table (defaults when the file has none).
     pub monte_carlo: MonteCarlo,
+    /// The fit of the loads with `level`, whose loads are in
+    /// `section.loads`. `None` when the case has no such load.
+    pub levels: Option<LevelFit>,
 }
 
 fn invalid(msg: String) -> CliError {
@@ -351,16 +365,24 @@ impl Case {
             water_level: d.water_level,
         });
 
-        let loads = file
-            .load
-            .into_iter()
-            .map(|l| StripLoad {
-                time: l.time,
-                t_end: l.t_end,
-                points: l.points,
-                fill: l.fill.map(|f| Fill { gamma_unsat: f.gamma_unsat, gamma_sat: f.gamma_sat }),
-            })
-            .collect();
+        let mut loads = Vec::new();
+        let mut stages = Vec::new();
+        for l in file.load {
+            let fill = l.fill.map(|f| Fill { gamma_unsat: f.gamma_unsat, gamma_sat: f.gamma_sat });
+            match (l.points, l.level) {
+                (Some(points), None) => {
+                    if l.level_at.is_some() {
+                        return Err(invalid("load: `level_at` needs `level`".into()));
+                    }
+                    loads.push(StripLoad { time: l.time, t_end: l.t_end, points, fill });
+                }
+                (None, Some(level)) => {
+                    let fill = fill.ok_or_else(|| invalid("load: a load with `level` needs `fill`".into()))?;
+                    stages.push(LevelStage { time: l.time, t_end: l.t_end, level, at: l.level_at, fill });
+                }
+                _ => return Err(invalid("load: give either `points` or `level`".into())),
+            }
+        }
 
         let set = file.settings;
         let section = Section {
@@ -401,16 +423,34 @@ impl Case {
         monte_carlo.validate(&section)?;
 
         let last = file.output.times.iter().cloned().fold(0.0, f64::max);
+        let end = set.t_end.unwrap_or(last);
+        let mut section = section;
+        let levels = if stages.is_empty() {
+            None
+        } else {
+            for s in &stages {
+                s.validate()?;
+                let at = s.at.unwrap_or(s.t_end.unwrap_or(s.time));
+                if at > end {
+                    return Err(invalid(format!("load: the level holds at {at}, beyond the end time {end}")));
+                }
+            }
+            let opts = LevelOptions { spacing: set.level_spacing, ..LevelOptions::default() };
+            let fit = fit_levels(&section, &stages, &opts, set.dt0, set.growth, set.dt_max)?;
+            section.loads = fit.loads.clone();
+            Some(fit)
+        };
         Ok(Case {
             section,
             xs: file.output.xs,
             times: file.output.times,
             state: file.output.state,
-            t_end: set.t_end.unwrap_or(last),
+            t_end: end,
             dt0: set.dt0,
             growth: set.growth,
             dt_max: set.dt_max,
             monte_carlo,
+            levels,
         })
     }
 

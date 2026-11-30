@@ -21,7 +21,7 @@ import isotache_settlement as iso
 - the path of a TOML case file (`str` or `pathlib.Path`), or
 - a `dict` with the same layout as the file.
 
-The layout is described in the [case file reference](case-file.md).
+The layout is described in the [case file reference](case-file.md). A case with loads that give a `level` is fitted when it is read, as on the command line; the loads that were found are not returned, use `isotache levels` for those.
 `tomllib.load` turns a case file into such a dict. In a dict, a point of a
 polyline may be a list or a tuple of two numbers. Arrays of the case must
 be lists or tuples; a NumPy array inside the dict is rejected with a

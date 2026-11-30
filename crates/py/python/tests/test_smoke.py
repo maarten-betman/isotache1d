@@ -301,3 +301,15 @@ def test_gil_is_released_during_the_solve():
         thread.join()
     # with the GIL held the ticker could not run at all during the solve
     assert elapsed > 0.02 and ticks > 5, (elapsed, ticks)
+
+
+def test_a_case_with_a_level_runs_from_a_dict_and_from_a_file():
+    """examples/levels.toml: the fill thickness is fitted when the case is read, either way."""
+    path = EXAMPLE.with_name("levels.toml")
+    with open(path, "rb") as f:
+        case = tomllib.load(f)
+    res = iso.run(case)
+    centre = list(res.xs).index(0.0)
+    # 3.5 m above ground level after a year takes far more than 3.5 m of fill: the ground settles over 2 m
+    assert np.interp(365.0, res.timeseries(centre)["t"], res.timeseries(centre)["settlement"]) > 2.0
+    np.testing.assert_allclose(iso.run(path).settlement, res.settlement)
