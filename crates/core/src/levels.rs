@@ -20,7 +20,8 @@ use crate::load::{Fill, StripLoad};
 use crate::section::{interp, Section};
 
 /// Offset [m] of the stations on both sides of the edge of a drain zone,
-/// where the settlement jumps.
+/// where the settlement jumps, and outside the two ends of a level,
+/// where the load of its stage goes to zero.
 const EDGE_OFFSET: f64 = 1e-3;
 
 /// A stage of fill that is placed or trimmed to a level.
@@ -131,13 +132,14 @@ fn stations(section: &Section, stages: &[LevelStage], spacing: f64) -> Vec<f64> 
     let lo = stages.iter().map(|s| s.level[0].0).fold(f64::INFINITY, f64::min);
     let hi = stages.iter().map(|s| s.level[s.level.len() - 1].0).fold(f64::NEG_INFINITY, f64::max);
     let mut xs: Vec<f64> = stages.iter().flat_map(|s| s.level.iter().map(|p| p.0)).collect();
+    xs.extend(stages.iter().flat_map(|s| [s.level[0].0 - EDGE_OFFSET, s.level[s.level.len() - 1].0 + EDGE_OFFSET]));
     xs.extend(section.surface.iter().map(|p| p.0));
     xs.extend(section.layers.iter().flat_map(|l| l.base.iter().map(|p| p.0)));
     xs.extend(section.loads.iter().flat_map(|l| l.points.iter().map(|p| p.0)));
     if let Some(d) = &section.drains {
         xs.extend([d.x_min - EDGE_OFFSET, d.x_min + EDGE_OFFSET, d.x_max - EDGE_OFFSET, d.x_max + EDGE_OFFSET]);
     }
-    xs.retain(|x| x.is_finite() && *x >= lo && *x <= hi);
+    xs.retain(|x| x.is_finite() && *x >= lo - EDGE_OFFSET && *x <= hi + EDGE_OFFSET);
     xs.sort_by(f64::total_cmp);
     xs.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
     // fill the gaps, inside the surface only: beyond its ends every vertical is the same
@@ -160,8 +162,14 @@ fn stations(section: &Section, stages: &[LevelStage], spacing: f64) -> Vec<f64> 
 
 /// The loads of one stage: the change of the part in water and of the
 /// part above it. Placing, the part in water comes first; trimming, last.
+///
+/// The load goes to zero over `EDGE_OFFSET` outside the two ends of the
+/// level, on stations that every stage has. A later stage that takes
+/// this fill away is then its exact opposite at every x, not only at
+/// the stations.
 fn stage_loads(stage: &LevelStage, xs: &[f64], wet: &[f64], dry: &[f64]) -> Vec<StripLoad> {
-    let inside: Vec<usize> = (0..xs.len()).filter(|&i| stage.level_at(xs[i]).is_some()).collect();
+    let (first, last) = (stage.level[0].0 - EDGE_OFFSET, stage.level[stage.level.len() - 1].0 + EDGE_OFFSET);
+    let inside: Vec<usize> = (0..xs.len()).filter(|&i| xs[i] >= first - 1e-9 && xs[i] <= last + 1e-9).collect();
     let sum = |q: &[f64]| inside.iter().map(|&i| q[i].abs()).sum::<f64>();
     let mut parts = vec![(wet, None), (dry, Some(stage.fill))];
     if inside.iter().map(|&i| wet[i] + dry[i]).sum::<f64>() < 0.0 {
