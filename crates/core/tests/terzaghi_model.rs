@@ -242,6 +242,29 @@ fn two_stages_superpose() {
     println!("two stages: largest error in u_avg/(q1+q2) {worst:.2e}");
 }
 
+#[test]
+fn instant_load_at_fractional_breakpoint_starts_in_next_step() {
+    let layers = [Layer { thickness: 5.0, soil: terzaghi_soil(0.01) }];
+    let breakpoint = 0.9;
+    let mut reference = terzaghi(&layers, Bottom::Impervious);
+    reference.add_uniform_load(0.07, 10.0);
+    let reference = reference.run(breakpoint, 1.0, 1.01, 1.0).unwrap();
+
+    let mut model = terzaghi(&layers, Bottom::Impervious);
+    model.add_uniform_load(0.07, 10.0);
+    model.add_uniform_load(breakpoint, 30.0);
+    let records = model.run(1.0, 1.0, 1.01, 1.0).unwrap();
+    let at_breakpoint = records.iter().find(|r| r.t == breakpoint).unwrap();
+    let before_load = reference.last().unwrap().u_max;
+
+    assert!(
+        (at_breakpoint.u_max - before_load).abs() < 1e-12,
+        "instant load applied before its first step: {} vs {before_load}",
+        at_breakpoint.u_max
+    );
+    assert!(records.last().unwrap().u_max > before_load + 20.0);
+}
+
 /// Settlement without creep. The strain of a cell follows its own
 /// effective stress: `a ln((s'0 + q - u)/s'0)` with u from the series. For
 /// a load that is small against the stress the stiffness is constant and

@@ -1502,13 +1502,15 @@ impl Model {
         }
     }
 
-    fn advance(&mut self, t: f64, dt: f64, depth: u32) -> Result<(), Error> {
-        if self.step(t + dt, dt).is_err() {
+    fn advance(&mut self, t: f64, end: f64, dt: f64, depth: u32) -> Result<(), Error> {
+        if self.step(end, dt).is_err() {
             if depth >= 30 {
                 return Err(Error::NoConvergence { t });
             }
-            self.advance(t, 0.5 * dt, depth + 1)?;
-            self.advance(t + 0.5 * dt, 0.5 * dt, depth + 1)?;
+            let half = 0.5 * dt;
+            let midpoint = t + half;
+            self.advance(t, midpoint, half, depth + 1)?;
+            self.advance(midpoint, end, half, depth + 1)?;
         }
         Ok(())
     }
@@ -1610,10 +1612,14 @@ impl Model {
                 .fold(dt_max, f64::min);
             let mut dt = dt0.min(cap);
             while t < tb {
-                let last = t + dt >= tb * (1.0 - 1e-12);
+                let proposed = t + dt;
+                let last = proposed >= tb * (1.0 - 1e-12);
                 let step = if last { tb - t } else { dt };
-                self.advance(t, step, 0)?;
-                t = if last { tb } else { t + step };
+                // Use the exact breakpoint for stage activation, even when
+                // adding the step length back to t would round past it.
+                let end = if last { tb } else { proposed };
+                self.advance(t, end, step, 0)?;
+                t = end;
                 out.push(self.record(t));
                 if let Some(start) = open.take() {
                     steps.push(LoadStep { t: start.t, before: start, after: self.snapshot(t) });
